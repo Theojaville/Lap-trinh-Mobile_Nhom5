@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    item_friend.xml — Hàng hiển thị một bạn bè trong danh bạ.
+    Phụ trách: Dev B (Friends & Search).
+-->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:minHeight="72dp">
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/iv_friend_avatar"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginVertical="12dp"
+        android:background="@drawable/bg_avatar_placeholder"
+        android:contentDescription="@string/cd_user_avatar"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_person_placeholder"
+        app:layout_constraintBottom_toTopOf="@id/divider_friend_item"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
+
+    <TextView
+        android:id="@+id/tv_friend_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        android:textColor="?attr/colorOnSurface"
+        app:layout_constraintBottom_toTopOf="@id/tv_friend_subtitle"
+        app:layout_constraintEnd_toStartOf="@id/btn_friend_chat"
+        app:layout_constraintStart_toEndOf="@id/iv_friend_avatar"
+        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar"
+        app:layout_constraintVertical_chainStyle="packed"
+        tools:text="Trần Quốc Bảo" />
+
+    <TextView
+        android:id="@+id/tv_friend_subtitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
+        app:layout_constraintEnd_toEndOf="@id/tv_friend_name"
+        app:layout_constraintStart_toStartOf="@id/tv_friend_name"
+        app:layout_constraintTop_toBottomOf="@id/tv_friend_name"
+        tools:text="quocbao.tran@gmail.com" />
+
+    <ImageButton
+        android:id="@+id/btn_friend_chat"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_start_chat"
+        android:src="@drawable/ic_chat_bubble"
+        app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
+        app:layout_constraintEnd_toStartOf="@id/btn_friend_more"
+        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar" />
+
+    <ImageButton
+        android:id="@+id/btn_friend_more"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginEnd="8dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_more_options"
+        android:src="@drawable/ic_more_vert"
+        app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar" />
+
+    <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/divider_friend_item"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:dividerInsetStart="78dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

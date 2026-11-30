@@ -9,6 +9,7 @@ import androidx.core.os.LocaleListCompat;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.repository.FriendRepository;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.TinkKeysetManager;
 import com.prosumerchat.app.util.AppExecutors;
@@ -45,7 +46,9 @@ public class ChatApplication extends Application {
                 long startTime = System.currentTimeMillis();
                 TinkKeysetManager.initialize(getApplicationContext());
                 // Pre-warm AppDatabase để load SQLCipher native library và mở connection sẵn
-                AppDatabase.getInstance(getApplicationContext());
+                AppDatabase db = AppDatabase.getInstance(getApplicationContext());
+                // Gắn FriendDao vào FriendRepository (Dev B — Offline-First Room SQLCipher)
+                FriendRepository.getInstance().attachDao(db.friendDao());
                 long elapsed = System.currentTimeMillis() - startTime;
                 Log.i(TAG, "Security & AppDatabase pre-warmed successfully in " + elapsed + "ms");
             } catch (Exception e) {

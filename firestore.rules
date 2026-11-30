@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// ============================================================================
+// firestore.rules — ProsumerChat
+// !!! File nhạy cảm dùng chung — kiểm tra kỹ trước khi deploy lên Firebase !!!
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // ── /users/{uid} (Dev A Auth + Dev B tìm kiếm tiền tố) ──────────────────
+    match /users/{uid} {
+      // Người dùng đã đăng nhập có thể tìm kiếm hồ sơ công khai theo tiền tố
+      allow read: if isSignedIn();
+      allow create, update, delete: if isOwner(uid);
+
+      // ── /users/{uid}/sessions/{sessionId} (Dev A SessionManager) ──────────
+      match /sessions/{sessionId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ── /usernames/{username} (Dev A đăng ký & đăng nhập bằng @username) ────
+    match /usernames/{username} {
+      // Cho phép kiểm tra trùng username & tra email khi đăng nhập
+      allow get: if true;
+      allow list: if false;
+      allow create: if isSignedIn()
+                    && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if isSignedIn()
+                            && resource.data.uid == request.auth.uid;
+    }
+
+    // ── /friendships/{pairId} (Dev B — Lời mời kết bạn & Danh bạ bạn bè) ────
+    match /friendships/{pairId} {
+      // Cho phép get trong Transaction ngay cả khi document chưa tồn tại (resource == null)
+      allow get: if isSignedIn()
+                 && (resource == null || request.auth.uid in resource.data.users);
+
+      // Chỉ cho phép query/lắng nghe các quan hệ có chứa UID của chính mình
+      allow list: if isSignedIn()
+                  && request.auth.uid in resource.data.users;
+
+      // Tạo mới lời mời kết bạn (PENDING) hoặc chặn trực tiếp (BLOCKED)
+      allow create: if isSignedIn()
+                    && request.resource.data.users is list
+                    && request.resource.data.users.size() == 2
+                    && request.auth.uid in request.resource.data.users
+                    && request.resource.data.requesterId == request.auth.uid
+                    && request.resource.data.receiverId != request.auth.uid
+                    && request.resource.data.receiverId in request.resource.data.users
+                    && (
+                      request.resource.data.status == 'PENDING'
+                      || (
+                        request.resource.data.status == 'BLOCKED'
+                        && request.resource.data.blockedBy == request.auth.uid
+                      )
+                    );
+
+      // Cập nhật quan hệ:
+      // 1) Chỉ receiverId mới được chuyển PENDING -> ACCEPTED
+      // 2) Thành viên trong cặp có thể chuyển sang BLOCKED với blockedBy == chính mình
+      allow update: if isSignedIn()
+                    && request.auth.uid in resource.data.users
+                    && request.resource.data.users == resource.data.users
+                    && request.resource.data.pairId == resource.data.pairId
+                    && (
+                      (
+                        resource.data.status == 'PENDING'
+                        && request.resource.data.status == 'ACCEPTED'
+                        && resource.data.receiverId == request.auth.uid
+                        && request.resource.data.requesterId == resource.data.requesterId
+                        && request.resource.data.receiverId == resource.data.receiverId
+                      )
+                      || (
+                        request.resource.data.status == 'BLOCKED'
+                        && request.resource.data.blockedBy == request.auth.uid
+                      )
+                    );
+
+      // Từ chối / Hủy lời mời / Hủy kết bạn; nếu đang BLOCKED chỉ người chặn mới được xóa
+      allow delete: if isSignedIn()
+                    && request.auth.uid in resource.data.users
+                    && (
+                      resource.data.status != 'BLOCKED'
+                      || resource.data.blockedBy == request.auth.uid
+                    );
+    }
+
+    // ── /chats/{chatId} (Dev A Saved Messages + Dev C Chat) ─────────────────
+    match /chats/{chatId} {
+      allow read, update, delete: if isSignedIn()
+                                  && request.auth.uid in resource.data.memberIds;
+      allow create: if isSignedIn()
+                    && request.resource.data.memberIds is list
+                    && request.auth.uid in request.resource.data.memberIds;
+    }
+  }
+}

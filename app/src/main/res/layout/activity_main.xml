@@ -1,28 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_main.xml — Khung 2-pane SlidingPaneLayout (FR-06.01).
+    activity_main.xml — Khung chính gồm MaterialToolbar điều hướng nhanh (Friends / Search)
+    và khung 2-pane SlidingPaneLayout (FR-06.01).
     Dev C (Tuần 1): Implement nội dung từng pane:
-      - pane_chat_list : chứa ChatListFragment (danh sách cuộc trò chuyện)
+      - pane_chat_list  : chứa ChatListFragment (danh sách cuộc trò chuyện)
       - pane_chat_detail: chứa ChatDetailFragment (nội dung chat)
 -->
-<androidx.slidingpanelayout.widget.SlidingPaneLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sliding_pane_layout"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_main"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface"
+    android:orientation="vertical">
 
-    <!-- Pane trái: Danh sách chat -->
-    <FrameLayout
-        android:id="@+id/pane_chat_list"
-        android:layout_width="280dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar_main"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="?attr/colorSurface"
+        app:menu="@menu/menu_main_toolbar"
+        app:title="@string/app_name"
+        app:titleTextColor="?attr/colorOnSurface" />
 
-    <!-- Pane phải: Chi tiết chat -->
-    <FrameLayout
-        android:id="@+id/pane_chat_detail"
-        android:layout_width="300dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
+    <androidx.slidingpanelayout.widget.SlidingPaneLayout
+        android:id="@+id/sliding_pane_layout"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-</androidx.slidingpanelayout.widget.SlidingPaneLayout>
+        <!-- Pane trái: Danh sách chat -->
+        <FrameLayout
+            android:id="@+id/pane_chat_list"
+            android:layout_width="280dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+        <!-- Pane phải: Chi tiết chat -->
+        <FrameLayout
+            android:id="@+id/pane_chat_detail"
+            android:layout_width="300dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+    </androidx.slidingpanelayout.widget.SlidingPaneLayout>
+
+</LinearLayout>

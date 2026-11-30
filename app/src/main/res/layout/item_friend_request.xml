@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    item_friend_request.xml — Card hiển thị một Lời mời kết bạn (Đã nhận hoặc Đã gửi).
+    Phụ trách: Dev B (Friends & Search).
+-->
+<com.google.android.material.card.MaterialCardView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/card_friend_request"
+    style="?attr/materialCardViewOutlinedStyle"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="16dp"
+    android:layout_marginVertical="6dp"
+    app:cardBackgroundColor="?attr/colorSurface"
+    app:cardCornerRadius="16dp"
+    app:strokeColor="?attr/colorSurfaceVariant"
+    app:strokeWidth="1dp">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="14dp">
+
+        <!-- Avatar tròn -->
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/iv_request_avatar"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/bg_avatar_placeholder"
+            android:contentDescription="@string/cd_user_avatar"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_person_placeholder"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
+
+        <!-- Thời gian gửi/cập nhật -->
+        <TextView
+            android:id="@+id/tv_request_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceLabelSmall"
+            android:textColor="?attr/colorOutline"
+            app:layout_constraintBaseline_toBaselineOf="@id/tv_request_name"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:text="5 phút trước" />
+
+        <!-- Tên hiển thị -->
+        <TextView
+            android:id="@+id/tv_request_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_marginEnd="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="?attr/colorOnSurface"
+            app:layout_constraintEnd_toStartOf="@id/tv_request_time"
+            app:layout_constraintStart_toEndOf="@id/iv_request_avatar"
+            app:layout_constraintTop_toTopOf="@id/iv_request_avatar"
+            tools:text="Nguyễn Minh Anh" />
+
+        <!-- Email hoặc bio ngắn -->
+        <TextView
+            android:id="@+id/tv_request_subtitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="@id/tv_request_name"
+            app:layout_constraintTop_toBottomOf="@id/tv_request_name"
+            tools:text="minhanh.nguyen@gmail.com" />
+
+        <!-- Nhãn trạng thái cho lời mời đã gửi -->
+        <TextView
+            android:id="@+id/tv_outgoing_status_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/friends_request_waiting_label"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="?attr/colorPrimary"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="@id/tv_request_name"
+            app:layout_constraintTop_toBottomOf="@id/tv_request_subtitle"
+            tools:visibility="visible" />
+
+        <androidx.constraintlayout.widget.Barrier
+            android:id="@+id/barrier_request_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:barrierDirection="bottom"
+            app:constraint_referenced_ids="iv_request_avatar,tv_request_subtitle,tv_outgoing_status_label" />
+
+        <!-- Hàng nút cho Lời mời nhận được (Chấp nhận / Từ chối) -->
+        <LinearLayout
+            android:id="@+id/layout_incoming_actions"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/barrier_request_header">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_accept_request"
+                style="@style/Widget.Material3.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="@string/friends_action_accept" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_decline_request"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/friends_action_decline" />
+
+        </LinearLayout>
+
+        <!-- Hàng nút cho Lời mời đã gửi (Hủy lời mời) -->
+        <LinearLayout
+            android:id="@+id/layout_outgoing_actions"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/barrier_request_header">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_cancel_request"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/friends_action_cancel_request"
+                android:textColor="?attr/colorError"
+                app:strokeColor="?attr/colorError" />
+
+        </LinearLayout>
+
+        <!-- Loading nhỏ khi đang xử lý thao tác cho item này -->
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/progress_request_action"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorSize="24dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/barrier_request_header"
+            app:trackThickness="3dp" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</com.google.android.material.card.MaterialCardView>

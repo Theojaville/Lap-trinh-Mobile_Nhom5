@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    item_user_search.xml — Hàng kết quả tìm kiếm user kèm nút hành động thích ứng theo trạng thái quan hệ.
+    Phụ trách: Dev B (Friends & Search).
+-->
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/selectableItemBackground"
+    android:minHeight="72dp">
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/iv_search_user_avatar"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginVertical="12dp"
+        android:layout_marginStart="16dp"
+        android:background="@drawable/bg_avatar_placeholder"
+        android:contentDescription="@string/cd_user_avatar"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_person_placeholder"
+        app:layout_constraintBottom_toTopOf="@id/divider_user_search_item"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
+
+    <TextView
+        android:id="@+id/tv_search_user_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="12dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        android:textColor="?attr/colorOnSurface"
+        app:layout_constraintBottom_toTopOf="@id/tv_search_user_email"
+        app:layout_constraintEnd_toStartOf="@id/barrier_search_action"
+        app:layout_constraintStart_toEndOf="@id/iv_search_user_avatar"
+        app:layout_constraintTop_toTopOf="@id/iv_search_user_avatar"
+        app:layout_constraintVertical_chainStyle="packed"
+        tools:text="Lê Thảo Vy" />
+
+    <TextView
+        android:id="@+id/tv_search_user_email"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        app:layout_constraintBottom_toBottomOf="@id/iv_search_user_avatar"
+        app:layout_constraintEnd_toEndOf="@id/tv_search_user_name"
+        app:layout_constraintStart_toStartOf="@id/tv_search_user_name"
+        app:layout_constraintTop_toBottomOf="@id/tv_search_user_name"
+        tools:text="thaovy.le@gmail.com" />
+
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/barrier_search_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="start"
+        app:constraint_referenced_ids="btn_search_user_action,tv_search_user_status_badge,progress_search_user_action" />
+
+    <!-- Nút hành động: Kết bạn / Hủy lời mời / Chấp nhận -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_search_user_action"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:minHeight="36dp"
+        android:paddingHorizontal="14dp"
+        android:text="@string/friends_action_add"
+        app:layout_constraintBottom_toBottomOf="@id/iv_search_user_avatar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/iv_search_user_avatar" />
+
+    <!-- Badge cho trạng thái Bạn bè hoặc Đã chặn -->
+    <TextView
+        android:id="@+id/tv_search_user_status_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_status_badge"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="?attr/colorOnSecondaryContainer"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/iv_search_user_avatar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/iv_search_user_avatar"
+        tools:text="Bạn bè" />
+
+    <com.google.android.material.progressindicator.CircularProgressIndicator
+        android:id="@+id/progress_search_user_action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="28dp"
+        android:indeterminate="true"
+        android:visibility="gone"
+        app:indicatorColor="?attr/colorPrimary"
+        app:indicatorSize="22dp"
+        app:layout_constraintBottom_toBottomOf="@id/iv_search_user_avatar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="@id/iv_search_user_avatar"
+        app:trackThickness="2.5dp" />
+
+    <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/divider_user_search_item"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:dividerInsetStart="78dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

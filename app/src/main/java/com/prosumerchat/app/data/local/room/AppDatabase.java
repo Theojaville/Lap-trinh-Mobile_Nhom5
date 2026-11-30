@@ -8,6 +8,8 @@ import androidx.annotation.Nullable;
 import androidx.room.Database;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import com.prosumerchat.app.data.local.room.dao.UserDao;
 import com.prosumerchat.app.data.local.room.entity.UserEntity;
@@ -23,7 +25,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
  *
  * Phân công Entity theo từng Dev:
  *   Dev A : UserEntity (v1)
- *   Dev B : FriendEntity (Tuần 2)
+ *   Dev B : FriendEntity (v2 — MIGRATION_1_2)
  *   Dev C : ChatEntity, MessageEntity, OutboxEntity (Tuần 2)
  *   Dev D : MediaCacheEntity (Tuần 3)
  *
@@ -31,20 +33,58 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
  */
 @Database(
         entities = {
-                UserEntity.class
+                UserEntity.class,
+                FriendEntity.class
         },
-        version = 1,
+        version = 2,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "prosumerchat.db";
 
+    /**
+     * Migration từ v1 (chỉ có bảng users của Dev A) lên v2 (thêm bảng friends của Dev B).
+     */
+    public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `friends` ("
+                            + "`friendship_id` TEXT NOT NULL, "
+                            + "`current_user_id` TEXT NOT NULL, "
+                            + "`friend_user_id` TEXT NOT NULL, "
+                            + "`friend_display_name` TEXT NOT NULL, "
+                            + "`friend_email` TEXT, "
+                            + "`friend_avatar_url` TEXT, "
+                            + "`friend_bio` TEXT, "
+                            + "`status` TEXT NOT NULL, "
+                            + "`created_at` INTEGER NOT NULL, "
+                            + "`updated_at` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`friendship_id`))"
+            );
+            db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_friends_current_user_id_friend_user_id` "
+                            + "ON `friends` (`current_user_id`, `friend_user_id`)"
+            );
+            db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_friends_current_user_id_status` "
+                            + "ON `friends` (`current_user_id`, `status`)"
+            );
+            db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_friends_friend_display_name` "
+                            + "ON `friends` (`friend_display_name`)"
+            );
+        }
+    };
+
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
     private static final Object NATIVE_LOAD_LOCK = new Object();
 
     public abstract UserDao userDao();
+
+    public abstract FriendDao friendDao();
 
     /**
      * Load native library {@code libsqlcipher.so} an toàn một lần duy nhất.
@@ -94,6 +134,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
+                            .addMigrations(MIGRATION_1_2)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

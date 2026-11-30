@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!--
     AndroidManifest.xml — ProsumerChat
     !!! File này dễ conflict — ai thêm Activity/Service/Permission phải báo nhóm trước !!!
@@ -76,9 +76,18 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- ── Friends & Search Activities (Dev B) ───────────────── -->
+        <activity
+            android:name=".ui.friends.FriendsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.search.SearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <!--
             TODO Dev A: Thêm ProfileActivity, SettingsActivity ở đây (Tuần 2).
-            TODO Dev B: Thêm FriendsActivity, SearchActivity ở đây (Tuần 2).
             TODO Dev C: Thêm ChatDetailActivity (nếu tách ra) ở đây (Tuần 2).
             TODO Dev D: Đăng ký FCM Service ở đây (Tuần 3).
         -->

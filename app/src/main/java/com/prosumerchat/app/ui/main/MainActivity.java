@@ -5,16 +5,22 @@ import android.os.Bundle;
 import android.view.View;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.repository.FriendRepository;
 import com.prosumerchat.app.databinding.ActivityMainBinding;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.SessionManager;
 import com.prosumerchat.app.ui.auth.LoginActivity;
 import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
+import com.prosumerchat.app.ui.friends.FriendsActivity;
+import com.prosumerchat.app.ui.search.SearchActivity;
 
 /**
  * MainActivity — Màn hình chính (SlidingPaneLayout — Dev C sẽ implement khung chat).
@@ -43,12 +49,15 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
 
         mBinding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(mBinding.getRoot());
+        setupMainToolbarAndInsets();
 
         // ── SessionManager ─────────────────────────────────────────────────
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser != null) {
             mSessionManager = SessionManager.getInstance(this);
             mSessionManager.startListening(currentUser.getUid(), this);
+            // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
+            FriendRepository.getInstance().startRealtimeSync(currentUser.getUid());
         }
 
         // ── Banner: nhắc xác minh email ────────────────────────────────────
@@ -61,6 +70,29 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
         }
 
         // TODO Dev C: Wire SlidingPaneLayout, attach ChatListFragment vào pane trái.
+    }
+
+    // ── Toolbar & Edge-to-Edge Insets (Dev B entry points) ──────────────────
+
+    private void setupMainToolbarAndInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(mBinding.rootMain, (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            return insets;
+        });
+
+        mBinding.toolbarMain.setOnMenuItemClickListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.action_open_search) {
+                startActivity(new Intent(this, SearchActivity.class));
+                return true;
+            }
+            if (id == R.id.action_open_friends) {
+                startActivity(new Intent(this, FriendsActivity.class));
+                return true;
+            }
+            return false;
+        });
     }
 
     // ── Auth Gate ────────────────────────────────────────────────────────────
