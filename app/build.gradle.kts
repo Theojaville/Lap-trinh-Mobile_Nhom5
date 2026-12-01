@@ -47,7 +47,6 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
         }
     }
 
@@ -82,6 +81,9 @@ dependencies {
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
     implementation(libs.lifecycle.runtime)
+
+    // ── WorkManager (Outbox Pattern - Dev C Tuần 3) ────────────
+    implementation(libs.work.runtime)
 
     // ── Firebase (BoM kiểm soát version) ───────────────────────
     implementation(platform(libs.firebase.bom))
