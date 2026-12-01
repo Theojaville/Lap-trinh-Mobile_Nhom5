@@ -1,5 +1,6 @@
 package com.prosumerchat.app.ui.main;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 
@@ -9,31 +10,58 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.FragmentTransaction;
 import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 
+import com.google.android.material.snackbar.Snackbar;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.repository.OutboxNetworkMonitor;
 import com.prosumerchat.app.databinding.ActivityMainBinding;
+import com.prosumerchat.app.security.SecurePreferencesManager;
+import com.prosumerchat.app.security.SessionManager;
+import com.prosumerchat.app.ui.auth.LoginActivity;
+import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
 import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
 import com.prosumerchat.app.ui.chatlist.ChatListFragment;
 
 /**
  * MainActivity — Màn hình khung chính dùng SlidingPaneLayout 2-pane (FR-06.01).
  *
- * - Pane trái  : ChatListFragment (danh sách hội thoại).
- * - Pane phải  : ChatDetailFragment (chi tiết chat).
+ * - Auth Gate + SessionManager (Dev A): kiểm tra đăng nhập hợp lệ trước khi hiển thị nội dung,
+ *   tự đăng xuất ≤ 2s khi phiên bị thu hồi từ thiết bị khác, banner nhắc xác minh email.
+ * - Pane trái  : ChatListFragment (danh sách hội thoại) — Dev C.
+ * - Pane phải  : ChatDetailFragment (chi tiết chat) — Dev C.
  * - Hỗ trợ nút Back đóng pane phải về pane trái trên điện thoại.
  * - Đăng ký OutboxNetworkMonitor để tự động xả hàng đợi Outbox khi có mạng trở lại.
  * - Tinh chỉnh Tablet/Foldable nâng cao (WindowManager) sẽ do Dev A phối hợp ở Tuần 4.
  */
-public class MainActivity extends AppCompatActivity implements ChatListFragment.OnChatSelectedListener {
+public class MainActivity extends AppCompatActivity
+        implements ChatListFragment.OnChatSelectedListener, SessionManager.SessionRevokedCallback {
+
+    public static final String EXTRA_LIMITED_MODE = "extra_limited_mode";
 
     private ActivityMainBinding binding;
+    private SessionManager mSessionManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Auth Gate (Dev A)
+        if (!isAuthValid()) {
+            redirectToLogin(false);
+            return;
+        }
+
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+
+        // SessionManager (Dev A)
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser != null) {
+            mSessionManager = SessionManager.getInstance(this);
+            mSessionManager.startListening(currentUser.getUid(), this);
+        }
 
         OutboxNetworkMonitor.register(getApplicationContext());
 
@@ -52,7 +80,14 @@ public class MainActivity extends AppCompatActivity implements ChatListFragment.
                 new TwoPaneOnBackPressedCallback(binding.slidingPaneLayout)
         );
 
-        // TODO Dev A (Tuần 1): Kiểm tra trạng thái auth — nếu chưa login, redirect sang LoginActivity.
+        // Banner: nhắc xác minh email (Dev A)
+        setupEmailVerificationBanner();
+
+        // Hiển thị thông báo nếu được chuyển đến từ session revoke ───────
+        if (getIntent().getBooleanExtra("EXTRA_SESSION_REVOKED", false)) {
+            Snackbar.make(binding.getRoot(),
+                    R.string.error_session_revoked, Snackbar.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -73,10 +108,85 @@ public class MainActivity extends AppCompatActivity implements ChatListFragment.
         binding.slidingPaneLayout.openPane();
     }
 
+    // Auth Gate (Dev A)
+
+    /**
+     * Kiểm tra tính hợp lệ của phiên đăng nhập.
+     * Trả về false nếu:
+     * - Chưa đăng nhập (currentUser == null)
+     * - Không có sessionId hợp lệ trong SecurePreferencesManager
+     */
+    private boolean isAuthValid() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return false;
+
+        String sessionId = SecurePreferencesManager.getInstance(this).getCurrentSessionId();
+        return sessionId != null && !sessionId.isEmpty();
+    }
+
+    private void setupEmailVerificationBanner() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+
+        boolean isLimitedMode = getIntent().getBooleanExtra(EXTRA_LIMITED_MODE, false);
+
+        if (!user.isEmailVerified() && isLimitedMode) {
+            // TODO Dev A (Giai đoạn 4): Thêm banner UI trong activity_main.xml
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(),
+                                R.string.warning_email_not_verified,
+                                Snackbar.LENGTH_INDEFINITE)
+                        .setAction(R.string.action_verify_now, v -> {
+                            startActivity(new Intent(this, VerifyEmailActivity.class));
+                        })
+                        .show();
+            }
+        }
+    }
+
+    //  SessionRevokedCallback (Dev A)
+
+    /**
+     * Callback từ SessionManager khi phiên bị thu hồi từ thiết bị khác.
+     * Được gọi trên Main Thread, phải xảy ra trong ≤ 2 giây.
+     */
+    @Override
+    public void onSessionRevoked() {
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.putExtra("EXTRA_SESSION_REVOKED", true);
+        startActivity(intent);
+        finish();
+    }
+
+    // Lifecycle
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!isAuthValid()) {
+            redirectToLogin(false);
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        if (mSessionManager != null) {
+            mSessionManager.stopListening();
+        }
         super.onDestroy();
         binding = null;
+    }
+
+    // Helpers
+
+    private void redirectToLogin(boolean sessionRevoked) {
+        Intent intent = new Intent(this, LoginActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (sessionRevoked) {
+            intent.putExtra("EXTRA_SESSION_REVOKED", true);
+        }
+        startActivity(intent);
+        finish();
     }
 
     /**
