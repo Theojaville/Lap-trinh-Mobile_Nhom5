@@ -2,55 +2,85 @@ package com.prosumerchat.app.data.local.room;
 
 import android.content.Context;
 
+import androidx.annotation.NonNull;
+import androidx.room.Database;
+import androidx.room.Room;
 import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
 
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
 
 /**
  * AppDatabase — Room database dùng SQLCipher để mã hóa toàn bộ DB.
  *
- * !!! File này dễ conflict — ai thêm Entity/DAO phải báo nhóm trước !!!
+ * !!! File này dễ conflict — ai thêm Entity/DAO/Migration phải báo nhóm trước !!!
  *
- * ═══════════════════════════════════════════════════════════════
- * HƯỚNG DẪN HOÀN THIỆN (Dev A làm Tuần 1):
- * ═══════════════════════════════════════════════════════════════
- * Bước 1: Tạo Entity đầu tiên (ví dụ UserEntity.java trong package này).
- * Bước 2: Uncomment annotation @Database ở dưới và điền entities.
- * Bước 3: Khai báo abstract DAO method tương ứng.
- * Bước 4: Khởi tạo getInstance() từ ChatApplication.onCreate().
+ * Lịch sử schema:
+ * - v1 (Tuần 1): ChatEntity, MessageEntity, OutboxEntity, ReceiptEntity
+ * - v2 (Tuần 3 - Dev C): Bổ sung field Outbox trên MessageEntity (clientTempId, localSeq, retryCount,
+ *   lastAttemptTimestamp) và hoàn thiện OutboxEntity (clientTempId, chatId, localSeq, kind, content,
+ *   status, retryCount, lastAttemptTimestamp, nextRetryAt).
  *
- * Template annotation cần thêm vào class này:
- * -----------------------------------------------
- * @Database(
- *     entities = { UserEntity.class /*, MessageEntity.class, ... *‌/ },
- *     version  = 1,
- *     exportSchema = false
- * )
- * -----------------------------------------------
- *
- * Phân công Entity theo từng Dev:
- *   Dev A : UserEntity (Tuần 1-2)
- *   Dev B : FriendEntity (Tuần 2)
- *   Dev C : ConversationEntity, MessageEntity (Tuần 2) — dễ conflict nhất
- *   Dev D : MediaCacheEntity (Tuần 3)
- *
- * Mỗi khi thêm Entity mới: tăng version + viết Migration + báo nhóm.
- * ═══════════════════════════════════════════════════════════════
+ * Danh sách Entity chưa tích hợp (TODO cho từng Dev):
+ * - Dev A (Tuần 2): UserEntity, SessionEntity
+ * - Dev B (Tuần 2): FriendshipEntity
+ * - Dev D (Tuần 3): MediaCacheEntity
  */
-// TODO Dev A (Tuần 1): Thêm @Database annotation ở đây (xem hướng dẫn ở trên).
+@Database(
+    entities = {
+        ChatEntity.class,
+        MessageEntity.class,
+        OutboxEntity.class,
+        ReceiptEntity.class
+        // TODO Dev A (Tuần 2): Thêm UserEntity.class
+        // TODO Dev B (Tuần 2): Thêm FriendshipEntity.class
+        // TODO Dev D (Tuần 3): Thêm MediaCacheEntity.class
+    },
+    version = 2,
+    exportSchema = false
+)
 public abstract class AppDatabase extends RoomDatabase {
 
-    // TODO: Khai báo DAO abstract method của từng Dev ở đây.
-    // Ví dụ:
-    //   public abstract UserDao userDao();
-    //   public abstract MessageDao messageDao();
+    // ── Dev C DAOs (Tuần 1-3) ──────────────────────────────────
+    public abstract ChatDao chatDao();
+    public abstract MessageDao messageDao();
+    public abstract OutboxDao outboxDao();
+    public abstract ReceiptDao receiptDao();
+
+    // TODO Dev A: UserDao userDao();
+    // TODO Dev B: FriendshipDao friendshipDao();
+
+    public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN clientTempId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN localSeq INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN lastAttemptTimestamp INTEGER NOT NULL DEFAULT 0");
+
+            db.execSQL("DROP TABLE IF EXISTS outbox");
+            db.execSQL("CREATE TABLE IF NOT EXISTS outbox ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "
+                    + "clientTempId TEXT NOT NULL, "
+                    + "chatId TEXT NOT NULL, "
+                    + "localSeq INTEGER NOT NULL, "
+                    + "kind TEXT, "
+                    + "content TEXT, "
+                    + "status TEXT, "
+                    + "retryCount INTEGER NOT NULL, "
+                    + "lastAttemptTimestamp INTEGER NOT NULL, "
+                    + "nextRetryAt INTEGER NOT NULL)");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_outbox_clientTempId ON outbox (clientTempId)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_chatId_localSeq ON outbox (chatId, localSeq)");
+        }
+    };
 
     // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
 
     /**
      * Lấy instance AppDatabase (singleton, thread-safe).
-     * Gọi sau khi đã thêm @Database annotation và ít nhất 1 Entity.
      *
      * @param context    Application context
      * @param passphrase Key mã hóa SQLCipher (lấy từ TinkKeysetManager, KHÔNG hardcode)
@@ -59,17 +89,16 @@ public abstract class AppDatabase extends RoomDatabase {
         if (INSTANCE == null) {
             synchronized (AppDatabase.class) {
                 if (INSTANCE == null) {
-                    // SQLCipher SupportFactory — mã hóa toàn bộ database file
+                    System.loadLibrary("sqlcipher");
                     SupportOpenHelperFactory factory = new SupportOpenHelperFactory(passphrase);
 
-                    INSTANCE = androidx.room.Room.databaseBuilder(
+                    INSTANCE = Room.databaseBuilder(
                                 context.getApplicationContext(),
                                 AppDatabase.class,
                                 "prosumerchat.db"
                             )
                             .openHelperFactory(factory)
-                            // Thêm Migration khi nâng version:
-                            // .addMigrations(MIGRATION_1_2)
+                            .addMigrations(MIGRATION_1_2)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }
