@@ -40,6 +40,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -84,11 +85,13 @@ dependencies {
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.viewmodel.savedstate)
 
-    // ── Navigation & WorkManager & DataStore ───────────────────
+    // ── Navigation & DataStore ─────────────────────────────────
     implementation(libs.navigation.fragment)
     implementation(libs.navigation.ui)
-    implementation(libs.work.runtime)
     implementation(libs.datastore.preferences)
+
+    // ── WorkManager (Outbox Pattern - Dev C Tuần 3) ────────────
+    implementation(libs.work.runtime)
 
     // ── Firebase (BoM kiểm soát version) ───────────────────────
     implementation(platform(libs.firebase.bom))

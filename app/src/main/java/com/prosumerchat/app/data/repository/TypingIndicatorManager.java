@@ -188,6 +188,18 @@ public class TypingIndicatorManager {
     }
 
     /**
+     * Đăng ký lắng nghe realtime danh sách UID đang gõ (đã loại trừ chính mình) và trả về handle hủy.
+     * Dùng trực tiếp trong ViewModel (ví dụ {@code ChatDetailViewModel.observeTypingStatus}).
+     */
+    @Nullable
+    public PresenceDataSource.Registration observeTypingUsers(
+            @NonNull String chatId,
+            @NonNull TypingDataSource.TypingListener listener
+    ) {
+        return dataSource.observeChatTyping(chatId, getCurrentUserId(), listener);
+    }
+
+    /**
      * Quan sát realtime danh sách UID đang gõ trong phòng chat {@code chatId} (đã loại trừ chính mình).
      * Tự động gắn RTDB listener ở {@code onActive()} và gỡ ở {@code onInactive()}.
      */

@@ -178,7 +178,7 @@ Mỗi khi người dùng yêu cầu tiếp tục dự án, thêm tính năng, ho
 - [ ] **Cấu hình môi trường:** Đặt `app/google-services.json` vào máy local.
 - [x] **`security/TinkKeysetManager.java` & `SecurePreferencesManager.java`:** Đã implement trên nhánh `feat/devA-nminh-core` (AES-GCM keyset Android Keystore + raw 256-bit SQLCipher passphrase).
 - [x] **`ChatApplication.java`:** Đã khởi tạo `FirebaseApp`, `FirebaseCrashlytics`, `TinkKeysetManager`, pre-warm `AppDatabase` trên `AppExecutors.diskIO()`, gắn `FriendRepository.getInstance().attachDao(db.friendDao())` và khôi phục ngôn ngữ VI/EN.
-- [x] **Room (`data/local/room/`):** Đã có `entity/UserEntity.java`, `dao/UserDao.java` và bật `@Database(entities = {UserEntity.class, FriendEntity.class}, version = 2, exportSchema = false)` cùng `MIGRATION_1_2` trong `AppDatabase.java`.
+- [x] **Room (`data/local/room/`):** Đã gộp `ChatEntity`, `MessageEntity`, `OutboxEntity`, `ReceiptEntity` (Dev C), `UserEntity` (Dev A), `FriendEntity` (Dev B) vào `AppDatabase.java` (`version = 4`, kèm `MIGRATION_1_2`, `MIGRATION_2_3`, `MIGRATION_3_4`).
 - [x] **Remote, Repo & UI Auth:** Đã có `FirebaseAuthDataSource`, `AuthRepository`, `SessionManager`, `AuthViewModel`, `LoginActivity`, `RegisterActivity`, `VerifyEmailActivity`, `ForgotPasswordActivity`.
 - [ ] **UI Profile & Settings (`ui/profile/`, `ui/settings/`):** Tạo `ProfileActivity`, `ProfileViewModel`, `SettingsActivity` (bao gồm tùy chọn khóa Biometric) và đăng ký vào `AndroidManifest.xml`.
 
@@ -191,11 +191,11 @@ Mỗi khi người dùng yêu cầu tiếp tục dự án, thêm tính năng, ho
 - [x] **Presence RTDB & Typing Indicator RTDB (Tuần 2 — Chặng 1):** Đã tạo `PresenceModel.java`, `PresenceTypingPolicy.java` (throttle `2s`, auto-clear `4.5s`, lọc stale `10s`), `PresenceDataSource.java` (`.info/connected` + `onDisconnect()` trên `/presence/{uid}`), `TypingDataSource.java` (`/typing/{chatId}/{uid}` + `onDisconnect().removeValue()`), `PresenceRepository.java` (tích hợp `ProcessLifecycleOwner` + `AuthStateListener` trong `ChatApplication`), `TypingIndicatorManager.java` (hook `observeTypingUsers` / `onLocalUserTyping` / `formatTypingLabel` sẵn sàng cho `ChatDetailFragment` của Dev C), hiển thị chấm xanh Online / Last seen trên `FriendAdapter` (`item_friend.xml`), `database.rules.json` và `PresenceTypingPolicyTest.java`.
 
 #### 💬 Dev C — Main SlidingPane, Chat List & Chat Detail (Tuần 1–3)
-- [ ] **UI Main (`ui/main/`):** Hoàn thiện `MainActivity.java` điều phối `SlidingPaneLayout` 2-pane (`pane_chat_list` bên trái, `pane_chat_detail` bên phải) hỗ trợ cả điện thoại và tablet/màn hình gập.
-- [ ] **UI Chat List (`ui/chatlist/`):** Tạo `ChatListFragment.java`, `ConversationAdapter.java`.
-- [ ] **UI Chat Detail (`ui/chatdetail/`):** Tạo `ChatDetailFragment.java`, `MessageAdapter.java`.
-- [ ] **Room (`data/local/room/`):** Tạo `ConversationEntity.java`, `ConversationDao.java`, `MessageEntity.java`, `MessageDao.java` (hỗ trợ Paging 3) và đăng ký vào `AppDatabase.java`.
-- [ ] **Remote, Repo & ViewModel:** Tạo `ConversationDataSource.java` (Firestore), `MessageDataSource.java` (Realtime DB), `ConversationRepository.java`, `MessageRepository.java`, `ChatListViewModel.java`, `ChatDetailViewModel.java`.
+- [x] **UI Main (`ui/main/`):** Đã merge `MainActivity.java` 2-pane `SlidingPaneLayout` (gắn sẵn `ChatListFragment`, `ChatDetailFragment`, `OutboxNetworkMonitor` và Toolbar mở nhanh Friends/Search của Dev B).
+- [x] **UI Chat List (`ui/chatlist/`):** Đã merge `ChatListFragment.java`, `ChatListAdapter.java`, `ChatListViewModel.java`.
+- [x] **UI Chat Detail (`ui/chatdetail/`):** Đã merge `ChatDetailFragment.java`, `MessageAdapter.java`, `ChatDetailViewModel.java` và đấu nối hook `observeTypingStatus` với `TypingIndicatorManager` (Dev B).
+- [x] **Room (`data/local/room/`):** Đã merge `ChatEntity`, `ChatDao`, `MessageEntity`, `MessageDao` (Paging 3), `OutboxEntity`, `OutboxDao`, `ReceiptEntity`, `ReceiptDao` vào `AppDatabase` v4.
+- [x] **Repository & Outbox:** Đã merge `ChatRepository`, `MessageRepository`, `OutboxWorker`, `OutboxScheduler`, `OutboxNetworkMonitor`, `firestore.rules` (gộp Dev A + B + C) và `OutboxAndChatRepositoryTest.java`.
 
 #### 🖼️ Dev D — Media, Cloudinary & FCM Notifications (Tuần 3–4)
 - [ ] **Room (`data/local/room/`):** Tạo `MediaCacheEntity.java`, `MediaCacheDao.java` và đăng ký vào `AppDatabase.java`.

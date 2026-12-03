@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
     AndroidManifest.xml — ProsumerChat
     !!! File này dễ conflict — ai thêm Activity/Service/Permission phải báo nhóm trước !!!
@@ -85,7 +85,6 @@
             android:name=".ui.search.SearchActivity"
             android:exported="false"
             android:windowSoftInputMode="stateVisible|adjustResize" />
-
         <!--
             TODO Dev A: Thêm ProfileActivity, SettingsActivity ở đây (Tuần 2).
             TODO Dev C: Thêm ChatDetailActivity (nếu tách ra) ở đây (Tuần 2).

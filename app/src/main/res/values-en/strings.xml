@@ -18,6 +18,38 @@
     <string name="label_profile">Profile</string>
     <string name="label_settings">Settings</string>
     <string name="label_saved_messages">Saved Messages</string>
+    <string name="tab_all_chats">All</string>
+    <string name="tab_work_chats">Work</string>
+
+    <string name="empty_chats_title">No conversations yet</string>
+    <string name="empty_chats_message">New conversations will appear here once you start chatting.</string>
+    <string name="empty_work_chats_title">No Work conversations yet</string>
+    <string name="empty_work_chats_message">Long-press a conversation to mark it as Work.</string>
+    <string name="secure_message_preview">🔒 Secure message</string>
+    <string name="chat_unread_overflow">99+</string>
+
+    <string name="action_pin">Pin</string>
+    <string name="action_unpin">Unpin</string>
+    <string name="action_mute">Mute notifications</string>
+    <string name="action_unmute">Unmute notifications</string>
+    <string name="action_archive">Archive</string>
+    <string name="action_unarchive">Unarchive</string>
+    <string name="action_mark_work">Mark as Work</string>
+    <string name="action_unmark_work">Unmark as Work</string>
+
+    <string name="chat_detail_empty_title">No conversation selected</string>
+    <string name="chat_detail_empty_subtitle">Select a conversation from the list on the left to start chatting.</string>
+    <string name="chat_detail_no_messages">No messages yet. Say hello!</string>
+    <string name="chat_detail_input_hint">Type a message…</string>
+    <string name="chat_detail_send">Send message</string>
+    <string name="chat_detail_back">Back</string>
+    <string name="chat_detail_typing_indicator">Typing…</string>
+    <string name="chat_detail_secure_badge">🔒 Screen protection mode</string>
+    <string name="msg_status_sending">Sending</string>
+    <string name="msg_status_sent">Sent</string>
+    <string name="msg_status_delivered">Delivered</string>
+    <string name="msg_status_seen">Seen</string>
+    <string name="msg_status_failed">Failed to send</string>
     <string name="label_login">Log in</string>
     <string name="label_register">Sign up</string>
     <string name="label_forgot_password">Forgot password</string>

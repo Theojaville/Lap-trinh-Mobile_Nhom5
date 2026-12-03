@@ -20,7 +20,8 @@ import com.prosumerchat.app.util.AppExecutors;
  *
  * Chịu trách nhiệm khởi tạo các thành phần cốt lõi:
  * - FirebaseApp & cấu hình FirebaseCrashlytics (chống rò rỉ dữ liệu / opt-in DEBUG).
- * - TinkKeysetManager & pre-warm AppDatabase trên diskIO (đảm bảo Cold Start < 1.5s).
+ * - PresenceRepository RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B).
+ * - TinkKeysetManager & pre-warm AppDatabase trên diskIO (đảm bảo Cold Start < 1.5s) + gắn FriendDao.
  * - Khôi phục và áp dụng ngôn ngữ đã lưu qua AppCompatDelegate.
  */
 public class ChatApplication extends Application {

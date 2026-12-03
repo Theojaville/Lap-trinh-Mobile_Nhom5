@@ -21,32 +21,109 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
 /**
  * AppDatabase — Room database dùng SQLCipher để mã hóa toàn bộ DB bằng raw 256-bit key.
  *
- * !!! File này dễ conflict — ai thêm Entity/DAO phải báo nhóm trước !!!
+ * !!! File này dễ conflict — ai thêm Entity/DAO/Migration phải báo nhóm trước !!!
  *
- * Phân công Entity theo từng Dev:
- *   Dev A : UserEntity (v1)
- *   Dev B : FriendEntity (v2 — MIGRATION_1_2)
- *   Dev C : ChatEntity, MessageEntity, OutboxEntity (Tuần 2)
- *   Dev D : MediaCacheEntity (Tuần 3)
+ * Lịch sử schema:
+ * - v1 (Tuần 1 - Dev C): ChatEntity, MessageEntity, OutboxEntity, ReceiptEntity
+ * - v2 (Tuần 3 - Dev C): Bổ sung field Outbox trên MessageEntity và hoàn thiện OutboxEntity.
+ * - v3 (Dev A): Tích hợp UserEntity (MIGRATION_2_3).
+ * - v4 (Dev B): Tích hợp FriendEntity (MIGRATION_3_4).
  *
- * Mỗi khi thêm Entity mới: tăng version + viết Migration + báo nhóm.
+ * Danh sách Entity chưa tích hợp (TODO cho từng Dev):
+ * - Dev A: SessionEntity (nếu cần)
+ * - Dev D: MediaCacheEntity
  */
 @Database(
         entities = {
+                ChatEntity.class,
+                MessageEntity.class,
+                OutboxEntity.class,
+                ReceiptEntity.class,
                 UserEntity.class,
                 FriendEntity.class
+                // TODO Dev D: Thêm MediaCacheEntity.class
         },
-        version = 2,
+        version = 4,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
 
     public static final String DATABASE_NAME = "prosumerchat.db";
 
-    /**
-     * Migration từ v1 (chỉ có bảng users của Dev A) lên v2 (thêm bảng friends của Dev B).
-     */
+    // ── Dev C DAOs (Tuần 1-3) ──────────────────────────────────
+    public abstract ChatDao chatDao();
+    public abstract MessageDao messageDao();
+    public abstract OutboxDao outboxDao();
+    public abstract ReceiptDao receiptDao();
+
+    // ── Dev A DAO ──────────────────────────────────────────────
+    public abstract UserDao userDao();
+
+    // ── Dev B DAO ──────────────────────────────────────────────
+    public abstract FriendDao friendDao();
+
     public static final Migration MIGRATION_1_2 = new Migration(1, 2) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN clientTempId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN localSeq INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN retryCount INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN lastAttemptTimestamp INTEGER NOT NULL DEFAULT 0");
+
+            db.execSQL("DROP TABLE IF EXISTS outbox");
+            db.execSQL("CREATE TABLE IF NOT EXISTS outbox ("
+                    + "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, "
+                    + "clientTempId TEXT NOT NULL, "
+                    + "chatId TEXT NOT NULL, "
+                    + "localSeq INTEGER NOT NULL, "
+                    + "kind TEXT, "
+                    + "content TEXT, "
+                    + "status TEXT, "
+                    + "retryCount INTEGER NOT NULL, "
+                    + "lastAttemptTimestamp INTEGER NOT NULL, "
+                    + "nextRetryAt INTEGER NOT NULL)");
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_outbox_clientTempId ON outbox (clientTempId)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS index_outbox_chatId_localSeq ON outbox (chatId, localSeq)");
+        }
+    };
+
+    /**
+     * Migration từ v2 lên v3: thêm bảng users của Dev A (khớp UserEntity).
+     */
+    public static final Migration MIGRATION_2_3 = new Migration(2, 3) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `users` ("
+                            + "`user_id` TEXT NOT NULL, "
+                            + "`username` TEXT NOT NULL, "
+                            + "`display_name` TEXT NOT NULL, "
+                            + "`nickname` TEXT, "
+                            + "`avatar_url` TEXT, "
+                            + "`bio` TEXT, "
+                            + "`email` TEXT NOT NULL, "
+                            + "`phone_number` TEXT, "
+                            + "`birthday` TEXT, "
+                            + "`is_online` INTEGER NOT NULL, "
+                            + "`last_seen` INTEGER NOT NULL, "
+                            + "`email_verified` INTEGER NOT NULL, "
+                            + "`avatar_visibility` TEXT NOT NULL, "
+                            + "`last_seen_visibility` TEXT NOT NULL, "
+                            + "`read_receipts_enabled` INTEGER NOT NULL, "
+                            + "`allow_find_by_phone` INTEGER NOT NULL, "
+                            + "`updated_at` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`user_id`))"
+            );
+            db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_users_username` ON `users` (`username`)"
+            );
+        }
+    };
+
+    /**
+     * Migration từ v3 lên v4: thêm bảng friends của Dev B (khớp FriendEntity).
+     */
+    public static final Migration MIGRATION_3_4 = new Migration(3, 4) {
         @Override
         public void migrate(@NonNull SupportSQLiteDatabase db) {
             db.execSQL(
@@ -78,13 +155,10 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
     private static final Object NATIVE_LOAD_LOCK = new Object();
-
-    public abstract UserDao userDao();
-
-    public abstract FriendDao friendDao();
 
     /**
      * Load native library {@code libsqlcipher.so} an toàn một lần duy nhất.
@@ -134,7 +208,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
-                            .addMigrations(MIGRATION_1_2)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

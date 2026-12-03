@@ -18,6 +18,38 @@
     <string name="label_profile">Hồ sơ</string>
     <string name="label_settings">Cài đặt</string>
     <string name="label_saved_messages">Kho lưu trữ cá nhân</string>
+    <string name="tab_all_chats">Tất cả</string>
+    <string name="tab_work_chats">Công việc</string>
+
+    <string name="empty_chats_title">Chưa có cuộc hội thoại nào</string>
+    <string name="empty_chats_message">Các cuộc hội thoại mới sẽ xuất hiện tại đây khi bạn bắt đầu trò chuyện.</string>
+    <string name="empty_work_chats_title">Chưa có hội thoại Công việc</string>
+    <string name="empty_work_chats_message">Nhấn giữ vào một cuộc hội thoại để gắn nhãn Công việc.</string>
+    <string name="secure_message_preview">🔒 Tin nhắn mật</string>
+    <string name="chat_unread_overflow">99+</string>
+
+    <string name="action_pin">Ghim lên đầu</string>
+    <string name="action_unpin">Bỏ ghim</string>
+    <string name="action_mute">Tắt thông báo</string>
+    <string name="action_unmute">Bật thông báo</string>
+    <string name="action_archive">Lưu trữ</string>
+    <string name="action_unarchive">Bỏ lưu trữ</string>
+    <string name="action_mark_work">Gắn nhãn Công việc</string>
+    <string name="action_unmark_work">Gỡ nhãn Công việc</string>
+
+    <string name="chat_detail_empty_title">Chưa chọn cuộc trò chuyện</string>
+    <string name="chat_detail_empty_subtitle">Chọn một cuộc trò chuyện từ danh sách bên trái để bắt đầu nhắn tin.</string>
+    <string name="chat_detail_no_messages">Chưa có tin nhắn nào. Hãy gửi lời chào!</string>
+    <string name="chat_detail_input_hint">Nhập tin nhắn…</string>
+    <string name="chat_detail_send">Gửi tin nhắn</string>
+    <string name="chat_detail_back">Quay lại</string>
+    <string name="chat_detail_typing_indicator">Đang soạn tin…</string>
+    <string name="chat_detail_secure_badge">🔒 Chế độ bảo vệ màn hình</string>
+    <string name="msg_status_sending">Đang gửi</string>
+    <string name="msg_status_sent">Đã gửi</string>
+    <string name="msg_status_delivered">Đã nhận</string>
+    <string name="msg_status_seen">Đã xem</string>
+    <string name="msg_status_failed">Gửi thất bại</string>
     <string name="label_login">Đăng nhập</string>
     <string name="label_register">Đăng ký</string>
     <string name="label_forgot_password">Quên mật khẩu</string>

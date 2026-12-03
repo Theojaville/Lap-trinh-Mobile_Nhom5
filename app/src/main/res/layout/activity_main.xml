@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_main.xml — Khung chính gồm MaterialToolbar điều hướng nhanh (Friends / Search)
-    và khung 2-pane SlidingPaneLayout (FR-06.01).
-    Dev C (Tuần 1): Implement nội dung từng pane:
-      - pane_chat_list  : chứa ChatListFragment (danh sách cuộc trò chuyện)
-      - pane_chat_detail: chứa ChatDetailFragment (nội dung chat)
+    activity_main.xml — Khung chính gồm MaterialToolbar điều hướng nhanh (Friends / Search — Dev B)
+    và khung 2-pane SlidingPaneLayout (FR-06.01 — Dev C):
+    - Phone (< 600dp): hiển thị 1 cột, bấm hội thoại ở pane trái sẽ trượt mở pane phải.
+    - Tablet / Foldable (>= 600dp): tự động hiển thị 2 cột song song.
 -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -30,15 +29,15 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- Pane trái: Danh sách chat -->
-        <FrameLayout
+        <!-- Pane trái: Danh sách hội thoại (ChatListFragment) -->
+        <androidx.fragment.app.FragmentContainerView
             android:id="@+id/pane_chat_list"
-            android:layout_width="280dp"
+            android:layout_width="320dp"
             android:layout_height="match_parent"
-            android:layout_weight="1" />
+            android:layout_gravity="start" />
 
-        <!-- Pane phải: Chi tiết chat -->
-        <FrameLayout
+        <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
+        <androidx.fragment.app.FragmentContainerView
             android:id="@+id/pane_chat_detail"
             android:layout_width="300dp"
             android:layout_height="match_parent"

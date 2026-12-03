@@ -4,84 +4,110 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.FragmentTransaction;
+import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.OutboxNetworkMonitor;
 import com.prosumerchat.app.databinding.ActivityMainBinding;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.SessionManager;
 import com.prosumerchat.app.ui.auth.LoginActivity;
 import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
+import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
+import com.prosumerchat.app.ui.chatlist.ChatListFragment;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
 import com.prosumerchat.app.ui.search.SearchActivity;
 
 /**
- * MainActivity — Màn hình chính (SlidingPaneLayout — Dev C sẽ implement khung chat).
+ * MainActivity — Màn hình khung chính dùng SlidingPaneLayout 2-pane (FR-06.01).
  *
- * Dev A (Giai đoạn 3.4): Auth Gate + SessionManager.
- * - Kiểm tra FirebaseAuth.getCurrentUser() và sessionId hợp lệ trước khi hiển thị nội dung.
- * - Gắn SessionManager.SnapshotListener để tự đăng xuất ≤ 2s khi isRevoked=true.
- * - Hiển thị banner nhắc xác minh email nếu emailVerified = false.
+ * - Auth Gate + SessionManager (Dev A): kiểm tra đăng nhập hợp lệ trước khi hiển thị nội dung,
+ *   tự đăng xuất ≤ 2s khi phiên bị thu hồi từ thiết bị khác, banner nhắc xác minh email.
+ * - Toolbar mở nhanh Bạn bè / Tìm kiếm & khởi động sync /friendships (Dev B).
+ * - Pane trái  : ChatListFragment (danh sách hội thoại) — Dev C.
+ * - Pane phải  : ChatDetailFragment (chi tiết chat) — Dev C.
+ * - Hỗ trợ nút Back đóng pane phải về pane trái trên điện thoại.
+ * - Đăng ký OutboxNetworkMonitor để tự động xả hàng đợi Outbox khi có mạng trở lại.
  */
-public class MainActivity extends AppCompatActivity implements SessionManager.SessionRevokedCallback {
+public class MainActivity extends AppCompatActivity
+        implements ChatListFragment.OnChatSelectedListener, SessionManager.SessionRevokedCallback {
 
     public static final String EXTRA_LIMITED_MODE = "extra_limited_mode";
 
-    private ActivityMainBinding mBinding;
+    private ActivityMainBinding binding;
     private SessionManager mSessionManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // ── Auth Gate ──────────────────────────────────────────────────────
+        // Auth Gate (Dev A)
         if (!isAuthValid()) {
             redirectToLogin(false);
             return;
         }
 
-        mBinding = ActivityMainBinding.inflate(getLayoutInflater());
-        setContentView(mBinding.getRoot());
+        binding = ActivityMainBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
         setupMainToolbarAndInsets();
 
-        // ── SessionManager ─────────────────────────────────────────────────
+        // SessionManager (Dev A) & Friend sync (Dev B)
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser != null) {
             mSessionManager = SessionManager.getInstance(this);
             mSessionManager.startListening(currentUser.getUid(), this);
-            // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
             FriendRepository.getInstance().startRealtimeSync(currentUser.getUid());
         }
 
-        // ── Banner: nhắc xác minh email ────────────────────────────────────
-        setupEmailVerificationBanner();
+        OutboxNetworkMonitor.register(getApplicationContext());
 
-        // ── Hiển thị thông báo nếu được chuyển đến từ session revoke ──────
-        if (getIntent().getBooleanExtra("EXTRA_SESSION_REVOKED", false)) {
-            Snackbar.make(mBinding.getRoot(),
-                    R.string.error_session_revoked, Snackbar.LENGTH_LONG).show();
+        if (savedInstanceState == null) {
+            getSupportFragmentManager()
+                    .beginTransaction()
+                    .setReorderingAllowed(true)
+                    .replace(R.id.pane_chat_list, new ChatListFragment())
+                    .replace(R.id.pane_chat_detail, new ChatDetailFragment())
+                    .commit();
         }
 
-        // TODO Dev C: Wire SlidingPaneLayout, attach ChatListFragment vào pane trái.
+        // Kết nối nút Back hệ thống với trạng thái đóng/mở của SlidingPaneLayout trên điện thoại
+        getOnBackPressedDispatcher().addCallback(
+                this,
+                new TwoPaneOnBackPressedCallback(binding.slidingPaneLayout)
+        );
+
+        // Banner: nhắc xác minh email (Dev A)
+        setupEmailVerificationBanner();
+
+        // Hiển thị thông báo nếu được chuyển đến từ session revoke
+        if (getIntent().getBooleanExtra("EXTRA_SESSION_REVOKED", false)) {
+            Snackbar.make(binding.getRoot(),
+                    R.string.error_session_revoked, Snackbar.LENGTH_LONG).show();
+        }
     }
 
     // ── Toolbar & Edge-to-Edge Insets (Dev B entry points) ──────────────────
 
     private void setupMainToolbarAndInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(mBinding.rootMain, (v, insets) -> {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootMain, (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
 
-        mBinding.toolbarMain.setOnMenuItemClickListener(item -> {
+        binding.toolbarMain.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == R.id.action_open_search) {
                 startActivity(new Intent(this, SearchActivity.class));
@@ -95,14 +121,26 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
         });
     }
 
-    // ── Auth Gate ────────────────────────────────────────────────────────────
+    @Override
+    public void onChatSelected(@NonNull ChatEntity chat) {
+        FragmentTransaction transaction = getSupportFragmentManager()
+                .beginTransaction()
+                .setReorderingAllowed(true)
+                .replace(
+                        R.id.pane_chat_detail,
+                        ChatDetailFragment.newInstance(chat.getChatId(), chat.getTitle())
+                );
 
-    /**
-     * Kiểm tra tính hợp lệ của phiên đăng nhập.
-     * Trả về false nếu:
-     * - Chưa đăng nhập (currentUser == null)
-     * - Không có sessionId hợp lệ trong SecurePreferencesManager
-     */
+        if (binding.slidingPaneLayout.isOpen()) {
+            transaction.setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE);
+        }
+
+        transaction.commit();
+        binding.slidingPaneLayout.openPane();
+    }
+
+    // ── Auth Gate (Dev A) ────────────────────────────────────────────────────
+
     private boolean isAuthValid() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return false;
@@ -117,31 +155,22 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
 
         boolean isLimitedMode = getIntent().getBooleanExtra(EXTRA_LIMITED_MODE, false);
 
-        // Hiện banner cảnh báo nếu email chưa xác minh
         if (!user.isEmailVerified() && isLimitedMode) {
-            // TODO Dev A (Giai đoạn 4): Thêm banner UI trong activity_main.xml
-            // Tạm thời hiển thị Snackbar
-            if (mBinding != null) {
-                Snackbar.make(mBinding.getRoot(),
-                        R.string.warning_email_not_verified,
-                        Snackbar.LENGTH_INDEFINITE)
-                        .setAction(R.string.action_verify_now, v -> {
-                            startActivity(new Intent(this, VerifyEmailActivity.class));
-                        })
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(),
+                                R.string.warning_email_not_verified,
+                                Snackbar.LENGTH_INDEFINITE)
+                        .setAction(R.string.action_verify_now, v ->
+                                startActivity(new Intent(this, VerifyEmailActivity.class)))
                         .show();
             }
         }
     }
 
-    // ── SessionRevokedCallback ────────────────────────────────────────────────
+    // ── SessionRevokedCallback (Dev A) ───────────────────────────────────────
 
-    /**
-     * Callback từ SessionManager khi phiên bị thu hồi từ thiết bị khác.
-     * Được gọi trên Main Thread, phải xảy ra trong ≤ 2 giây.
-     */
     @Override
     public void onSessionRevoked() {
-        // Điều hướng về LoginActivity với flag clear stack
         Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         intent.putExtra("EXTRA_SESSION_REVOKED", true);
@@ -149,12 +178,11 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
         finish();
     }
 
-    // ── Lifecycle ─────────────────────────────────────────────────────────────
+    // ── Lifecycle ────────────────────────────────────────────────────────────
 
     @Override
     protected void onResume() {
         super.onResume();
-        // Kiểm tra lại auth khi resume (ví dụ: user đăng xuất từ tab khác trong cùng thiết bị)
         if (!isAuthValid()) {
             redirectToLogin(false);
         }
@@ -166,10 +194,8 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
             mSessionManager.stopListening();
         }
         super.onDestroy();
-        mBinding = null;
+        binding = null;
     }
-
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private void redirectToLogin(boolean sessionRevoked) {
         Intent intent = new Intent(this, LoginActivity.class);
@@ -179,5 +205,40 @@ public class MainActivity extends AppCompatActivity implements SessionManager.Se
         }
         startActivity(intent);
         finish();
+    }
+
+    /**
+     * Callback xử lý nút Back trên màn hình nhỏ khi pane phải đang mở (theo tài liệu SlidingPaneLayout).
+     */
+    private static class TwoPaneOnBackPressedCallback extends OnBackPressedCallback
+            implements SlidingPaneLayout.PanelSlideListener {
+
+        private final SlidingPaneLayout slidingPaneLayout;
+
+        TwoPaneOnBackPressedCallback(@NonNull SlidingPaneLayout slidingPaneLayout) {
+            super(slidingPaneLayout.isSlideable() && slidingPaneLayout.isOpen());
+            this.slidingPaneLayout = slidingPaneLayout;
+            slidingPaneLayout.addPanelSlideListener(this);
+        }
+
+        @Override
+        public void handleOnBackPressed() {
+            slidingPaneLayout.closePane();
+        }
+
+        @Override
+        public void onPanelSlide(@NonNull View panel, float slideOffset) {
+            // Không cần xử lý
+        }
+
+        @Override
+        public void onPanelOpened(@NonNull View panel) {
+            setEnabled(slidingPaneLayout.isSlideable());
+        }
+
+        @Override
+        public void onPanelClosed(@NonNull View panel) {
+            setEnabled(false);
+        }
     }
 }
