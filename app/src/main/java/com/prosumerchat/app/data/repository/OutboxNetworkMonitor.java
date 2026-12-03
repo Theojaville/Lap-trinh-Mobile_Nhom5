@@ -9,8 +9,8 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.security.TinkKeysetManager;
 
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -64,10 +64,14 @@ public final class OutboxNetworkMonitor {
 
     private static void triggerSyncIfPending(@NonNull Context appContext) {
         CHECK_EXECUTOR.execute(() -> {
-            byte[] passphrase = "prosumerchat_default_passphrase_dev_c".getBytes(StandardCharsets.UTF_8);
-            AppDatabase db = AppDatabase.getInstance(appContext, passphrase);
-            if (db.outboxDao().getPendingCountSync() > 0) {
-                OutboxScheduler.enqueueOneTimeSync(appContext);
+            try {
+                TinkKeysetManager.initialize(appContext);
+                AppDatabase db = AppDatabase.getInstance(appContext);
+                if (db.outboxDao().getPendingCountSync() > 0) {
+                    OutboxScheduler.enqueueOneTimeSync(appContext);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to check pending outbox items", e);
             }
         });
     }
