@@ -139,4 +139,11 @@
     <string name="cd_user_avatar">User avatar</string>
     <string name="cd_start_chat">Message</string>
     <string name="cd_more_options">More options</string>
+
+    <!-- Presence & Typing Indicator RTDB — Dev B -->
+    <string name="presence_online">Active now</string>
+    <string name="presence_last_seen">Active %1$s</string>
+    <string name="typing_single_user">%1$s is typing…</string>
+    <string name="typing_two_users">%1$s and %2$s are typing…</string>
+    <string name="typing_multiple_users">%1$s and %2$d others are typing…</string>
 </resources>

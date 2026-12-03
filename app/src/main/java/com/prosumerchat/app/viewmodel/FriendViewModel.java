@@ -11,12 +11,15 @@ import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.FriendshipMapper;
+import com.prosumerchat.app.data.remote.firebase.PresenceModel;
 import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.PresenceRepository;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -28,6 +31,7 @@ import java.util.Set;
 public class FriendViewModel extends ViewModel {
 
     private final FriendRepository repository;
+    private final PresenceRepository presenceRepository;
 
     private final MutableLiveData<String> offlineFilterQuery = new MutableLiveData<>("");
     private final MediatorLiveData<List<FriendEntity>> filteredFriends = new MediatorLiveData<>();
@@ -48,11 +52,19 @@ public class FriendViewModel extends ViewModel {
     private String boundUserId;
 
     public FriendViewModel() {
-        this(FriendRepository.getInstance());
+        this(FriendRepository.getInstance(), PresenceRepository.getInstance());
     }
 
     public FriendViewModel(@NonNull FriendRepository repository) {
+        this(repository, PresenceRepository.getInstance());
+    }
+
+    public FriendViewModel(
+            @NonNull FriendRepository repository,
+            @NonNull PresenceRepository presenceRepository
+    ) {
         this.repository = repository;
+        this.presenceRepository = presenceRepository;
         this.filteredFriends.setValue(Collections.emptyList());
         this.filteredFriends.addSource(offlineFilterQuery, q -> applyOfflineFilter());
         bindCurrentUserIfNeeded();
@@ -96,9 +108,16 @@ public class FriendViewModel extends ViewModel {
                 ? acceptedFriendsSource.getValue()
                 : Collections.emptyList();
         if (allAccepted == null || allAccepted.isEmpty()) {
+            presenceRepository.setWatchedUserIds(Collections.emptyList());
             filteredFriends.setValue(Collections.emptyList());
             return;
         }
+
+        List<String> friendUids = new ArrayList<>(allAccepted.size());
+        for (FriendEntity item : allAccepted) {
+            friendUids.add(item.getFriendUserId());
+        }
+        presenceRepository.setWatchedUserIds(friendUids);
 
         String normalized = FriendshipMapper.normalizePrefixQuery(offlineFilterQuery.getValue());
         if (normalized.isEmpty()) {
@@ -113,6 +132,10 @@ public class FriendViewModel extends ViewModel {
             }
         }
         filteredFriends.setValue(matches);
+    }
+
+    public LiveData<Map<String, PresenceModel>> getFriendsPresence() {
+        return presenceRepository.getPresenceMap();
     }
 
     // ── LiveData cho UI quan sát ────────────────────────────────────────
@@ -307,5 +330,11 @@ public class FriendViewModel extends ViewModel {
             updated.remove(key);
         }
         pendingActionIds.postValue(updated);
+    }
+
+    @Override
+    protected void onCleared() {
+        super.onCleared();
+        presenceRepository.setWatchedUserIds(Collections.emptyList());
     }
 }

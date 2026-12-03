@@ -27,6 +27,17 @@
         app:layout_constraintTop_toTopOf="parent"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
 
+    <!-- Chấm xanh hiển thị trạng thái Online realtime (RTDB Presence) -->
+    <View
+        android:id="@+id/view_friend_online_dot"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:background="@drawable/bg_online_indicator"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
+        app:layout_constraintEnd_toEndOf="@id/iv_friend_avatar"
+        tools:visibility="visible" />
+
     <TextView
         android:id="@+id/tv_friend_name"
         android:layout_width="0dp"

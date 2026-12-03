@@ -10,6 +10,7 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.PresenceRepository;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.TinkKeysetManager;
 import com.prosumerchat.app.util.AppExecutors;
@@ -33,6 +34,9 @@ public class ChatApplication extends Application {
 
         // 1. Khởi tạo Firebase App
         FirebaseApp.initializeApp(this);
+
+        // 1b. Khởi tạo Presence RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B)
+        PresenceRepository.getInstance().initialize();
 
         // 2. Cấu hình Firebase Crashlytics
         // Tắt thu thập crash tự động trong môi trường DEBUG để tránh nhiễu log phát triển

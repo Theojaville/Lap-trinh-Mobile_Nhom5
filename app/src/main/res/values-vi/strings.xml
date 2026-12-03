@@ -139,4 +139,11 @@
     <string name="cd_user_avatar">Ảnh đại diện</string>
     <string name="cd_start_chat">Nhắn tin</string>
     <string name="cd_more_options">Tùy chọn khác</string>
+
+    <!-- Presence & Typing Indicator RTDB — Dev B -->
+    <string name="presence_online">Đang hoạt động</string>
+    <string name="presence_last_seen">Hoạt động %1$s</string>
+    <string name="typing_single_user">%1$s đang nhập…</string>
+    <string name="typing_two_users">%1$s và %2$s đang nhập…</string>
+    <string name="typing_multiple_users">%1$s và %2$d người khác đang nhập…</string>
 </resources>

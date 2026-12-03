@@ -1,22 +1,34 @@
 package com.prosumerchat.app.ui.friends;
 
+import android.content.Context;
+import android.text.format.DateUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.widget.PopupMenu;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.google.android.material.color.MaterialColors;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
+import com.prosumerchat.app.data.remote.firebase.PresenceModel;
 import com.prosumerchat.app.databinding.ItemFriendBinding;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+
 /**
- * FriendAdapter — Adapter hiển thị danh sách bạn bè chính thức (status = ACCEPTED).
+ * FriendAdapter — Adapter hiển thị danh sách bạn bè chính thức (status = ACCEPTED)
+ * kèm trạng thái Online / Last seen realtime từ RTDB Presence.
  *
  * Phụ trách: Dev B (Friends & Search).
  */
@@ -30,10 +42,27 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
     }
 
     private final OnFriendActionListener listener;
+    private Map<String, PresenceModel> presenceMap = Collections.emptyMap();
 
     public FriendAdapter(@NonNull OnFriendActionListener listener) {
         super(DIFF_CALLBACK);
         this.listener = listener;
+    }
+
+    /**
+     * Cập nhật map trạng thái Online / Last seen từ RTDB, chỉ refresh các hàng có thay đổi.
+     */
+    public void setPresenceMap(@NonNull Map<String, PresenceModel> newPresenceMap) {
+        Map<String, PresenceModel> oldMap = this.presenceMap;
+        this.presenceMap = new HashMap<>(newPresenceMap);
+
+        int count = getItemCount();
+        for (int i = 0; i < count; i++) {
+            String uid = getItem(i).getFriendUserId();
+            if (!Objects.equals(oldMap.get(uid), this.presenceMap.get(uid))) {
+                notifyItemChanged(i);
+            }
+        }
     }
 
     @NonNull
@@ -49,7 +78,9 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
 
     @Override
     public void onBindViewHolder(@NonNull FriendViewHolder holder, int position) {
-        holder.bind(getItem(position), listener);
+        FriendEntity friend = getItem(position);
+        PresenceModel presence = presenceMap.get(friend.getFriendUserId());
+        holder.bind(friend, presence, listener);
     }
 
     static class FriendViewHolder extends RecyclerView.ViewHolder {
@@ -61,18 +92,49 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
             this.binding = binding;
         }
 
-        void bind(@NonNull FriendEntity friend, @NonNull OnFriendActionListener listener) {
+        void bind(
+                @NonNull FriendEntity friend,
+                @Nullable PresenceModel presence,
+                @NonNull OnFriendActionListener listener
+        ) {
+            Context context = binding.getRoot().getContext();
             binding.tvFriendName.setText(friend.getFriendDisplayName());
 
-            String subtitle = friend.getFriendBio();
-            if (subtitle == null || subtitle.trim().isEmpty()) {
-                subtitle = friend.getFriendEmail();
-            }
-            if (subtitle != null && !subtitle.trim().isEmpty()) {
-                binding.tvFriendSubtitle.setText(subtitle);
+            boolean isOnline = presence != null && presence.isOnline();
+            binding.viewFriendOnlineDot.setVisibility(isOnline ? View.VISIBLE : View.GONE);
+
+            int defaultSubtitleColor = MaterialColors.getColor(
+                    binding.getRoot(),
+                    com.google.android.material.R.attr.colorOnSurfaceVariant,
+                    0
+            );
+
+            if (isOnline) {
+                binding.tvFriendSubtitle.setText(R.string.presence_online);
+                binding.tvFriendSubtitle.setTextColor(ContextCompat.getColor(context, R.color.status_online));
+                binding.tvFriendSubtitle.setVisibility(View.VISIBLE);
+            } else if (presence != null && presence.getLastSeen() > 0L) {
+                CharSequence relative = DateUtils.getRelativeTimeSpanString(
+                        presence.getLastSeen(),
+                        System.currentTimeMillis(),
+                        DateUtils.MINUTE_IN_MILLIS,
+                        DateUtils.FORMAT_ABBREV_RELATIVE
+                );
+                binding.tvFriendSubtitle.setText(context.getString(R.string.presence_last_seen, relative));
+                binding.tvFriendSubtitle.setTextColor(defaultSubtitleColor);
                 binding.tvFriendSubtitle.setVisibility(View.VISIBLE);
             } else {
-                binding.tvFriendSubtitle.setVisibility(View.GONE);
+                String subtitle = friend.getFriendBio();
+                if (subtitle == null || subtitle.trim().isEmpty()) {
+                    subtitle = friend.getFriendEmail();
+                }
+                if (subtitle != null && !subtitle.trim().isEmpty()) {
+                    binding.tvFriendSubtitle.setText(subtitle);
+                    binding.tvFriendSubtitle.setTextColor(defaultSubtitleColor);
+                    binding.tvFriendSubtitle.setVisibility(View.VISIBLE);
+                } else {
+                    binding.tvFriendSubtitle.setVisibility(View.GONE);
+                }
             }
 
             String avatarUrl = friend.getFriendAvatarUrl();
