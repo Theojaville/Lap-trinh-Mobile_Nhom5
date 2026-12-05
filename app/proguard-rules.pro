@@ -25,8 +25,9 @@
 -keepclassmembers class net.zetetic.** { *; }
 -keep class net.sqlcipher.** { *; }
 -keep class net.sqlcipher.database.** { *; }
--keepclassmembers class * extends net.sqlcipher.database.SQLiteOpenHelper { *; }
--dontwarn net.zetetic.**
+-keep class net.zetetic.** { *; }
+-keepclassmembers class net.zetetic.** { *; }
+-dontwarn net.zetetic.**-dontwarn net.zetetic.**
 -dontwarn net.sqlcipher.**
 
 # ── Google Tink (Crypto / Keystore) ──────────────────────────
