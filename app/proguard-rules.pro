@@ -9,10 +9,12 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -keepclassmembers @androidx.room.Entity class * { *; }
+-keep class com.prosumerchat.app.data.local.entity.** { *; }
 
 # ── SQLCipher ────────────────────────────────────────────────
 -keep class net.sqlcipher.** { *; }
 -keep class net.sqlcipher.database.** { *; }
+-keep class net.zetetic.database.sqlcipher.** { *; }
 
 # ── Cloudinary ───────────────────────────────────────────────
 -keep class com.cloudinary.** { *; }

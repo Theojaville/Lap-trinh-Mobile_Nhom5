@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ProsumerChat</string>
+
+    <string name="hub_title">Dev D: Multimedia &amp; Cloud Storage</string>
+    <string name="hub_subtitle">Subsystem 5 &amp; Screen Security (Cam Thuy - Group 5)</string>
+    <string name="hub_open_chat_title">Media Chat &amp; Outbox Demo</string>
+    <string name="hub_open_chat_desc">Send up to 10 WebP/HD images, PDF/DOCX/ZIP (block APK/EXE), Media3 Voice Notes, FLAG_SECURE</string>
+    <string name="hub_open_avatar_title">Avatar Crop &amp; Upload (Dev A Contract)</string>
+    <string name="hub_open_avatar_desc">Pick image -> 1:1 Square Crop -> WebP 512px -> Upload Cloudinary avatars/{uid}</string>
+    <string name="hub_open_storage_title">Storage &amp; LRU Cache Manager</string>
+    <string name="hub_open_storage_desc">Layer 1 Offline Pin, Layer 2 LRU (500MB/1GB/2GB), Clear to 0 MB</string>
+    <string name="hub_open_shared_title">Shared Media (4 Tabs)</string>
+    <string name="hub_open_shared_desc">Browse Images, Documents, Audio and Links from the demo chat</string>
+    <string name="hub_cloudinary_status_ok">Cloudinary Unsigned Preset: Configured (%1$s)</string>
+    <string name="hub_cloudinary_status_missing">CLOUDINARY_CLOUD_NAME not set in local.properties (Outbox still queues locally)</string>
+
+    <string name="chat_demo_title">Media Chat Demo</string>
+    <string name="chat_input_hint">Type a message or paste a link...</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_pick_images">Pick up to 10 images</string>
+    <string name="chat_take_photo">Take photo</string>
+    <string name="chat_pick_file">Send file (PDF/DOCX/ZIP)</string>
+    <string name="chat_secure_mode_label">Secure Mode (FLAG_SECURE)</string>
+    <string name="chat_secure_mode_banner">🔒 FLAG_SECURE active: Screenshots, screen recording &amp; notification preview blocked</string>
+    <string name="chat_offline_sim_label">Simulate Offline (Test Outbox)</string>
+    <string name="chat_work_tab_label">Work Tab (Pin Layer 1 Cache)</string>
+    <string name="chat_shared_media_btn">Shared Media</string>
+    <string name="voice_hold_hint">Hold to record • Slide left to cancel • Slide up to lock</string>
+    <string name="voice_recording_locked">Recording (Locked) - Tap send or cancel</string>
+    <string name="voice_slide_cancel">◀ Slide left to cancel</string>
+    <string name="msg_status_pending">Waiting for network</string>
+    <string name="msg_status_uploading">Uploading %1$d%%</string>
+    <string name="msg_status_sent">Sent</string>
+    <string name="msg_status_failed">Failed • Tap to retry</string>
+    <string name="msg_recalled">This message was recalled</string>
+    <string name="action_recall">Recall</string>
+    <string name="action_pin_offline">Save for offline</string>
+    <string name="action_unpin_offline">Remove offline pin</string>
+    <string name="action_open_file">Open file</string>
+
+    <string name="preview_title">Preview (%1$d/10 images)</string>
+    <string name="preview_hd_switch">Original (HD)</string>
+    <string name="preview_standard_hint">Default: WebP compression max 1600px (~250KB)</string>
+    <string name="preview_send_all">Send %1$d images</string>
+
+    <string name="avatar_crop_title">Crop Avatar (1:1)</string>
+    <string name="avatar_pick_btn">Pick from Gallery</string>
+    <string name="avatar_upload_btn">Crop Square &amp; Upload Cloudinary</string>
+    <string name="avatar_result_placeholder">Cloudinary URL for Dev A will appear here</string>
+
+    <string name="shared_media_title">Shared Media</string>
+    <string name="tab_images">Images</string>
+    <string name="tab_files">Documents</string>
+    <string name="tab_audio">Audio</string>
+    <string name="tab_links">Links</string>
+    <string name="shared_empty">No items in this tab yet</string>
+
+    <string name="storage_title">Storage Management</string>
+    <string name="storage_lru_section">Layer 2 Cache (Auto LRU Eviction)</string>
+    <string name="storage_pinned_section">Layer 1 Cache (Pinned Offline)</string>
+    <string name="storage_limit_title">Maximum LRU Cache Limit</string>
+    <string name="storage_clear_btn">Clear Cache (Reset to 0 MB)</string>
+    <string name="storage_clear_note">Original files on Cloudinary &amp; Layer 1 pinned files remain 100% safe.</string>
+    <string name="storage_cleared_toast">Layer 2 cache cleared to 0 MB</string>
+</resources>

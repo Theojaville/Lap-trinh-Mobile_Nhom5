@@ -44,6 +44,37 @@ service cloud.firestore {
       return !chatData.get('isAnnouncementOnly', false) || isChatAdminData(chatData);
     }
 
+    function isValidCloudinaryUrl(url) {
+      return url is string && url.matches('^https://res\\.cloudinary\\.com/.*');
+    }
+
+    function isValidMediaSize(size) {
+      return size is int && size > 0 && size <= 10485760; // <= 10MB Cloudinary Free Tier
+    }
+
+    // ── Dev D: /media_objects/{sha256} (Deduplication & refCount) ───────────
+
+    match /media_objects/{sha256} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && request.resource.data.hash == sha256
+        && request.resource.data.uploaderId == request.auth.uid
+        && isValidCloudinaryUrl(request.resource.data.downloadUrl)
+        && isValidMediaSize(request.resource.data.fileSize)
+        && request.resource.data.refCount == 1
+        && request.resource.data.isOrphan == false;
+
+      // Cho phép tăng refCount (dedup / forward) hoặc giảm refCount (recall)
+      allow update: if isSignedIn()
+        && request.resource.data.hash == resource.data.hash
+        && request.resource.data.refCount is int
+        && request.resource.data.refCount >= 0
+        && isValidCloudinaryUrl(request.resource.data.downloadUrl);
+
+      allow delete: if false;
+    }
+
     // ── Dev C: /chats & /chats/{chatId}/messages ────────────────────────────
 
     match /chats/{chatId} {
@@ -87,7 +118,14 @@ service cloud.firestore {
           && request.resource.data.chatId == chatId
           && request.resource.data.get('clientTempId', messageId) == messageId
           && request.resource.data.timestamp == request.time
-          && request.resource.data.get('status', 'SENT') in ['SENT', 'DELIVERED', 'SEEN'];
+          && request.resource.data.get('status', 'SENT') in ['SENT', 'DELIVERED', 'SEEN']
+          && (
+            !(request.resource.data.get('type', 'TEXT') in ['IMAGE', 'FILE', 'VOICE'])
+            || (
+              isValidCloudinaryUrl(request.resource.data.mediaUrl)
+              && isValidMediaSize(request.resource.data.fileSize)
+            )
+          );
 
         // Sau khi tạo: senderId, timestamp, chatId và clientTempId là bất biến (immutable).
         // - Thành viên chỉ được cập nhật trạng thái nhận/xem (status, deliveredTo, seenBy) hoặc reactions.

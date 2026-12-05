@@ -22,6 +22,13 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <application
         android:name=".ChatApplication"
         android:allowBackup="true"
@@ -54,6 +61,40 @@
             android:name=".ui.auth.RegisterActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- ── Media & Cloud Storage Activities (Dev D) ────────────── -->
+        <activity
+            android:name=".ui.hub.DevDHubActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.chat.MediaChatDemoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.chat.MultiImagePreviewActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.chat.ImageViewerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.avatar.AvatarCropActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.sharedmedia.SharedMediaActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.storage.StorageManagementActivity"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!--
             TODO Dev A: Thêm ProfileActivity, SettingsActivity ở đây (Tuần 2).
