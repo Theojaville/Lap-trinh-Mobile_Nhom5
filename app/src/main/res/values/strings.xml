@@ -205,4 +205,70 @@
     <string name="cd_user_avatar">Ảnh đại diện</string>
     <string name="cd_start_chat">Nhắn tin</string>
     <string name="cd_more_options">Tùy chọn khác</string>
+
+    <!-- ── Media & Cloud Storage — Dev D ────────────────────────── -->
+    <string name="hub_title">Dev D: Đa phương tiện &amp; Lưu trữ Cloud</string>
+    <string name="hub_subtitle">Phân hệ 5 &amp; Bảo mật màn hình (Cẩm Thúy - Nhóm 5)</string>
+    <string name="hub_open_chat_title">Khung Chat Media &amp; Outbox</string>
+    <string name="hub_open_chat_desc">Gửi tới 10 ảnh WebP/HD, tệp PDF/DOCX/ZIP (chặn APK/EXE), Voice Note Media3, FLAG_SECURE</string>
+    <string name="hub_open_avatar_title">Cắt &amp; Upload Avatar (Contract Dev A)</string>
+    <string name="hub_open_avatar_desc">Chọn ảnh -> Cắt vuông 1:1 -> Nén WebP 512px -> Upload Cloudinary avatars/{uid}</string>
+    <string name="hub_open_storage_title">Quản lý Dung lượng &amp; Cache LRU</string>
+    <string name="hub_open_storage_desc">Lớp 1 Ghim ngoại tuyến, Lớp 2 LRU (500MB/1GB/2GB), Dọn dẹp 0 MB</string>
+    <string name="hub_open_shared_title">Kho Lưu trữ Chung (Shared Media 4 Tab)</string>
+    <string name="hub_open_shared_desc">Xem lọc Ảnh, Tài liệu, Âm thanh và Liên kết từ cuộc trò chuyện mẫu</string>
+    <string name="hub_cloudinary_status_ok">Cloudinary Unsigned Preset: Đã cấu hình (%1$s)</string>
+    <string name="hub_cloudinary_status_missing">Chưa đặt CLOUDINARY_CLOUD_NAME trong local.properties (Outbox vẫn lưu Room &amp; chờ mạng)</string>
+
+    <!-- Chat Media Demo -->
+    <string name="chat_demo_title">Hội thoại Media Demo</string>
+    <string name="chat_input_hint">Nhập tin nhắn hoặc dán link...</string>
+    <string name="chat_send">Gửi</string>
+    <string name="chat_pick_images">Chọn tối đa 10 ảnh</string>
+    <string name="chat_take_photo">Chụp ảnh</string>
+    <string name="chat_pick_file">Gửi tệp (PDF/DOCX/ZIP)</string>
+    <string name="chat_secure_mode_label">Chế độ bảo vệ (FLAG_SECURE)</string>
+    <string name="chat_secure_mode_banner">🔒 Đang bật FLAG_SECURE: Chặn chụp/quay màn hình &amp; ẩn preview thông báo</string>
+    <string name="chat_offline_sim_label">Giả lập mất mạng (Test Outbox)</string>
+    <string name="chat_work_tab_label">Nhãn Công việc (Ghim Cache Lớp 1)</string>
+    <string name="chat_shared_media_btn">Shared Media</string>
+    <string name="voice_hold_hint">Nhấn giữ để ghi âm • Vuốt trái hủy • Vuốt lên khóa</string>
+    <string name="voice_recording_locked">Đang ghi âm (Đã khóa) - Nhấn gửi hoặc hủy</string>
+    <string name="voice_slide_cancel">◀ Vuốt trái để hủy</string>
+    <string name="msg_status_pending">Chờ mạng</string>
+    <string name="msg_status_uploading">Đang tải %1$d%%</string>
+    <string name="msg_recalled">Tin nhắn này đã bị thu hồi</string>
+    <string name="action_recall">Thu hồi</string>
+    <string name="action_pin_offline">Lưu xem ngoại tuyến</string>
+    <string name="action_unpin_offline">Bỏ lưu ngoại tuyến</string>
+    <string name="action_open_file">Mở tệp</string>
+
+    <!-- Multi Image Preview -->
+    <string name="preview_title">Xem trước (%1$d/10 ảnh)</string>
+    <string name="preview_hd_switch">Ảnh gốc (HD)</string>
+    <string name="preview_standard_hint">Mặc định: Nén WebP cạnh dài 1600px (~250KB)</string>
+    <string name="preview_send_all">Gửi %1$d ảnh</string>
+
+    <!-- Avatar Crop -->
+    <string name="avatar_crop_title">Cắt ảnh đại diện (1:1)</string>
+    <string name="avatar_pick_btn">Chọn ảnh từ Thư viện</string>
+    <string name="avatar_upload_btn">Cắt vuông &amp; Upload Cloudinary</string>
+    <string name="avatar_result_placeholder">URL Cloudinary sẽ hiển thị tại đây để trả về cho Dev A</string>
+
+    <!-- Shared Media 4 Tab -->
+    <string name="shared_media_title">Kho lưu trữ chung</string>
+    <string name="tab_images">Ảnh</string>
+    <string name="tab_files">Tài liệu</string>
+    <string name="tab_audio">Âm thanh</string>
+    <string name="tab_links">Liên kết</string>
+    <string name="shared_empty">Chưa có dữ liệu trong mục này</string>
+
+    <!-- Storage Management -->
+    <string name="storage_title">Quản lý dung lượng</string>
+    <string name="storage_lru_section">Bộ nhớ đệm Lớp 2 (LRU Tự động dọn)</string>
+    <string name="storage_pinned_section">Bộ nhớ đệm Lớp 1 (Ghim ngoại tuyến)</string>
+    <string name="storage_limit_title">Hạn mức Cache LRU tối đa</string>
+    <string name="storage_clear_btn">Dọn dẹp bộ nhớ đệm (Về 0 MB)</string>
+    <string name="storage_clear_note">Dữ liệu gốc trên Cloudinary &amp; tệp Ghim ngoại tuyến (Lớp 1) vẫn an toàn 100%.</string>
+    <string name="storage_cleared_toast">Đã dọn bộ nhớ đệm Lớp 2 về 0 MB</string>
 </resources>

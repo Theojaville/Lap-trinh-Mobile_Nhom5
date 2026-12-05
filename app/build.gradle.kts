@@ -10,11 +10,23 @@
  *   5. File google-services.json ĐÃ BỊ CHẶN trong .gitignore — KHÔNG commit lên git.
  *      Mỗi dev phải tự tải file thật về máy mình.
  */
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val cloudinaryCloudName = localProps.getProperty("CLOUDINARY_CLOUD_NAME", "YOUR_CLOUDINARY_CLOUD_NAME")
+val cloudinaryUploadPreset = localProps.getProperty("CLOUDINARY_UPLOAD_PRESET", "prosumerchat_unsigned")
 
 android {
     namespace = "com.prosumerchat.app"
@@ -30,6 +42,17 @@ android {
         versionName   = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Cloudinary Unsigned Upload Preset (TUYỆT ĐỐI KHÔNG đặt api_secret trong APK)
+        buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"$cloudinaryCloudName\"")
+        buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET", "\"$cloudinaryUploadPreset\"")
+
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments["room.schemaLocation"] = "$projectDir/schemas"
+                arguments["room.incremental"] = "true"
+            }
+        }
 
         // SQLCipher: load native library đúng ABI
         ndk {
@@ -66,14 +89,23 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     // ── AndroidX ───────────────────────────────────────────────
     implementation(libs.appcompat)
     implementation(libs.activity)
+    implementation(libs.fragment)
     implementation(libs.constraintlayout)
+    implementation(libs.recyclerview)
+    implementation(libs.viewpager2)
     implementation(libs.slidingpanelayout)
+    implementation(libs.exifinterface)
+    implementation(libs.guava)
 
     // ── Material 3 ─────────────────────────────────────────────
     implementation(libs.material)
@@ -126,6 +158,7 @@ dependencies {
     // ── Media3 (ExoPlayer) ─────────────────────────────────────
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.common)
 
     // ── Cloudinary ─────────────────────────────────────────────
     implementation(libs.cloudinary.android)

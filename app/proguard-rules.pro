@@ -12,6 +12,7 @@
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -keepclassmembers @androidx.room.Entity class * { *; }
+-keep class com.prosumerchat.app.data.local.entity.** { *; }
 -keep @androidx.room.Dao interface *
 -keepclassmembers @androidx.room.Dao interface * { *; }
 -dontwarn androidx.room.paging.**
@@ -27,13 +28,14 @@
 -keep class net.sqlcipher.database.** { *; }
 -keep class net.zetetic.** { *; }
 -keepclassmembers class net.zetetic.** { *; }
--dontwarn net.zetetic.**-dontwarn net.zetetic.**
+-dontwarn net.zetetic.**
 -dontwarn net.sqlcipher.**
 
 # ── Google Tink (Crypto / Keystore) ──────────────────────────
 -keep class com.google.crypto.tink.** { *; }
 -keepclassmembers class com.google.crypto.tink.** { *; }
 -dontwarn com.google.crypto.tink.**
+-keep class net.zetetic.database.sqlcipher.** { *; }
 
 # ── Cloudinary ───────────────────────────────────────────────
 -keep class com.cloudinary.** { *; }
