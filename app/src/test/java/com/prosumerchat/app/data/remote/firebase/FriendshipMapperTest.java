@@ -135,4 +135,31 @@ public class FriendshipMapperTest {
         assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "gmail.com"));
         assertFalse(FriendshipMapper.matchesOfflineQuery(friend, "yahoo"));
     }
+
+    @Test
+    public void mapToFriendEntity_distinguishesBlockerAndBlockedOther() {
+        UserSearchModel alice = new UserSearchModel(
+                "uid_alice", "Alice Nguyen", "alice@example.com", null, null);
+        UserSearchModel bob = new UserSearchModel(
+                "uid_bob", "Bob Tran", "bob@example.com", null, null);
+
+        long ts = 1700000001000L;
+        Map<String, Object> blockedDoc = FriendshipMapper.buildFriendshipDocument(
+                alice, bob, FriendshipMapper.REMOTE_STATUS_BLOCKED, "uid_alice", ts);
+
+        // Người chủ động chặn (Alice) -> STATUS_BLOCKED (hiển thị ở tab Đã chặn và được Bỏ chặn)
+        FriendEntity aliceView = FriendshipMapper.mapToFriendEntity("uid_alice", blockedDoc, ts, ts);
+        assertNotNull(aliceView);
+        assertEquals(FriendEntity.STATUS_BLOCKED, aliceView.getStatus());
+        assertTrue(aliceView.isBlocked());
+        assertTrue(aliceView.isAnyBlocked());
+
+        // Người bị chặn (Bob) -> STATUS_BLOCKED_BY_OTHER (không hiện trong danh sách tự chặn)
+        FriendEntity bobView = FriendshipMapper.mapToFriendEntity("uid_bob", blockedDoc, ts, ts);
+        assertNotNull(bobView);
+        assertEquals(FriendEntity.STATUS_BLOCKED_BY_OTHER, bobView.getStatus());
+        assertFalse(bobView.isBlocked());
+        assertTrue(bobView.isBlockedByOther());
+        assertTrue(bobView.isAnyBlocked());
+    }
 }

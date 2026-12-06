@@ -39,8 +39,11 @@ public class FriendEntity {
     /** Đã trở thành bạn bè chính thức. */
     public static final String STATUS_ACCEPTED = "ACCEPTED";
 
-    /** Đã chặn người dùng này. */
+    /** Người dùng hiện tại đã chặn người dùng này (có quyền bỏ chặn). */
     public static final String STATUS_BLOCKED = "BLOCKED";
+
+    /** Người dùng hiện tại bị đối phương chặn (không hiển thị trong danh sách tự chặn). */
+    public static final String STATUS_BLOCKED_BY_OTHER = "BLOCKED_BY_OTHER";
 
     // ── Các cột trong bảng "friends" ────────────────────────────────────
     @PrimaryKey
@@ -248,6 +251,14 @@ public class FriendEntity {
 
     public boolean isBlocked() {
         return STATUS_BLOCKED.equals(status);
+    }
+
+    public boolean isBlockedByOther() {
+        return STATUS_BLOCKED_BY_OTHER.equals(status);
+    }
+
+    public boolean isAnyBlocked() {
+        return STATUS_BLOCKED.equals(status) || STATUS_BLOCKED_BY_OTHER.equals(status);
     }
 
     // ── equals & hashCode (hỗ trợ DiffUtil trong RecyclerView ListAdapter) ──

@@ -133,6 +133,38 @@ public class FriendRepository {
         }
     }
 
+    /**
+     * Kiểm tra tài khoản hiện tại đã xác minh Email hay chưa (SRS FR-01.01 / FR-02.01).
+     */
+    public boolean isCurrentUserEmailVerified() {
+        FirebaseUser user = getCurrentFirebaseUser();
+        return user != null && user.isEmailVerified();
+    }
+
+    /**
+     * Làm mới trạng thái xác minh Email từ FirebaseAuth (hữu ích khi user vừa xác minh xong quay lại app).
+     */
+    public void refreshEmailVerificationStatus(@NonNull FriendDataSource.ResultCallback<Boolean> callback) {
+        FirebaseUser user = getCurrentFirebaseUser();
+        if (user == null) {
+            callback.onSuccess(false);
+            return;
+        }
+        if (user.isEmailVerified()) {
+            callback.onSuccess(true);
+            return;
+        }
+        user.reload()
+                .addOnSuccessListener(unused -> {
+                    FirebaseUser refreshed = getCurrentFirebaseUser();
+                    callback.onSuccess(refreshed != null && refreshed.isEmailVerified());
+                })
+                .addOnFailureListener(error -> {
+                    FirebaseUser current = getCurrentFirebaseUser();
+                    callback.onSuccess(current != null && current.isEmailVerified());
+                });
+    }
+
     public LiveData<Boolean> getSyncingState() {
         return syncingLiveData;
     }
@@ -264,6 +296,13 @@ public class FriendRepository {
         );
     }
 
+    public LiveData<List<FriendEntity>> getBlockedUsers(@NonNull String currentUserId) {
+        return observeDaoOrFallback(
+                filterMemoryCache(currentUserId, FriendEntity.STATUS_BLOCKED, false),
+                dao -> dao.getBlockedUsers(currentUserId)
+        );
+    }
+
     public LiveData<Integer> getIncomingRequestCount(@NonNull String currentUserId) {
         MediatorLiveData<Integer> fallbackCount = new MediatorLiveData<>();
         fallbackCount.setValue(0);
@@ -363,6 +402,11 @@ public class FriendRepository {
             @Nullable String excludeUid,
             @NonNull FriendDataSource.ResultCallback<List<UserSearchModel>> callback
     ) {
+        FirebaseUser authUser = getCurrentFirebaseUser();
+        if (authUser != null && !authUser.isEmailVerified()) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_EMAIL_NOT_VERIFIED));
+            return;
+        }
         dataSource.searchUsersByPrefix(rawQuery, excludeUid, callback);
     }
 
@@ -379,6 +423,10 @@ public class FriendRepository {
         }
 
         FirebaseUser authUser = getCurrentFirebaseUser();
+        if (authUser != null && !authUser.isEmailVerified()) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_EMAIL_NOT_VERIFIED));
+            return;
+        }
         dataSource.fetchUserProfile(currentUid, authUser, new FriendDataSource.ResultCallback<UserSearchModel>() {
             @Override
             public void onSuccess(@Nullable UserSearchModel currentProfile) {
@@ -506,6 +554,30 @@ public class FriendRepository {
                         callback.onError(error);
                     }
                 });
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
+    }
+
+    public void unblockUser(
+            @NonNull String blockedUserId,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        String currentUid = getCurrentUserId();
+        if (currentUid == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_SIGN_IN_REQUIRED));
+            return;
+        }
+
+        dataSource.unblockUser(currentUid, blockedUserId, new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                deleteLocalFriendship(FriendEntity.buildFriendshipId(currentUid, blockedUserId));
+                callback.onSuccess(null);
             }
 
             @Override

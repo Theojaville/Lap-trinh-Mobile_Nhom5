@@ -32,6 +32,7 @@ public class FriendsActivity extends AppCompatActivity {
     public static final String EXTRA_INITIAL_TAB = "extra_initial_tab";
     public static final int TAB_FRIENDS = 0;
     public static final int TAB_REQUESTS = 1;
+    public static final int TAB_BLOCKED = 2;
 
     private static final String STATE_SELECTED_TAB = "state_selected_tab";
 
@@ -108,9 +109,12 @@ public class FriendsActivity extends AppCompatActivity {
                 .setText(R.string.friends_tab_list);
         TabLayout.Tab requestsTab = binding.tabLayoutFriends.newTab()
                 .setText(R.string.friends_tab_requests);
+        TabLayout.Tab blockedTab = binding.tabLayoutFriends.newTab()
+                .setText(R.string.friends_tab_blocked);
 
         binding.tabLayoutFriends.addTab(friendsTab, currentTab == TAB_FRIENDS);
         binding.tabLayoutFriends.addTab(requestsTab, currentTab == TAB_REQUESTS);
+        binding.tabLayoutFriends.addTab(blockedTab, currentTab == TAB_BLOCKED);
 
         binding.tabLayoutFriends.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override
@@ -139,9 +143,14 @@ public class FriendsActivity extends AppCompatActivity {
     }
 
     private void switchToTabFragment(int tabPosition) {
-        Fragment fragment = (tabPosition == TAB_REQUESTS)
-                ? new FriendRequestsFragment()
-                : new FriendListFragment();
+        Fragment fragment;
+        if (tabPosition == TAB_REQUESTS) {
+            fragment = new FriendRequestsFragment();
+        } else if (tabPosition == TAB_BLOCKED) {
+            fragment = new BlockedUsersFragment();
+        } else {
+            fragment = new FriendListFragment();
+        }
 
         getSupportFragmentManager()
                 .beginTransaction()

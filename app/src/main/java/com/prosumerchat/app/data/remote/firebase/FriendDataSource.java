@@ -36,6 +36,7 @@ public class FriendDataSource {
     public static final String ERR_USER_BLOCKED = "ERR_USER_BLOCKED";
     public static final String ERR_REQUEST_NOT_FOUND = "ERR_REQUEST_NOT_FOUND";
     public static final String ERR_NOT_AUTHORIZED = "ERR_NOT_AUTHORIZED";
+    public static final String ERR_EMAIL_NOT_VERIFIED = "ERR_EMAIL_NOT_VERIFIED";
 
     /** Callback chung trả kết quả bất đồng bộ về Repository. */
     public interface ResultCallback<T> {
@@ -398,6 +399,43 @@ public class FriendDataSource {
                 .document(pairId)
                 .set(doc)
                 .addOnSuccessListener(unused -> callback.onSuccess(null))
+                .addOnFailureListener(callback::onError);
+    }
+
+    /**
+     * Bỏ chặn người dùng trên /friendships/{pairId}.
+     * Chỉ người chủ động chặn (blockedBy == currentUserId) mới được phép xóa document chặn
+     * (khớp quy tắc firestore.rules).
+     */
+    public void unblockUser(
+            @NonNull String currentUserId,
+            @NonNull String blockedUserId,
+            @NonNull ResultCallback<Void> callback
+    ) {
+        FirebaseFirestore db = getFirestore();
+        if (db == null) {
+            callback.onError(new IllegalStateException(ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        String pairId = FriendshipMapper.buildPairId(currentUserId, blockedUserId);
+        DocumentReference docRef = db.collection(FriendshipMapper.COLLECTION_FRIENDSHIPS).document(pairId);
+
+        db.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(docRef);
+            if (!snapshot.exists()) {
+                return null;
+            }
+            String status = snapshot.getString(FriendshipMapper.FIELD_STATUS);
+            String blockedBy = snapshot.getString(FriendshipMapper.FIELD_BLOCKED_BY);
+            if (FriendshipMapper.REMOTE_STATUS_BLOCKED.equals(status)
+                    && blockedBy != null
+                    && !currentUserId.equals(blockedBy)) {
+                throw new IllegalStateException(ERR_NOT_AUTHORIZED);
+            }
+            transaction.delete(docRef);
+            return null;
+        }).addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
     }
 

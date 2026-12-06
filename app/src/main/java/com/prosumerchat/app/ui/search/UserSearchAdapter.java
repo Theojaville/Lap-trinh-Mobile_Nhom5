@@ -147,7 +147,8 @@ public class UserSearchAdapter extends ListAdapter<UserSearchModel, UserSearchAd
                 return;
             }
 
-            if (FriendEntity.STATUS_BLOCKED.equals(status)) {
+            if (FriendEntity.STATUS_BLOCKED.equals(status)
+                    || FriendEntity.STATUS_BLOCKED_BY_OTHER.equals(status)) {
                 binding.btnSearchUserAction.setVisibility(View.GONE);
                 binding.tvSearchUserStatusBadge.setVisibility(View.VISIBLE);
                 binding.tvSearchUserStatusBadge.setText(R.string.friends_status_blocked);

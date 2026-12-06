@@ -99,6 +99,14 @@ public interface FriendDao {
     LiveData<List<FriendEntity>> getOutgoingRequests(String currentUserId);
 
     /**
+     * Lấy danh sách người dùng đã bị người dùng hiện tại chặn (status = 'BLOCKED'), mới nhất lên đầu.
+     */
+    @Query("SELECT * FROM friends "
+            + "WHERE current_user_id = :currentUserId AND status = 'BLOCKED' "
+            + "ORDER BY updated_at DESC")
+    LiveData<List<FriendEntity>> getBlockedUsers(String currentUserId);
+
+    /**
      * Đếm số lượng lời mời kết bạn đang chờ duyệt (hiển thị badge trên tab Bạn bè).
      */
     @Query("SELECT COUNT(*) FROM friends "

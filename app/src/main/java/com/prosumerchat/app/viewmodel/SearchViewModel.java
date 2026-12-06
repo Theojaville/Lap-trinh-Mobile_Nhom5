@@ -46,7 +46,9 @@ public class SearchViewModel extends ViewModel {
         /** Đã tìm kiếm xong nhưng không có người dùng phù hợp. */
         EMPTY_RESULT,
         /** Xảy ra lỗi (mạng / cấu hình Firebase / phân quyền). */
-        ERROR
+        ERROR,
+        /** Tài khoản chưa xác minh Email — khóa tìm kiếm & gửi lời mời (FR-01.01 / FR-02.01). */
+        EMAIL_NOT_VERIFIED
     }
 
     private final FriendRepository repository;
@@ -64,6 +66,7 @@ public class SearchViewModel extends ViewModel {
     private final MutableLiveData<UiMessage> feedbackMessage = new MutableLiveData<>(null);
     private final MutableLiveData<Set<String>> pendingActionUserIds =
             new MutableLiveData<>(Collections.emptySet());
+    private final MutableLiveData<Boolean> emailVerified = new MutableLiveData<>(true);
 
     @Nullable
     private LiveData<List<FriendEntity>> relationshipsSource;
@@ -81,6 +84,55 @@ public class SearchViewModel extends ViewModel {
         this.mergedSearchResults.setValue(Collections.emptyList());
         this.mergedSearchResults.addSource(rawSearchResults, users -> combineResultsWithRelationships());
         attachRelationshipsSource();
+        applyLocalEmailVerificationGate();
+    }
+
+    private void applyLocalEmailVerificationGate() {
+        boolean verified = repository.getCurrentUserId() == null || repository.isCurrentUserEmailVerified();
+        emailVerified.setValue(verified);
+        if (!verified) {
+            cancelPendingDebounce();
+            requestSeq.incrementAndGet();
+            loading.setValue(false);
+            rawSearchResults.setValue(Collections.emptyList());
+            uiState.setValue(SearchUiState.EMAIL_NOT_VERIFIED);
+        } else if (uiState.getValue() == SearchUiState.EMAIL_NOT_VERIFIED) {
+            uiState.setValue(SearchUiState.IDLE_HINT);
+        }
+    }
+
+    /**
+     * Đồng bộ lại trạng thái xác minh Email từ FirebaseAuth (gọi trong onResume của SearchActivity).
+     */
+    public void refreshEmailVerificationState() {
+        applyLocalEmailVerificationGate();
+        if (repository.getCurrentUserId() == null || repository.isCurrentUserEmailVerified()) {
+            return;
+        }
+        repository.refreshEmailVerificationStatus(new FriendDataSource.ResultCallback<Boolean>() {
+            @Override
+            public void onSuccess(@Nullable Boolean verified) {
+                boolean isVerified = Boolean.TRUE.equals(verified);
+                emailVerified.postValue(isVerified);
+                if (isVerified) {
+                    if (uiState.getValue() == SearchUiState.EMAIL_NOT_VERIFIED) {
+                        uiState.postValue(SearchUiState.IDLE_HINT);
+                    }
+                } else {
+                    rawSearchResults.postValue(Collections.emptyList());
+                    uiState.postValue(SearchUiState.EMAIL_NOT_VERIFIED);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                // Giữ nguyên trạng thái hiện tại
+            }
+        });
+    }
+
+    public LiveData<Boolean> isEmailVerified() {
+        return emailVerified;
     }
 
     private void attachRelationshipsSource() {
@@ -158,6 +210,14 @@ public class SearchViewModel extends ViewModel {
     public void onSearchQueryChanged(@Nullable String rawQuery) {
         cancelPendingDebounce();
 
+        if (!Boolean.TRUE.equals(emailVerified.getValue())) {
+            requestSeq.incrementAndGet();
+            loading.setValue(false);
+            rawSearchResults.setValue(Collections.emptyList());
+            uiState.setValue(SearchUiState.EMAIL_NOT_VERIFIED);
+            return;
+        }
+
         String trimmed = FriendshipMapper.normalizeDisplayNamePrefix(rawQuery);
         lastSubmittedQuery = trimmed;
 
@@ -181,6 +241,14 @@ public class SearchViewModel extends ViewModel {
     public void submitSearchImmediately(@Nullable String rawQuery) {
         cancelPendingDebounce();
 
+        if (!Boolean.TRUE.equals(emailVerified.getValue())) {
+            requestSeq.incrementAndGet();
+            loading.setValue(false);
+            rawSearchResults.setValue(Collections.emptyList());
+            uiState.setValue(SearchUiState.EMAIL_NOT_VERIFIED);
+            return;
+        }
+
         String trimmed = FriendshipMapper.normalizeDisplayNamePrefix(rawQuery);
         lastSubmittedQuery = trimmed;
 
@@ -197,6 +265,10 @@ public class SearchViewModel extends ViewModel {
     }
 
     public void retryLastSearch() {
+        if (!Boolean.TRUE.equals(emailVerified.getValue())) {
+            refreshEmailVerificationState();
+            return;
+        }
         if (FriendshipMapper.isValidSearchQuery(lastSubmittedQuery)) {
             executePrefixSearch(lastSubmittedQuery);
         }
@@ -238,6 +310,11 @@ public class SearchViewModel extends ViewModel {
     // ── Hành động Kết bạn trực tiếp từ kết quả tìm kiếm ─────────────────
 
     public void sendFriendRequest(@NonNull UserSearchModel targetUser) {
+        if (!Boolean.TRUE.equals(emailVerified.getValue())) {
+            feedbackMessage.setValue(UiMessage.of(R.string.friends_error_email_not_verified));
+            uiState.setValue(SearchUiState.EMAIL_NOT_VERIFIED);
+            return;
+        }
         if (isActionPending(targetUser.getUid())) {
             return;
         }

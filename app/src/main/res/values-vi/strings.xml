@@ -210,6 +210,19 @@
     <string name="public_profile_error_save_nickname">Không thể đồng bộ biệt danh lên máy chủ.</string>
     <string name="public_profile_error_report">Không thể gửi báo cáo lúc này.</string>
 
+    <!-- Blocked Users & Email Verification Gate — Dev B -->
+    <string name="friends_tab_blocked">Đã chặn</string>
+    <string name="friends_action_unblock">Bỏ chặn</string>
+    <string name="friends_empty_blocked_title">Chưa có người dùng nào bị chặn</string>
+    <string name="friends_empty_blocked_subtitle">Những người bạn chặn sẽ hiển thị tại đây để bạn quản lý hoặc bỏ chặn bất cứ lúc nào.</string>
+    <string name="friends_confirm_unblock_title">Bỏ chặn người dùng?</string>
+    <string name="friends_confirm_unblock_message">Bạn có muốn bỏ chặn %1$s không? Sau khi bỏ chặn, hai bạn có thể tìm thấy nhau và gửi lời mời kết bạn trở lại.</string>
+    <string name="friends_feedback_unblocked">Đã bỏ chặn %1$s</string>
+    <string name="friends_error_unblock">Không thể bỏ chặn người dùng này.</string>
+    <string name="friends_error_email_not_verified">Vui lòng xác minh email trước khi tìm kiếm hoặc gửi lời mời kết bạn.</string>
+    <string name="search_email_unverified_title">Cần xác minh email</string>
+    <string name="search_email_unverified_subtitle">Tài khoản chưa xác minh email không thể tìm kiếm người dùng hoặc gửi lời mời kết bạn.</string>
+
     <!-- ── Media & Cloud Storage — Dev D ────────────────────────── -->
     <string name="hub_title">Dev D: Đa phương tiện &amp; Lưu trữ Cloud</string>
     <string name="hub_subtitle">Phân hệ 5 &amp; Bảo mật màn hình (Cẩm Thúy - Nhóm 5)</string>

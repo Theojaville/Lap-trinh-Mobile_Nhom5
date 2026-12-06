@@ -46,6 +46,8 @@ public class FriendViewModel extends ViewModel {
     @Nullable
     private LiveData<List<FriendEntity>> outgoingRequestsSource;
     @Nullable
+    private LiveData<List<FriendEntity>> blockedUsersSource;
+    @Nullable
     private LiveData<Integer> incomingRequestCountSource;
 
     @Nullable
@@ -97,6 +99,7 @@ public class FriendViewModel extends ViewModel {
         acceptedFriendsSource = repository.getAcceptedFriends(uid);
         incomingRequestsSource = repository.getIncomingRequests(uid);
         outgoingRequestsSource = repository.getOutgoingRequests(uid);
+        blockedUsersSource = repository.getBlockedUsers(uid);
         incomingRequestCountSource = repository.getIncomingRequestCount(uid);
 
         filteredFriends.addSource(acceptedFriendsSource, list -> applyOfflineFilter());
@@ -161,6 +164,14 @@ public class FriendViewModel extends ViewModel {
         bindCurrentUserIfNeeded();
         if (outgoingRequestsSource != null) {
             return outgoingRequestsSource;
+        }
+        return new MutableLiveData<>(Collections.emptyList());
+    }
+
+    public LiveData<List<FriendEntity>> getBlockedUsers() {
+        bindCurrentUserIfNeeded();
+        if (blockedUsersSource != null) {
+            return blockedUsersSource;
         }
         return new MutableLiveData<>(Collections.emptyList());
     }
@@ -312,6 +323,29 @@ public class FriendViewModel extends ViewModel {
                 markActionPending(key, false);
                 feedbackMessage.postValue(UiMessage.fromError(
                         error, R.string.friends_error_block));
+            }
+        });
+    }
+
+    public void unblockUser(@NonNull FriendEntity blockedUser) {
+        String key = blockedUser.getFriendshipId();
+        if (isActionPending(key)) {
+            return;
+        }
+        markActionPending(key, true);
+        repository.unblockUser(blockedUser.getFriendUserId(), new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                markActionPending(key, false);
+                feedbackMessage.postValue(UiMessage.of(
+                        R.string.friends_feedback_unblocked, blockedUser.getFriendDisplayName()));
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                markActionPending(key, false);
+                feedbackMessage.postValue(UiMessage.fromError(
+                        error, R.string.friends_error_unblock));
             }
         });
     }

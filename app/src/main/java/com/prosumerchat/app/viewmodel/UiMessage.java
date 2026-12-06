@@ -62,6 +62,8 @@ public final class UiMessage {
                     return of(R.string.friends_error_request_missing);
                 case FriendDataSource.ERR_NOT_AUTHORIZED:
                     return of(R.string.friends_error_not_authorized);
+                case FriendDataSource.ERR_EMAIL_NOT_VERIFIED:
+                    return of(R.string.friends_error_email_not_verified);
                 default:
                     break;
             }

@@ -148,6 +148,22 @@ public final class FriendshipMapper {
             @Nullable String receiverId,
             @NonNull String currentUserId
     ) {
+        return mapRemoteStatusToLocal(remoteStatus, requesterId, receiverId, null, currentUserId);
+    }
+
+    /**
+     * Ánh xạ trạng thái từ Firestore (/friendships) sang trạng thái Room cục bộ,
+     * phân biệt người chủ động chặn ({@link FriendEntity#STATUS_BLOCKED}) với người bị chặn
+     * ({@link FriendEntity#STATUS_BLOCKED_BY_OTHER}).
+     */
+    @Nullable
+    public static String mapRemoteStatusToLocal(
+            @Nullable String remoteStatus,
+            @Nullable String requesterId,
+            @Nullable String receiverId,
+            @Nullable String blockedBy,
+            @NonNull String currentUserId
+    ) {
         if (remoteStatus == null) {
             return null;
         }
@@ -155,7 +171,10 @@ public final class FriendshipMapper {
             case REMOTE_STATUS_ACCEPTED:
                 return FriendEntity.STATUS_ACCEPTED;
             case REMOTE_STATUS_BLOCKED:
-                return FriendEntity.STATUS_BLOCKED;
+                if (blockedBy == null || blockedBy.trim().isEmpty() || currentUserId.equals(blockedBy)) {
+                    return FriendEntity.STATUS_BLOCKED;
+                }
+                return FriendEntity.STATUS_BLOCKED_BY_OTHER;
             case REMOTE_STATUS_PENDING:
                 if (currentUserId.equals(requesterId)) {
                     return FriendEntity.STATUS_PENDING_SENT;
@@ -188,13 +207,14 @@ public final class FriendshipMapper {
         String requesterId = asString(data.get(FIELD_REQUESTER_ID));
         String receiverId = asString(data.get(FIELD_RECEIVER_ID));
         String remoteStatus = asString(data.get(FIELD_STATUS));
+        String blockedBy = asString(data.get(FIELD_BLOCKED_BY));
 
         String otherUid = resolveOtherUserId(currentUserId, data, requesterId, receiverId);
         if (otherUid == null || otherUid.isEmpty()) {
             return null;
         }
 
-        String localStatus = mapRemoteStatusToLocal(remoteStatus, requesterId, receiverId, currentUserId);
+        String localStatus = mapRemoteStatusToLocal(remoteStatus, requesterId, receiverId, blockedBy, currentUserId);
         if (localStatus == null) {
             return null;
         }

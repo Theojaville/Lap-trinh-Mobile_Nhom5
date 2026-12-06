@@ -252,6 +252,19 @@
     <string name="public_profile_error_save_nickname">Could not sync nickname to server.</string>
     <string name="public_profile_error_report">Could not submit report right now.</string>
 
+    <!-- Blocked Users & Email Verification Gate — Dev B -->
+    <string name="friends_tab_blocked">Blocked</string>
+    <string name="friends_action_unblock">Unblock</string>
+    <string name="friends_empty_blocked_title">No blocked users</string>
+    <string name="friends_empty_blocked_subtitle">People you block will appear here so you can review or unblock them anytime.</string>
+    <string name="friends_confirm_unblock_title">Unblock user?</string>
+    <string name="friends_confirm_unblock_message">Do you want to unblock %1$s? You will be able to find each other and send friend requests again.</string>
+    <string name="friends_feedback_unblocked">Unblocked %1$s</string>
+    <string name="friends_error_unblock">Could not unblock this user.</string>
+    <string name="friends_error_email_not_verified">Please verify your email before searching for users or sending friend requests.</string>
+    <string name="search_email_unverified_title">Email verification required</string>
+    <string name="search_email_unverified_subtitle">Unverified accounts cannot search for users or send friend requests.</string>
+
     <string name="shared_media_title">Shared Media</string>
     <string name="tab_images">Images</string>
     <string name="tab_files">Documents</string>

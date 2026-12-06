@@ -1,5 +1,6 @@
 package com.prosumerchat.app.ui.search;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -18,6 +19,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.remote.firebase.UserSearchModel;
 import com.prosumerchat.app.databinding.ActivitySearchBinding;
+import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
 import com.prosumerchat.app.viewmodel.SearchViewModel;
 import com.prosumerchat.app.viewmodel.UiMessage;
 
@@ -49,7 +51,17 @@ public class SearchActivity extends AppCompatActivity {
         setupRecyclerView();
         observeViewModel();
 
-        binding.etSearchUsers.requestFocus();
+        if (Boolean.TRUE.equals(viewModel.isEmailVerified().getValue())) {
+            binding.etSearchUsers.requestFocus();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (viewModel != null) {
+            viewModel.refreshEmailVerificationState();
+        }
     }
 
     private void applyWindowInsets() {
@@ -125,6 +137,12 @@ public class SearchActivity extends AppCompatActivity {
 
         viewModel.getUiState().observe(this, this::renderUiState);
 
+        viewModel.isEmailVerified().observe(this, verified -> {
+            boolean allowed = Boolean.TRUE.equals(verified);
+            binding.tilSearchUsers.setEnabled(allowed);
+            binding.etSearchUsers.setEnabled(allowed);
+        });
+
         viewModel.getPendingActionUserIds().observe(this, pendingIds -> {
             if (pendingIds != null) {
                 adapter.setPendingUserIds(pendingIds);
@@ -187,6 +205,20 @@ public class SearchActivity extends AppCompatActivity {
                 binding.tvSearchStateSubtitle.setText(
                         !errText.trim().isEmpty() ? errText : getString(R.string.search_error_default)
                 );
+                binding.btnSearchRetry.setText(R.string.common_retry);
+                binding.btnSearchRetry.setOnClickListener(v -> viewModel.retryLastSearch());
+                binding.btnSearchRetry.setVisibility(View.VISIBLE);
+                break;
+
+            case EMAIL_NOT_VERIFIED:
+                binding.rvSearchResults.setVisibility(View.GONE);
+                binding.layoutSearchState.setVisibility(View.VISIBLE);
+                binding.ivSearchStateIcon.setImageResource(R.drawable.ic_mark_email_unread_24);
+                binding.tvSearchStateTitle.setText(R.string.search_email_unverified_title);
+                binding.tvSearchStateSubtitle.setText(R.string.search_email_unverified_subtitle);
+                binding.btnSearchRetry.setText(R.string.action_verify_now);
+                binding.btnSearchRetry.setOnClickListener(v ->
+                        startActivity(new Intent(this, VerifyEmailActivity.class)));
                 binding.btnSearchRetry.setVisibility(View.VISIBLE);
                 break;
         }
