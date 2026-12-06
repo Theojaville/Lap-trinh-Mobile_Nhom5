@@ -222,6 +222,36 @@
     <string name="typing_two_users">%1$s and %2$s are typing…</string>
     <string name="typing_multiple_users">%1$s and %2$d others are typing…</string>
 
+    <!-- Public Profile (FR-02.03) — Dev B -->
+    <string name="public_profile_title">User profile</string>
+    <string name="public_profile_original_name">Original name: %1$s</string>
+    <string name="public_profile_action_message">Message</string>
+    <string name="public_profile_action_nickname">Set nickname</string>
+    <string name="public_profile_action_report">Report user</string>
+    <string name="public_profile_action_save">Save</string>
+    <string name="public_profile_action_clear_nickname">Clear nickname</string>
+    <string name="public_profile_action_submit_report">Submit report</string>
+    <string name="public_profile_shared_media_title">Shared media</string>
+    <string name="public_profile_shared_media_subtitle">View shared images, files, audio, and links</string>
+    <string name="public_profile_mutual_groups_title">Mutual groups</string>
+    <string name="public_profile_mutual_groups_count">Mutual groups (%1$d)</string>
+    <string name="public_profile_mutual_groups_empty">No mutual groups yet.</string>
+    <string name="public_profile_group_member_count">%1$d members</string>
+    <string name="public_profile_dialog_nickname_title">Set nickname</string>
+    <string name="public_profile_nickname_hint">Enter nickname (max 50 characters)</string>
+    <string name="public_profile_dialog_report_title">Report user</string>
+    <string name="public_profile_report_reason_spam">Spam or unwanted ads</string>
+    <string name="public_profile_report_reason_harassment">Harassment or abusive language</string>
+    <string name="public_profile_report_reason_impersonation">Impersonation</string>
+    <string name="public_profile_report_reason_other">Other reason</string>
+    <string name="public_profile_message_friends_only">You can only send 1-1 messages after becoming friends.</string>
+    <string name="public_profile_feedback_nickname_saved">Nickname saved: %1$s</string>
+    <string name="public_profile_feedback_nickname_cleared">Nickname cleared.</string>
+    <string name="public_profile_feedback_reported">User report submitted.</string>
+    <string name="public_profile_error_load">Could not load user profile.</string>
+    <string name="public_profile_error_save_nickname">Could not sync nickname to server.</string>
+    <string name="public_profile_error_report">Could not submit report right now.</string>
+
     <string name="shared_media_title">Shared Media</string>
     <string name="tab_images">Images</string>
     <string name="tab_files">Documents</string>

@@ -65,7 +65,7 @@ public class FriendListFragment extends Fragment {
         adapter = new FriendAdapter(new FriendAdapter.OnFriendActionListener() {
             @Override
             public void onFriendClick(@NonNull FriendEntity friend) {
-                openChatPlaceholder(friend);
+                openPublicProfile(friend);
             }
 
             @Override
@@ -139,6 +139,18 @@ public class FriendListFragment extends Fragment {
                 adapter.setPresenceMap(presenceMap);
             }
         });
+    }
+
+    private void openPublicProfile(@NonNull FriendEntity friend) {
+        Intent intent = PublicProfileActivity.createIntent(
+                requireContext(),
+                friend.getFriendUserId(),
+                friend.getFriendDisplayName(),
+                friend.getFriendAvatarUrl(),
+                friend.getFriendBio(),
+                null
+        );
+        startActivity(intent);
     }
 
     private void openChatPlaceholder(@NonNull FriendEntity friend) {

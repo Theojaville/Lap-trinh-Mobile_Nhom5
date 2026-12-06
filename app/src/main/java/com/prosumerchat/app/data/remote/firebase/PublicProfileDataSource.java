@@ -1,0 +1,309 @@
+package com.prosumerchat.app.data.remote.firebase;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.QuerySnapshot;
+import com.google.firebase.firestore.SetOptions;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * PublicProfileDataSource — Truy vấn và cập nhật dữ liệu Firestore phục vụ FR-02.03:
+ * - Đọc hồ sơ người dùng từ /users/{targetUid} (bao gồm trường privacy FR-07.04)
+ * - Đọc / ghi biệt danh tại /users/{myUid}/contacts/{targetUid}
+ * - Đọc trạng thái quan hệ tại /friendships/{pairId}
+ * - Truy vấn Nhóm chat chung (Mutual Groups) từ /chats (type = GROUP, memberIds chứa cả 2 UID)
+ * - Gửi báo cáo vi phạm vào /reports
+ *
+ * Phụ trách: Dev B (Friends & Search).
+ */
+public class PublicProfileDataSource {
+
+    public static final String SUBCOLLECTION_CONTACTS = "contacts";
+    public static final String COLLECTION_CHATS = "chats";
+    public static final String COLLECTION_REPORTS = "reports";
+
+    public static final String FIELD_NICKNAME = "nickname";
+    public static final String FIELD_TARGET_UID = "targetUid";
+    public static final String FIELD_PRIVACY = "privacy";
+    public static final String FIELD_TYPE = "type";
+    public static final String FIELD_TITLE = "title";
+    public static final String FIELD_MEMBER_IDS = "memberIds";
+    public static final String FIELD_PARTICIPANTS = "participants";
+
+    private static final String CHAT_TYPE_GROUP = "GROUP";
+    private static final long MUTUAL_GROUP_QUERY_LIMIT = 50L;
+
+    @Nullable
+    private FirebaseFirestore getFirestoreOrNull() {
+        try {
+            return FirebaseFirestore.getInstance();
+        } catch (IllegalStateException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Tải toàn bộ thông tin PublicProfileModel (user + contact nickname + friendship + mutual groups).
+     */
+    public void loadPublicProfile(
+            @NonNull String currentUid,
+            @NonNull String targetUid,
+            @Nullable String fallbackDisplayName,
+            @Nullable String fallbackAvatarUrl,
+            @Nullable String fallbackBio,
+            @Nullable String localNicknameFallback,
+            @NonNull FriendDataSource.ResultCallback<PublicProfileModel> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        String pairId = FriendshipMapper.buildPairId(currentUid, targetUid);
+
+        Task<DocumentSnapshot> userTask = db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(targetUid)
+                .get();
+
+        Task<DocumentSnapshot> contactTask = db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(currentUid)
+                .collection(SUBCOLLECTION_CONTACTS)
+                .document(targetUid)
+                .get();
+
+        Task<DocumentSnapshot> friendshipTask = db.collection(FriendshipMapper.COLLECTION_FRIENDSHIPS)
+                .document(pairId)
+                .get();
+
+        Task<QuerySnapshot> groupsTask = db.collection(COLLECTION_CHATS)
+                .whereEqualTo(FIELD_TYPE, CHAT_TYPE_GROUP)
+                .whereArrayContains(FIELD_MEMBER_IDS, currentUid)
+                .limit(MUTUAL_GROUP_QUERY_LIMIT)
+                .get();
+
+        Tasks.whenAllComplete(userTask, contactTask, friendshipTask, groupsTask)
+                .addOnCompleteListener(allTask -> {
+                    DocumentSnapshot userDoc = userTask.isSuccessful() ? userTask.getResult() : null;
+                    DocumentSnapshot contactDoc = contactTask.isSuccessful() ? contactTask.getResult() : null;
+                    DocumentSnapshot friendshipDoc = friendshipTask.isSuccessful() ? friendshipTask.getResult() : null;
+                    QuerySnapshot groupsSnap = groupsTask.isSuccessful() ? groupsTask.getResult() : null;
+
+                    if (userDoc == null && fallbackDisplayName == null) {
+                        Exception err = userTask.getException() != null
+                                ? userTask.getException()
+                                : new IllegalStateException("Unable to load user profile");
+                        callback.onError(err);
+                        return;
+                    }
+
+                    String username = userDoc != null ? userDoc.getString(FriendshipMapper.FIELD_USERNAME) : null;
+                    String displayName = userDoc != null ? userDoc.getString(FriendshipMapper.FIELD_DISPLAY_NAME) : null;
+                    if (displayName == null || displayName.trim().isEmpty()) {
+                        displayName = (fallbackDisplayName != null && !fallbackDisplayName.trim().isEmpty())
+                                ? fallbackDisplayName.trim()
+                                : (username != null && !username.trim().isEmpty() ? "@" + username.trim() : targetUid);
+                    }
+                    String email = userDoc != null ? userDoc.getString(FriendshipMapper.FIELD_EMAIL) : null;
+                    String avatarUrl = userDoc != null ? userDoc.getString(FriendshipMapper.FIELD_AVATAR_URL) : fallbackAvatarUrl;
+                    String bio = userDoc != null ? userDoc.getString(FriendshipMapper.FIELD_BIO) : fallbackBio;
+
+                    // Quyền riêng tư (FR-07.04)
+                    String avatarVisibility = PublicProfileModel.PRIVACY_EVERYONE;
+                    String lastSeenVisibility = PublicProfileModel.PRIVACY_EVERYONE;
+                    if (userDoc != null && userDoc.exists()) {
+                        Object rawPrivacy = userDoc.get(FIELD_PRIVACY);
+                        if (rawPrivacy instanceof Map) {
+                            Map<?, ?> privacyMap = (Map<?, ?>) rawPrivacy;
+                            avatarVisibility = PublicProfilePolicy.normalizePrivacyLevel(
+                                    readStringFromMap(privacyMap, "avatarVisibility", "avatar")
+                            );
+                            lastSeenVisibility = PublicProfilePolicy.normalizePrivacyLevel(
+                                    readStringFromMap(privacyMap, "lastSeenVisibility", "lastSeen")
+                            );
+                        }
+                    }
+
+                    // Biệt danh từ /users/{myUid}/contacts/{targetUid} (fallback local)
+                    String nickname = null;
+                    if (contactDoc != null && contactDoc.exists()) {
+                        String remoteNickname = PublicProfilePolicy.normalizeNickname(contactDoc.getString(FIELD_NICKNAME));
+                        if (!remoteNickname.isEmpty()) {
+                            nickname = remoteNickname;
+                        }
+                    } else if (localNicknameFallback != null && !localNicknameFallback.trim().isEmpty()) {
+                        nickname = PublicProfilePolicy.normalizeNickname(localNicknameFallback);
+                    }
+
+                    // Trạng thái quan hệ
+                    String relationStatus = parseRelationStatus(currentUid, friendshipDoc);
+
+                    // Nhóm chat chung (Mutual Groups)
+                    List<MutualGroupItem> mutualGroups = extractMutualGroups(groupsSnap, targetUid);
+
+                    PublicProfileModel model = new PublicProfileModel(
+                            targetUid,
+                            username,
+                            displayName,
+                            nickname,
+                            email,
+                            avatarUrl,
+                            bio,
+                            avatarVisibility,
+                            lastSeenVisibility,
+                            relationStatus,
+                            mutualGroups
+                    );
+                    callback.onSuccess(model);
+                });
+    }
+
+    /**
+     * Lưu hoặc xóa biệt danh tại /users/{currentUid}/contacts/{targetUid}.
+     */
+    public void saveNickname(
+            @NonNull String currentUid,
+            @NonNull String targetUid,
+            @NonNull String normalizedNickname,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        if (normalizedNickname.isEmpty()) {
+            db.collection(FriendshipMapper.COLLECTION_USERS)
+                    .document(currentUid)
+                    .collection(SUBCOLLECTION_CONTACTS)
+                    .document(targetUid)
+                    .delete()
+                    .addOnSuccessListener(unused -> callback.onSuccess(null))
+                    .addOnFailureListener(callback::onError);
+            return;
+        }
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put(FIELD_TARGET_UID, targetUid);
+        payload.put(FIELD_NICKNAME, normalizedNickname);
+        payload.put(FriendshipMapper.FIELD_UPDATED_AT, FieldValue.serverTimestamp());
+
+        db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(currentUid)
+                .collection(SUBCOLLECTION_CONTACTS)
+                .document(targetUid)
+                .set(payload, SetOptions.merge())
+                .addOnSuccessListener(unused -> callback.onSuccess(null))
+                .addOnFailureListener(callback::onError);
+    }
+
+    /**
+     * Gửi báo cáo người dùng vào collection /reports trên Firestore (FR-02.03).
+     */
+    public void submitUserReport(
+            @NonNull String reporterUid,
+            @NonNull String reportedUid,
+            @NonNull String reason,
+            @NonNull String details,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        Map<String, Object> report = new HashMap<>();
+        report.put("reporterId", reporterUid);
+        report.put("reportedUid", reportedUid);
+        report.put("reason", reason.trim());
+        report.put("details", PublicProfilePolicy.sanitizeReportDetails(details));
+        report.put("status", "OPEN");
+        report.put("createdAt", FieldValue.serverTimestamp());
+
+        db.collection(COLLECTION_REPORTS)
+                .add(report)
+                .addOnSuccessListener(docRef -> callback.onSuccess(null))
+                .addOnFailureListener(callback::onError);
+    }
+
+    @Nullable
+    private String readStringFromMap(@NonNull Map<?, ?> map, @NonNull String primaryKey, @NonNull String fallbackKey) {
+        Object val = map.get(primaryKey);
+        if (val == null) {
+            val = map.get(fallbackKey);
+        }
+        return val instanceof String ? (String) val : null;
+    }
+
+    @NonNull
+    private String parseRelationStatus(@NonNull String currentUid, @Nullable DocumentSnapshot doc) {
+        if (doc == null || !doc.exists()) {
+            return PublicProfileModel.RELATION_NONE;
+        }
+        String remoteStatus = doc.getString(FriendshipMapper.FIELD_STATUS);
+        if (FriendshipMapper.REMOTE_STATUS_ACCEPTED.equals(remoteStatus) || "FRIEND".equals(remoteStatus)) {
+            return PublicProfileModel.RELATION_ACCEPTED;
+        }
+        if (FriendshipMapper.REMOTE_STATUS_BLOCKED.equals(remoteStatus)) {
+            return PublicProfileModel.RELATION_BLOCKED;
+        }
+        if (FriendshipMapper.REMOTE_STATUS_PENDING.equals(remoteStatus)) {
+            String requesterId = doc.getString(FriendshipMapper.FIELD_REQUESTER_ID);
+            return currentUid.equals(requesterId)
+                    ? PublicProfileModel.RELATION_PENDING_OUT
+                    : PublicProfileModel.RELATION_PENDING_IN;
+        }
+        return PublicProfileModel.RELATION_NONE;
+    }
+
+    @NonNull
+    private List<MutualGroupItem> extractMutualGroups(
+            @Nullable QuerySnapshot groupsSnap,
+            @NonNull String targetUid
+    ) {
+        List<MutualGroupItem> result = new ArrayList<>();
+        if (groupsSnap == null) {
+            return result;
+        }
+        for (QueryDocumentSnapshot doc : groupsSnap) {
+            Object rawMembers = doc.get(FIELD_MEMBER_IDS);
+            if (!(rawMembers instanceof List)) {
+                rawMembers = doc.get(FIELD_PARTICIPANTS);
+            }
+            if (!(rawMembers instanceof List)) {
+                continue;
+            }
+            List<?> members = (List<?>) rawMembers;
+            boolean containsTarget = false;
+            for (Object item : members) {
+                if (targetUid.equals(item)) {
+                    containsTarget = true;
+                    break;
+                }
+            }
+            if (!containsTarget) {
+                continue;
+            }
+            String title = doc.getString(FIELD_TITLE);
+            if (title == null || title.trim().isEmpty()) {
+                title = doc.getId();
+            }
+            String avatarUrl = doc.getString(FriendshipMapper.FIELD_AVATAR_URL);
+            result.add(new MutualGroupItem(doc.getId(), title.trim(), avatarUrl, members.size()));
+        }
+        return result;
+    }
+}

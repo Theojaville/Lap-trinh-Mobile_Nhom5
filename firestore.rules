@@ -60,12 +60,16 @@ service cloud.firestore {
       return size is int && size > 0 && size <= 10485760; // <= 10MB Cloudinary Free Tier
     }
 
-    // ── Dev A & Dev B: /users/{uid} & /users/{uid}/sessions/{sessionId} ─────
+    // ── Dev A & Dev B: /users/{uid}, sessions & contacts (FR-02.03) ─────────
     match /users/{uid} {
       allow read: if isSignedIn();
       allow create, update, delete: if isOwner(uid);
 
       match /sessions/{sessionId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /contacts/{targetUid} {
         allow read, write: if isOwner(uid);
       }
     }
@@ -127,6 +131,17 @@ service cloud.firestore {
                       resource.data.status != 'BLOCKED'
                       || resource.data.blockedBy == request.auth.uid
                     );
+    }
+
+    // ── Dev B: /reports/{reportId} (Báo cáo người dùng — FR-02.03) ──────────
+    match /reports/{reportId} {
+      allow create: if isSignedIn()
+                    && request.resource.data.reporterId == request.auth.uid
+                    && request.resource.data.reportedUid is string
+                    && request.resource.data.reportedUid != request.auth.uid
+                    && request.resource.data.reason is string
+                    && request.resource.data.reason.size() > 0;
+      allow read, update, delete: if false;
     }
 
     // ── Dev D: /media_objects/{sha256} (Deduplication & refCount) ───────────

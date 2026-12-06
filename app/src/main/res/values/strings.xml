@@ -213,6 +213,36 @@
     <string name="typing_two_users">%1$s và %2$s đang nhập…</string>
     <string name="typing_multiple_users">%1$s và %2$d người khác đang nhập…</string>
 
+    <!-- ── Public Profile (FR-02.03) — Dev B ────────────────────────── -->
+    <string name="public_profile_title">Hồ sơ người dùng</string>
+    <string name="public_profile_original_name">Tên gốc: %1$s</string>
+    <string name="public_profile_action_message">Nhắn tin</string>
+    <string name="public_profile_action_nickname">Đặt biệt danh</string>
+    <string name="public_profile_action_report">Báo cáo người dùng</string>
+    <string name="public_profile_action_save">Lưu</string>
+    <string name="public_profile_action_clear_nickname">Xóa biệt danh</string>
+    <string name="public_profile_action_submit_report">Gửi báo cáo</string>
+    <string name="public_profile_shared_media_title">Kho tệp chia sẻ chung</string>
+    <string name="public_profile_shared_media_subtitle">Xem ảnh, tài liệu, âm thanh và liên kết đã gửi</string>
+    <string name="public_profile_mutual_groups_title">Nhóm chat chung</string>
+    <string name="public_profile_mutual_groups_count">Nhóm chat chung (%1$d)</string>
+    <string name="public_profile_mutual_groups_empty">Chưa có nhóm chat chung nào.</string>
+    <string name="public_profile_group_member_count">%1$d thành viên</string>
+    <string name="public_profile_dialog_nickname_title">Đặt biệt danh</string>
+    <string name="public_profile_nickname_hint">Nhập biệt danh (tối đa 50 ký tự)</string>
+    <string name="public_profile_dialog_report_title">Báo cáo người dùng</string>
+    <string name="public_profile_report_reason_spam">Spam hoặc quảng cáo rác</string>
+    <string name="public_profile_report_reason_harassment">Quấy rối hoặc ngôn từ xúc phạm</string>
+    <string name="public_profile_report_reason_impersonation">Mạo danh người khác</string>
+    <string name="public_profile_report_reason_other">Lý do khác</string>
+    <string name="public_profile_message_friends_only">Chỉ có thể nhắn tin 1-1 khi hai người đã kết bạn.</string>
+    <string name="public_profile_feedback_nickname_saved">Đã lưu biệt danh: %1$s</string>
+    <string name="public_profile_feedback_nickname_cleared">Đã xóa biệt danh.</string>
+    <string name="public_profile_feedback_reported">Đã gửi báo cáo người dùng.</string>
+    <string name="public_profile_error_load">Không thể tải thông tin hồ sơ.</string>
+    <string name="public_profile_error_save_nickname">Không thể đồng bộ biệt danh lên máy chủ.</string>
+    <string name="public_profile_error_report">Không thể gửi báo cáo lúc này.</string>
+
     <!-- ── Media & Cloud Storage — Dev D ────────────────────────── -->
     <string name="hub_title">Dev D: Đa phương tiện &amp; Lưu trữ Cloud</string>
     <string name="hub_subtitle">Phân hệ 5 &amp; Bảo mật màn hình (Cẩm Thúy - Nhóm 5)</string>

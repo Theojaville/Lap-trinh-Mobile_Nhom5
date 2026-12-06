@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <!--
     AndroidManifest.xml — ProsumerChat
     !!! File này dễ conflict — ai thêm Activity/Service/Permission phải báo nhóm trước !!!
@@ -86,6 +86,10 @@
         <!-- ── Friends & Search Activities (Dev B) ───────────────── -->
         <activity
             android:name=".ui.friends.FriendsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.friends.PublicProfileActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
