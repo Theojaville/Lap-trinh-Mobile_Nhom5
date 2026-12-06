@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['online', 'state', 'lastSeen']) && newData.child('online').isBoolean() && (newData.child('state').val() === 'online' || newData.child('state').val() === 'offline')"
+      }
+    },
+    "typing": {
+      "$chatId": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "!newData.exists() || (newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber())"
+        }
+      }
+    }
+  }
+}

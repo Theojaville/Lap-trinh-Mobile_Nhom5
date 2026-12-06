@@ -26,8 +26,9 @@ import com.prosumerchat.app.data.local.room.MessageDao;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.OutboxDao;
 import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.security.TinkKeysetManager;
+import com.prosumerchat.app.util.AppExecutors;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -80,10 +81,9 @@ public class ChatRepository implements MessageRepository {
             new ConcurrentHashMap<>();
 
     public ChatRepository(@NonNull Application application) {
-        // TODO Dev A (Tuần 1-2): Thay passphrase tạm này bằng TinkKeysetManager.getDatabasePassphrase(application)
-        byte[] passphrase = "prosumerchat_default_passphrase_dev_c".getBytes(StandardCharsets.UTF_8);
-        AppDatabase db = AppDatabase.getInstance(application, passphrase);
-        this.appContext = application.getApplicationContext();
+        Context appCtx = application.getApplicationContext();
+        AppDatabase db = obtainDatabaseSafely(appCtx);
+        this.appContext = appCtx;
         this.chatDao = db.chatDao();
         this.messageDao = db.messageDao();
         this.outboxDao = db.outboxDao();
@@ -93,6 +93,22 @@ public class ChatRepository implements MessageRepository {
         this.onOutboxEnqueued = null;
         this.fallbackUserId = "";
         OutboxNetworkMonitor.register(this.appContext);
+    }
+
+    @NonNull
+    private static AppDatabase obtainDatabaseSafely(@NonNull Context appCtx) {
+        if (!AppExecutors.isMainThread()) {
+            TinkKeysetManager.initialize(appCtx);
+            return AppDatabase.getInstance(appCtx);
+        }
+        try {
+            return AppExecutors.getInstance().diskIO().submit(() -> {
+                TinkKeysetManager.initialize(appCtx);
+                return AppDatabase.getInstance(appCtx);
+            }).get();
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể khởi tạo AppDatabase trên diskIO", e);
+        }
     }
 
     public ChatRepository(ChatDao chatDao, MessageDao messageDao, ExecutorService executorService) {

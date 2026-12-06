@@ -11,6 +11,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.remote.CloudinaryUploadService;
 import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.PresenceRepository;
 import com.prosumerchat.app.outbox.NetworkMonitor;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.TinkKeysetManager;
@@ -22,7 +23,8 @@ import com.prosumerchat.app.util.AppExecutors;
  * Chịu trách nhiệm khởi tạo các thành phần cốt lõi:
  * - FirebaseApp & cấu hình FirebaseCrashlytics (chống rò rỉ dữ liệu / opt-in DEBUG).
  * - CloudinaryUploadService & NetworkMonitor cho Outbox (Dev D).
- * - TinkKeysetManager & pre-warm AppDatabase trên diskIO (đảm bảo Cold Start < 1.5s).
+ * - PresenceRepository RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B).
+ * - TinkKeysetManager & pre-warm AppDatabase trên diskIO (đảm bảo Cold Start < 1.5s) + gắn FriendDao.
  * - Khôi phục và áp dụng ngôn ngữ đã lưu qua AppCompatDelegate.
  */
 public class ChatApplication extends Application {
@@ -39,6 +41,9 @@ public class ChatApplication extends Application {
         CloudinaryUploadService.ensureInitialized(this);
         NetworkMonitor.register(this);
 
+        // 1b. Khởi tạo Presence RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B)
+        PresenceRepository.getInstance().initialize();
+
         // 2. Cấu hình Firebase Crashlytics
         boolean isDebug = BuildConfig.DEBUG;
         FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(!isDebug);
@@ -48,6 +53,7 @@ public class ChatApplication extends Application {
             try {
                 long startTime = System.currentTimeMillis();
                 TinkKeysetManager.initialize(getApplicationContext());
+                // Pre-warm AppDatabase để load SQLCipher native library và mở connection sẵn
                 AppDatabase db = AppDatabase.getInstance(getApplicationContext());
                 FriendRepository.getInstance().attachDao(db.friendDao());
                 com.prosumerchat.app.data.local.AppDatabase.getInstance(getApplicationContext());

@@ -133,6 +133,12 @@ public class FriendListFragment extends Fragment {
                 binding.btnEmptyFriendsSearch.setVisibility(hasFilter ? View.GONE : View.VISIBLE);
             }
         });
+
+        viewModel.getFriendsPresence().observe(getViewLifecycleOwner(), presenceMap -> {
+            if (presenceMap != null) {
+                adapter.setPresenceMap(presenceMap);
+            }
+        });
     }
 
     private void openChatPlaceholder(@NonNull FriendEntity friend) {

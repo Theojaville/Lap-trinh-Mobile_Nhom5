@@ -117,7 +117,7 @@ dependencies {
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.viewmodel.savedstate)
 
-    // ── Navigation & WorkManager & DataStore ───────────────────
+    // ── Navigation & DataStore ─────────────────────────────────
     implementation(libs.navigation.fragment)
     implementation(libs.navigation.ui)
     implementation(libs.datastore.preferences)

@@ -41,7 +41,6 @@ import com.prosumerchat.app.ui.search.SearchActivity;
  * - Pane phải  : ChatDetailFragment (chi tiết chat) — Dev C.
  * - Hỗ trợ nút Back đóng pane phải về pane trái trên điện thoại.
  * - Đăng ký OutboxNetworkMonitor để tự động xả hàng đợi Outbox khi có mạng trở lại.
- * - Tinh chỉnh Tablet/Foldable nâng cao (WindowManager) sẽ do Dev A phối hợp ở Tuần 4.
  */
 public class MainActivity extends AppCompatActivity
         implements ChatListFragment.OnChatSelectedListener, SessionManager.SessionRevokedCallback {
@@ -65,7 +64,7 @@ public class MainActivity extends AppCompatActivity
         setContentView(binding.getRoot());
         setupMainToolbarAndInsets();
 
-        // ── SessionManager (Dev A) ────────────────────────────────────────
+        // ── SessionManager (Dev A) & Friend sync (Dev B) ──────────────────
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser != null) {
             mSessionManager = SessionManager.getInstance(this);
@@ -101,24 +100,6 @@ public class MainActivity extends AppCompatActivity
         }
     }
 
-    @Override
-    public void onChatSelected(@NonNull ChatEntity chat) {
-        FragmentTransaction transaction = getSupportFragmentManager()
-                .beginTransaction()
-                .setReorderingAllowed(true)
-                .replace(
-                        R.id.pane_chat_detail,
-                        ChatDetailFragment.newInstance(chat.getChatId(), chat.getTitle())
-                );
-
-        if (binding.slidingPaneLayout.isOpen()) {
-            transaction.setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE);
-        }
-
-        transaction.commit();
-        binding.slidingPaneLayout.openPane();
-    }
-
     // ── Toolbar & Edge-to-Edge Insets (Dev B entry points) ──────────────────
 
     private void setupMainToolbarAndInsets() {
@@ -142,14 +123,26 @@ public class MainActivity extends AppCompatActivity
         });
     }
 
+    @Override
+    public void onChatSelected(@NonNull ChatEntity chat) {
+        FragmentTransaction transaction = getSupportFragmentManager()
+                .beginTransaction()
+                .setReorderingAllowed(true)
+                .replace(
+                        R.id.pane_chat_detail,
+                        ChatDetailFragment.newInstance(chat.getChatId(), chat.getTitle())
+                );
+
+        if (binding.slidingPaneLayout.isOpen()) {
+            transaction.setTransition(FragmentTransaction.TRANSIT_FRAGMENT_FADE);
+        }
+
+        transaction.commit();
+        binding.slidingPaneLayout.openPane();
+    }
+
     // ── Auth Gate (Dev A) ────────────────────────────────────────────────────
 
-    /**
-     * Kiểm tra tính hợp lệ của phiên đăng nhập.
-     * Trả về false nếu:
-     * - Chưa đăng nhập (currentUser == null)
-     * - Không có sessionId hợp lệ trong SecurePreferencesManager
-     */
     private boolean isAuthValid() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) return false;
@@ -165,25 +158,19 @@ public class MainActivity extends AppCompatActivity
         boolean isLimitedMode = getIntent().getBooleanExtra(EXTRA_LIMITED_MODE, false);
 
         if (!user.isEmailVerified() && isLimitedMode) {
-            // TODO Dev A (Giai đoạn 4): Thêm banner UI trong activity_main.xml
             if (binding != null) {
                 Snackbar.make(binding.getRoot(),
                                 R.string.warning_email_not_verified,
                                 Snackbar.LENGTH_INDEFINITE)
-                        .setAction(R.string.action_verify_now, v -> {
-                            startActivity(new Intent(this, VerifyEmailActivity.class));
-                        })
+                        .setAction(R.string.action_verify_now, v ->
+                                startActivity(new Intent(this, VerifyEmailActivity.class)))
                         .show();
             }
         }
     }
 
-    // ── SessionRevokedCallback (Dev A) ────────────────────────────────────────
+    // ── SessionRevokedCallback (Dev A) ───────────────────────────────────────
 
-    /**
-     * Callback từ SessionManager khi phiên bị thu hồi từ thiết bị khác.
-     * Được gọi trên Main Thread, phải xảy ra trong ≤ 2 giây.
-     */
     @Override
     public void onSessionRevoked() {
         Intent intent = new Intent(this, LoginActivity.class);
@@ -193,7 +180,7 @@ public class MainActivity extends AppCompatActivity
         finish();
     }
 
-    // ── Lifecycle ───────────────────────────────────────────────────────────
+    // ── Lifecycle ────────────────────────────────────────────────────────────
 
     @Override
     protected void onResume() {

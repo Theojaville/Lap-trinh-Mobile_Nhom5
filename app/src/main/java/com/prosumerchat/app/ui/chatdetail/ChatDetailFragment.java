@@ -1,7 +1,9 @@
 package com.prosumerchat.app.ui.chatdetail;
 
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -126,6 +128,14 @@ public class ChatDetailFragment extends Fragment {
         }
     }
 
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (viewModel != null) {
+            viewModel.onLocalUserStoppedTyping();
+        }
+    }
+
     private void setupToolbar() {
         String initialTitle = !TextUtils.isEmpty(chatTitle) ? chatTitle : chatId;
         binding.toolbarChatDetail.setTitle(initialTitle);
@@ -178,6 +188,30 @@ public class ChatDetailFragment extends Fragment {
     }
 
     private void setupInputBar() {
+        binding.etMessageInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                // Không xử lý
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (viewModel == null) {
+                    return;
+                }
+                if (s != null && s.toString().trim().length() > 0) {
+                    viewModel.onLocalUserTyping();
+                } else {
+                    viewModel.onLocalUserStoppedTyping();
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                // Không xử lý
+            }
+        });
+
         binding.btnSend.setOnClickListener(v -> {
             if (binding == null) {
                 return;

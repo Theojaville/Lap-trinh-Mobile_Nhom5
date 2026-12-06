@@ -17,8 +17,8 @@ import com.prosumerchat.app.data.local.room.MessageDao;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.OutboxDao;
 import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.security.TinkKeysetManager;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -70,9 +70,8 @@ public class OutboxWorker extends Worker {
     @Override
     public Result doWork() {
         Context appContext = getApplicationContext();
-        // TODO Dev A (Tuần 1-2): Lấy passphrase từ TinkKeysetManager đồng bộ với ChatRepository
-        byte[] passphrase = "prosumerchat_default_passphrase_dev_c".getBytes(StandardCharsets.UTF_8);
-        AppDatabase db = AppDatabase.getInstance(appContext, passphrase);
+        TinkKeysetManager.initialize(appContext);
+        AppDatabase db = AppDatabase.getInstance(appContext);
         OutboxDao outboxDao = db.outboxDao();
         MessageDao messageDao = db.messageDao();
         FirebaseFirestore firestore = FirebaseFirestore.getInstance();

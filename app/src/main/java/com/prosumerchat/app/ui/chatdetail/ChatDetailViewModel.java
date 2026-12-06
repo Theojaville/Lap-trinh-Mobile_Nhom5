@@ -17,8 +17,10 @@ import androidx.paging.PagingLiveData;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.MessageEntity;
+import com.prosumerchat.app.data.remote.firebase.PresenceDataSource;
 import com.prosumerchat.app.data.repository.ChatRepository;
 import com.prosumerchat.app.data.repository.MessageRepository;
+import com.prosumerchat.app.data.repository.TypingIndicatorManager;
 
 /**
  * ChatDetailViewModel — ViewModel cho màn hình chi tiết cuộc trò chuyện (FR-03.02, FR-03.03, FR-03.05).
@@ -45,6 +47,8 @@ public class ChatDetailViewModel extends AndroidViewModel {
 
     @Nullable
     private ListenerRegistration messageListener;
+    @Nullable
+    private PresenceDataSource.Registration typingRegistration;
     private boolean isLoadingOlder = false;
     private boolean hasMoreRemoteHistory = true;
 
@@ -90,9 +94,18 @@ public class ChatDetailViewModel extends AndroidViewModel {
             return;
         }
 
+        String previousChatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(previousChatId) && !chatId.equals(previousChatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(previousChatId);
+        }
+
         if (messageListener != null) {
             messageListener.remove();
             messageListener = null;
+        }
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
         }
 
         isLoadingOlder = false;
@@ -127,6 +140,7 @@ public class ChatDetailViewModel extends AndroidViewModel {
         if (TextUtils.isEmpty(chatId)) {
             return;
         }
+        TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(chatId);
         messageRepository.sendTextMessage(chatId, content);
     }
 
@@ -182,15 +196,47 @@ public class ChatDetailViewModel extends AndroidViewModel {
      *              ngay phía trên thanh nhập liệu.
      */
     public void observeTypingStatus(@NonNull String chatId) {
-        // Dev B sẽ gọi/implement observeTypingStatus() ở đây — xem SRS phần Typing Indicator
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
+        }
+        typingRegistration = TypingIndicatorManager.getInstance().observeTypingUsers(
+                chatId,
+                activeTypingUids -> setTypingStatus(!activeTypingUids.isEmpty())
+        );
+    }
+
+    /**
+     * Thông báo người dùng hiện tại đang gõ (RTDB /typing/{chatId}/{uid}, throttle 2s — Dev B).
+     */
+    public void onLocalUserTyping() {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserTyping(chatId);
+        }
+    }
+
+    /**
+     * Xóa trạng thái đang gõ khi ô nhập rỗng, đã gửi tin hoặc rời phòng chat (Dev B).
+     */
+    public void onLocalUserStoppedTyping() {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(chatId);
+        }
     }
 
     @Override
     protected void onCleared() {
         super.onCleared();
+        onLocalUserStoppedTyping();
         if (messageListener != null) {
             messageListener.remove();
             messageListener = null;
+        }
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
         }
     }
 }

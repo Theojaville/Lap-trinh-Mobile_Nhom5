@@ -83,7 +83,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- ── Friends & Search Activities (Dev B) ──────────────── -->
+        <!-- ── Friends & Search Activities (Dev B) ───────────────── -->
         <activity
             android:name=".ui.friends.FriendsActivity"
             android:exported="false"

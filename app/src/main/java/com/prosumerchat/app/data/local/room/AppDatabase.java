@@ -35,6 +35,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
  *   chung, SQL bên trong giữ nguyên không đổi.
  *
  * Danh sách Entity chưa tích hợp (TODO cho từng Dev):
+ * - Dev A: SessionEntity (nếu cần)
  * - Dev D: MediaCacheEntity
  *
  * !!! Trước khi build bản này: mọi người cần Clear Data / gỡ cài app trên thiết bị test,
@@ -191,8 +192,8 @@ public abstract class AppDatabase extends RoomDatabase {
     }
 
     /**
-     * Lấy instance AppDatabase (singleton, thread-safe), tự lấy passphrase từ TinkKeysetManager.
-     * Bắt buộc gọi trên background thread ở lần khởi tạo đầu tiên.
+     * Lấy singleton {@link AppDatabase}, tự động lấy raw 256-bit key từ {@link TinkKeysetManager}.
+     * Lần khởi tạo đầu tiên bắt buộc gọi trên background thread (không chạy trên Main Thread).
      */
     @NonNull
     public static AppDatabase getInstance(@NonNull Context context) {
