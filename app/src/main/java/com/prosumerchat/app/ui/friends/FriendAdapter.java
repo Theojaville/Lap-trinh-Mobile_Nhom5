@@ -19,6 +19,7 @@ import com.google.android.material.color.MaterialColors;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
+import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.databinding.ItemFriendBinding;
 
 import java.util.Collections;
@@ -43,6 +44,7 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
 
     private final OnFriendActionListener listener;
     private Map<String, PresenceModel> presenceMap = Collections.emptyMap();
+    private Map<String, String> nicknameMap = Collections.emptyMap();
 
     public FriendAdapter(@NonNull OnFriendActionListener listener) {
         super(DIFF_CALLBACK);
@@ -65,6 +67,23 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
         }
     }
 
+    /**
+     * Cập nhật map biệt danh (uid -> nickname) từ PublicProfileRepository,
+     * chỉ refresh các hàng có biệt danh thay đổi.
+     */
+    public void setNicknameMap(@NonNull Map<String, String> newNicknameMap) {
+        Map<String, String> oldMap = this.nicknameMap;
+        this.nicknameMap = new HashMap<>(newNicknameMap);
+
+        int count = getItemCount();
+        for (int i = 0; i < count; i++) {
+            String uid = getItem(i).getFriendUserId();
+            if (!Objects.equals(oldMap.get(uid), this.nicknameMap.get(uid))) {
+                notifyItemChanged(i);
+            }
+        }
+    }
+
     @NonNull
     @Override
     public FriendViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -80,7 +99,8 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
     public void onBindViewHolder(@NonNull FriendViewHolder holder, int position) {
         FriendEntity friend = getItem(position);
         PresenceModel presence = presenceMap.get(friend.getFriendUserId());
-        holder.bind(friend, presence, listener);
+        String nickname = nicknameMap.get(friend.getFriendUserId());
+        holder.bind(friend, presence, nickname, listener);
     }
 
     static class FriendViewHolder extends RecyclerView.ViewHolder {
@@ -95,10 +115,17 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
         void bind(
                 @NonNull FriendEntity friend,
                 @Nullable PresenceModel presence,
+                @Nullable String nickname,
                 @NonNull OnFriendActionListener listener
         ) {
             Context context = binding.getRoot().getContext();
-            binding.tvFriendName.setText(friend.getFriendDisplayName());
+            String resolvedTitle = PublicProfilePolicy.resolvePrimaryTitle(
+                    friend.getFriendDisplayName(),
+                    nickname,
+                    null,
+                    friend.getFriendUserId()
+            );
+            binding.tvFriendName.setText(resolvedTitle);
 
             boolean isOnline = presence != null && presence.isOnline();
             binding.viewFriendOnlineDot.setVisibility(isOnline ? View.VISIBLE : View.GONE);

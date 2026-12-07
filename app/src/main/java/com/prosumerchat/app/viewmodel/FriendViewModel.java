@@ -17,6 +17,7 @@ import com.prosumerchat.app.data.repository.PresenceRepository;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ public class FriendViewModel extends ViewModel {
 
     private final MutableLiveData<String> offlineFilterQuery = new MutableLiveData<>("");
     private final MediatorLiveData<List<FriendEntity>> filteredFriends = new MediatorLiveData<>();
+    private Map<String, String> nicknameMap = Collections.emptyMap();
     private final MutableLiveData<Set<String>> pendingActionIds =
             new MutableLiveData<>(Collections.emptySet());
     private final MutableLiveData<UiMessage> feedbackMessage = new MutableLiveData<>(null);
@@ -129,12 +131,32 @@ public class FriendViewModel extends ViewModel {
         }
 
         List<FriendEntity> matches = new ArrayList<>();
+        Map<String, Integer> scores = new HashMap<>();
         for (FriendEntity item : allAccepted) {
-            if (FriendRepository.matchesOfflineQuery(item, normalized)) {
+            String nickname = nicknameMap.get(item.getFriendUserId());
+            int score = FriendshipMapper.computeOfflineMatchScore(item, nickname, normalized);
+            if (score > 0) {
                 matches.add(item);
+                scores.put(item.getFriendUserId(), score);
             }
         }
+        matches.sort((a, b) -> {
+            int scoreA = scores.getOrDefault(a.getFriendUserId(), 0);
+            int scoreB = scores.getOrDefault(b.getFriendUserId(), 0);
+            if (scoreA != scoreB) {
+                return Integer.compare(scoreB, scoreA);
+            }
+            return a.getFriendDisplayName().compareToIgnoreCase(b.getFriendDisplayName());
+        });
         filteredFriends.setValue(matches);
+    }
+
+    /**
+     * Cập nhật map biệt danh (friendUid -> nickname) để bộ lọc offline tìm được theo cả biệt danh lẫn tên gốc.
+     */
+    public void setNicknameMap(@Nullable Map<String, String> newNicknameMap) {
+        this.nicknameMap = newNicknameMap != null ? new HashMap<>(newNicknameMap) : Collections.emptyMap();
+        applyOfflineFilter();
     }
 
     public LiveData<Map<String, PresenceModel>> getFriendsPresence() {

@@ -210,6 +210,36 @@ public class PublicProfileDataSource {
     }
 
     /**
+     * Tải toàn bộ biệt danh đã đặt từ /users/{currentUid}/contacts để đồng bộ sang danh sách bạn bè.
+     */
+    public void fetchAllContactNicknames(
+            @NonNull String currentUid,
+            @NonNull FriendDataSource.ResultCallback<Map<String, String>> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(currentUid)
+                .collection(SUBCOLLECTION_CONTACTS)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    Map<String, String> nicknames = new HashMap<>();
+                    for (QueryDocumentSnapshot doc : snapshot) {
+                        String normalized = PublicProfilePolicy.normalizeNickname(doc.getString(FIELD_NICKNAME));
+                        if (!normalized.isEmpty()) {
+                            nicknames.put(doc.getId(), normalized);
+                        }
+                    }
+                    callback.onSuccess(nicknames);
+                })
+                .addOnFailureListener(callback::onError);
+    }
+
+    /**
      * Gửi báo cáo người dùng vào collection /reports trên Firestore (FR-02.03).
      */
     public void submitUserReport(

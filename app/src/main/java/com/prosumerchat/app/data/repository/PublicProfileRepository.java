@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -15,6 +16,11 @@ import com.prosumerchat.app.data.remote.firebase.PresenceModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfileDataSource;
 import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
+import com.prosumerchat.app.data.remote.firebase.UserSearchModel;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * PublicProfileRepository — Điều phối dữ liệu cho màn hình Hồ sơ người khác (FR-02.03):
@@ -35,6 +41,8 @@ public class PublicProfileRepository {
     private final FriendRepository friendRepository;
     private final PresenceRepository presenceRepository;
     private final SharedPreferences nicknamePrefs;
+    private final MutableLiveData<Map<String, String>> nicknamesLiveData =
+            new MutableLiveData<>(Collections.emptyMap());
 
     public static PublicProfileRepository getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
@@ -92,11 +100,85 @@ public class PublicProfileRepository {
         } else {
             nicknamePrefs.edit().putString(key, nickname).apply();
         }
+        publishLocalNicknames(currentUid);
     }
 
     @NonNull
     private String buildNicknameKey(@NonNull String currentUid, @NonNull String targetUid) {
         return currentUid + "_" + targetUid;
+    }
+
+    /**
+     * Quan sát map biệt danh (targetUid -> nickname) của người dùng hiện tại
+     * để đồng bộ tức thì từ PublicProfileActivity sang danh sách bạn bè (FriendListFragment).
+     */
+    @NonNull
+    public LiveData<Map<String, String>> getNicknamesMap() {
+        String currentUid = getCurrentUserId();
+        publishLocalNicknames(currentUid);
+        return nicknamesLiveData;
+    }
+
+    /**
+     * Đồng bộ toàn bộ biệt danh từ Firestore /users/{myUid}/contacts về bộ đệm cục bộ.
+     */
+    public void syncAllContactNicknames() {
+        String currentUid = getCurrentUserId();
+        if (currentUid == null) {
+            nicknamesLiveData.postValue(Collections.emptyMap());
+            return;
+        }
+        publishLocalNicknames(currentUid);
+        dataSource.fetchAllContactNicknames(currentUid, new FriendDataSource.ResultCallback<Map<String, String>>() {
+            @Override
+            public void onSuccess(@Nullable Map<String, String> remoteNicknames) {
+                if (remoteNicknames == null) {
+                    return;
+                }
+                String prefix = currentUid + "_";
+                SharedPreferences.Editor editor = nicknamePrefs.edit();
+                Map<String, ?> all = nicknamePrefs.getAll();
+                for (String existingKey : all.keySet()) {
+                    if (existingKey.startsWith(prefix)) {
+                        editor.remove(existingKey);
+                    }
+                }
+                for (Map.Entry<String, String> entry : remoteNicknames.entrySet()) {
+                    String clean = PublicProfilePolicy.normalizeNickname(entry.getValue());
+                    if (!clean.isEmpty()) {
+                        editor.putString(buildNicknameKey(currentUid, entry.getKey()), clean);
+                    }
+                }
+                editor.apply();
+                publishLocalNicknames(currentUid);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                // Giữ nguyên cache local khi offline
+            }
+        });
+    }
+
+    private void publishLocalNicknames(@Nullable String currentUid) {
+        if (currentUid == null || currentUid.isEmpty()) {
+            nicknamesLiveData.postValue(Collections.emptyMap());
+            return;
+        }
+        String prefix = currentUid + "_";
+        Map<String, String> result = new HashMap<>();
+        Map<String, ?> all = nicknamePrefs.getAll();
+        for (Map.Entry<String, ?> entry : all.entrySet()) {
+            String key = entry.getKey();
+            if (key != null && key.startsWith(prefix) && entry.getValue() instanceof String) {
+                String targetUid = key.substring(prefix.length());
+                String clean = PublicProfilePolicy.normalizeNickname((String) entry.getValue());
+                if (!targetUid.isEmpty() && !clean.isEmpty()) {
+                    result.put(targetUid, clean);
+                }
+            }
+        }
+        nicknamesLiveData.postValue(result);
     }
 
     public void loadPublicProfile(
@@ -187,6 +269,34 @@ public class PublicProfileRepository {
                 now
         );
         friendRepository.blockUser(entity, callback);
+    }
+
+    public void sendFriendRequest(
+            @NonNull PublicProfileModel profile,
+            @NonNull FriendDataSource.ResultCallback<FriendEntity> callback
+    ) {
+        UserSearchModel targetModel = new UserSearchModel(
+                profile.getUid(),
+                profile.getDisplayName(),
+                profile.getEmail(),
+                profile.getAvatarUrl(),
+                profile.getBio()
+        );
+        friendRepository.sendFriendRequest(targetModel, callback);
+    }
+
+    public void acceptFriendRequest(
+            @NonNull String requesterUid,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        friendRepository.acceptFriendRequest(requesterUid, callback);
+    }
+
+    public void cancelOrDeclineFriendRequest(
+            @NonNull String otherUid,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        friendRepository.declineOrCancelRequest(otherUid, callback);
     }
 
     public void reportUser(

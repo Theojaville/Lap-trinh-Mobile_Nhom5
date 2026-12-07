@@ -62,8 +62,15 @@ public class FriendDataSource {
         void onError(@NonNull Exception error);
     }
 
+    private static final int FUZZY_TRIGGER_THRESHOLD = 8;
+    private static final long FUZZY_CANDIDATE_POOL_LIMIT = 100L;
+    private static final long FUZZY_CACHE_TTL_MS = 30_000L;
+
     @Nullable
     private FirebaseFirestore firestore;
+    @NonNull
+    private List<UserSearchModel> cachedFuzzyPool = Collections.emptyList();
+    private long cachedFuzzyPoolAtMs = 0L;
 
     public FriendDataSource() {
         // Khởi tạo lazy trong getFirestore() để tránh crash nếu FirebaseApp chưa cấu hình trên máy local.
@@ -157,9 +164,71 @@ public class FriendDataSource {
                     }
 
                     List<UserSearchModel> merged = FriendshipMapper.mergeSearchResultBatches(batches, excludeUid);
-                    callback.onSuccess(merged);
+
+                    // Nếu là tìm kiếm tên/@username và kết quả tiền tố ít -> bổ sung gợi ý gần đúng (Fuzzy tiếng Việt)
+                    boolean allowFuzzyFallback = (!lower.contains("@") || trimmed.startsWith("@"))
+                            && merged.size() < FUZZY_TRIGGER_THRESHOLD;
+
+                    if (!allowFuzzyFallback) {
+                        callback.onSuccess(merged);
+                        return;
+                    }
+
+                    enrichWithFuzzySuggestions(db, merged, rawQuery, excludeUid, callback);
                 })
                 .addOnFailureListener(callback::onError);
+    }
+
+    /**
+     * Nạp nhóm ứng viên giới hạn (có cache 30s trên RAM để tiết kiệm quota Spark Plan),
+     * sau đó lọc & xếp hạng trên Client bằng thuật toán Fuzzy tiếng Việt không dấu (Damerau-Levenshtein).
+     */
+    private void enrichWithFuzzySuggestions(
+            @NonNull FirebaseFirestore db,
+            @NonNull List<UserSearchModel> exactMatches,
+            @Nullable String rawQuery,
+            @Nullable String excludeUid,
+            @NonNull ResultCallback<List<UserSearchModel>> callback
+    ) {
+        long now = System.currentTimeMillis();
+        if (!cachedFuzzyPool.isEmpty() && (now - cachedFuzzyPoolAtMs) < FUZZY_CACHE_TTL_MS) {
+            callback.onSuccess(combineAndRankFuzzy(exactMatches, cachedFuzzyPool, rawQuery, excludeUid));
+            return;
+        }
+
+        db.collection(FriendshipMapper.COLLECTION_USERS)
+                .limit(FUZZY_CANDIDATE_POOL_LIMIT)
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    List<UserSearchModel> pool = parseUserSnapshots(snapshot);
+                    cachedFuzzyPool = pool;
+                    cachedFuzzyPoolAtMs = System.currentTimeMillis();
+                    callback.onSuccess(combineAndRankFuzzy(exactMatches, pool, rawQuery, excludeUid));
+                })
+                .addOnFailureListener(error -> {
+                    // Nếu fallback lỗi, vẫn trả kết quả tìm kiếm tiền tố chính xác
+                    callback.onSuccess(exactMatches);
+                });
+    }
+
+    @NonNull
+    private List<UserSearchModel> combineAndRankFuzzy(
+            @NonNull List<UserSearchModel> exactMatches,
+            @NonNull List<UserSearchModel> candidatePool,
+            @Nullable String rawQuery,
+            @Nullable String excludeUid
+    ) {
+        List<UserSearchModel> combined = new ArrayList<>(exactMatches.size() + candidatePool.size());
+        combined.addAll(exactMatches);
+        combined.addAll(candidatePool);
+
+        List<UserSearchModel> ranked = FriendshipMapper.filterAndRankUsers(
+                combined,
+                rawQuery,
+                excludeUid,
+                (int) FriendshipMapper.SEARCH_RESULT_LIMIT
+        );
+        return ranked.isEmpty() ? exactMatches : ranked;
     }
 
     @NonNull

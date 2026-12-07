@@ -18,12 +18,15 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
+import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
+import com.prosumerchat.app.data.repository.PublicProfileRepository;
 import com.prosumerchat.app.databinding.FragmentFriendListBinding;
 import com.prosumerchat.app.ui.search.SearchActivity;
 import com.prosumerchat.app.viewmodel.FriendViewModel;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * FriendListFragment — Hiển thị danh sách bạn bè chính thức (Offline-First)
@@ -36,6 +39,8 @@ public class FriendListFragment extends Fragment {
     private FragmentFriendListBinding binding;
     private FriendViewModel viewModel;
     private FriendAdapter adapter;
+    private PublicProfileRepository publicProfileRepository;
+    private Map<String, String> currentNicknames = Collections.emptyMap();
     private String currentFilterQuery = "";
 
     @Nullable
@@ -54,11 +59,13 @@ public class FriendListFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
 
         viewModel = new ViewModelProvider(requireActivity()).get(FriendViewModel.class);
+        publicProfileRepository = PublicProfileRepository.getInstance(requireContext());
 
         setupRecyclerView();
         setupOfflineFilter();
         setupEmptyAction();
         observeViewModel();
+        publicProfileRepository.syncAllContactNicknames();
     }
 
     private void setupRecyclerView() {
@@ -139,6 +146,13 @@ public class FriendListFragment extends Fragment {
                 adapter.setPresenceMap(presenceMap);
             }
         });
+
+        publicProfileRepository.getNicknamesMap().observe(getViewLifecycleOwner(), nicknameMap -> {
+            Map<String, String> safeMap = nicknameMap != null ? nicknameMap : Collections.emptyMap();
+            currentNicknames = safeMap;
+            adapter.setNicknameMap(safeMap);
+            viewModel.setNicknameMap(safeMap);
+        });
     }
 
     private void openPublicProfile(@NonNull FriendEntity friend) {
@@ -162,7 +176,7 @@ public class FriendListFragment extends Fragment {
     private void confirmUnfriend(@NonNull FriendEntity friend) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.friends_confirm_unfriend_title)
-                .setMessage(getString(R.string.friends_confirm_unfriend_message, friend.getFriendDisplayName()))
+                .setMessage(getString(R.string.friends_confirm_unfriend_message, resolveDisplayTitle(friend)))
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.friends_action_unfriend, (dialog, which) -> viewModel.unfriend(friend))
                 .show();
@@ -171,10 +185,20 @@ public class FriendListFragment extends Fragment {
     private void confirmBlock(@NonNull FriendEntity friend) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.friends_confirm_block_title)
-                .setMessage(getString(R.string.friends_confirm_block_message, friend.getFriendDisplayName()))
+                .setMessage(getString(R.string.friends_confirm_block_message, resolveDisplayTitle(friend)))
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.friends_action_block, (dialog, which) -> viewModel.blockUser(friend))
                 .show();
+    }
+
+    @NonNull
+    private String resolveDisplayTitle(@NonNull FriendEntity friend) {
+        return PublicProfilePolicy.resolvePrimaryTitle(
+                friend.getFriendDisplayName(),
+                currentNicknames.get(friend.getFriendUserId()),
+                null,
+                friend.getFriendUserId()
+        );
     }
 
     @Override

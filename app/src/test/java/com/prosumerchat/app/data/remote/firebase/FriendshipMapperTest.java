@@ -162,4 +162,79 @@ public class FriendshipMapperTest {
         assertTrue(bobView.isBlockedByOther());
         assertTrue(bobView.isAnyBlocked());
     }
+
+    @Test
+    public void stripVietnameseDiacritics_normalizesTonesAndDStroke() {
+        assertEquals("nguyen van a", FriendshipMapper.stripVietnameseDiacritics("  Nguyễn Văn A  "));
+        assertEquals("duc anh", FriendshipMapper.stripVietnameseDiacritics("Đức Anh"));
+        assertEquals("phu sy", FriendshipMapper.stripVietnameseDiacritics("Phú Sỹ"));
+        assertEquals("", FriendshipMapper.stripVietnameseDiacritics("   "));
+        assertEquals("", FriendshipMapper.stripVietnameseDiacritics(null));
+    }
+
+    @Test
+    public void matchesOfflineQuery_supportsVietnameseUnaccentedAndNickname() {
+        FriendEntity friend = new FriendEntity(
+                "me", "u1", "Nguyễn Đức Anh", "ducanh@gmail.com", null, FriendEntity.STATUS_ACCEPTED);
+
+        // Khớp tên tiếng Việt có dấu khi nhập không dấu (bao gồm đ/Đ)
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "nguyen"));
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "duc anh"));
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "ĐỨC"));
+
+        // Khớp cả biệt danh (có dấu hoặc không dấu) lẫn tên gốc
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "Sếp Đức", "sep"));
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "Sếp Đức", "Sếp"));
+        assertTrue(FriendshipMapper.matchesOfflineQuery(friend, "Sếp Đức", "nguyen"));
+        assertFalse(FriendshipMapper.matchesOfflineQuery(friend, "Sếp Đức", "trung"));
+    }
+
+    @Test
+    public void fuzzySearch_dunhMatchesDinhDungDungDinhAndRanksExactFirst() {
+        assertEquals(1, FriendshipMapper.damerauLevenshteinDistance("dunh", "dinh"));
+        assertEquals(1, FriendshipMapper.damerauLevenshteinDistance("dunh", "dung"));
+        assertEquals(1, FriendshipMapper.damerauLevenshteinDistance("dugn", "dung"));
+
+        UserSearchModel me = new UserSearchModel("me", "Nguyễn Văn Dũng", "me@mail.com", null, null);
+        UserSearchModel exact = new UserSearchModel("u_exact", "Dunh Lê", "dunh@mail.com", null, null);
+        UserSearchModel dinh = new UserSearchModel("u_dinh", "Đinh Quốc Bảo", "bao@mail.com", null, null);
+        UserSearchModel dung1 = new UserSearchModel("u_dung1", "Trần Thị Dung", "dung@mail.com", null, null);
+        UserSearchModel dung2 = new UserSearchModel("u_dung2", "Nguyễn Văn Dũng", "dung2@mail.com", null, null);
+        UserSearchModel dinh2 = new UserSearchModel("u_dinh2", "Lê Minh Định", "dinh2@mail.com", null, null);
+        UserSearchModel unrelated1 = new UserSearchModel("u_tuan", "Phạm Văn Tuấn", "tuan@mail.com", null, null);
+        UserSearchModel unrelated2 = new UserSearchModel("u_minh", "Nguyễn Văn Minh", "minh@mail.com", null, null);
+
+        List<UserSearchModel> ranked = FriendshipMapper.filterAndRankUsers(
+                Arrays.asList(me, unrelated1, dinh, dung1, exact, dung2, unrelated2, dinh2),
+                "dunh",
+                "me",
+                20
+        );
+
+        assertEquals(5, ranked.size());
+        // Khớp chính xác / tiền tố luôn đứng đầu tiên
+        assertEquals("u_exact", ranked.get(0).getUid());
+
+        // Cả 4 gợi ý Đinh, Dung, Dũng, Định đều xuất hiện và loại trừ Tuấn, Minh, me
+        List<String> resultIds = Arrays.asList(
+                ranked.get(0).getUid(),
+                ranked.get(1).getUid(),
+                ranked.get(2).getUid(),
+                ranked.get(3).getUid(),
+                ranked.get(4).getUid()
+        );
+        assertTrue(resultIds.contains("u_dinh"));
+        assertTrue(resultIds.contains("u_dung1"));
+        assertTrue(resultIds.contains("u_dung2"));
+        assertTrue(resultIds.contains("u_dinh2"));
+        assertFalse(resultIds.contains("me"));
+        assertFalse(resultIds.contains("u_tuan"));
+        assertFalse(resultIds.contains("u_minh"));
+
+        // Kiểm tra lọc offline danh bạ với từ khóa nhiều từ có lỗi gõ ("van dunh")
+        FriendEntity fDung = new FriendEntity("me", "u_dung2", "Nguyễn Văn Dũng", "d@mail.com", null, FriendEntity.STATUS_ACCEPTED);
+        FriendEntity fTuan = new FriendEntity("me", "u_tuan", "Phạm Văn Tuấn", "t@mail.com", null, FriendEntity.STATUS_ACCEPTED);
+        assertTrue(FriendshipMapper.matchesOfflineQuery(fDung, null, "van dunh"));
+        assertFalse(FriendshipMapper.matchesOfflineQuery(fTuan, null, "van dunh"));
+    }
 }

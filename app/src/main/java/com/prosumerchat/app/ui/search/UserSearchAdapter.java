@@ -30,6 +30,7 @@ import java.util.Set;
 public class UserSearchAdapter extends ListAdapter<UserSearchModel, UserSearchAdapter.SearchUserViewHolder> {
 
     public interface OnUserSearchActionListener {
+        void onUserClick(@NonNull UserSearchModel user);
         void onAddFriendClick(@NonNull UserSearchModel user);
         void onCancelRequestClick(@NonNull UserSearchModel user);
         void onAcceptRequestClick(@NonNull UserSearchModel user);
@@ -121,6 +122,8 @@ public class UserSearchAdapter extends ListAdapter<UserSearchModel, UserSearchAd
                 Glide.with(binding.ivSearchUserAvatar).clear(binding.ivSearchUserAvatar);
                 binding.ivSearchUserAvatar.setImageResource(R.drawable.ic_person_placeholder);
             }
+
+            binding.getRoot().setOnClickListener(v -> listener.onUserClick(user));
 
             if (isPending) {
                 binding.btnSearchUserAction.setVisibility(View.GONE);

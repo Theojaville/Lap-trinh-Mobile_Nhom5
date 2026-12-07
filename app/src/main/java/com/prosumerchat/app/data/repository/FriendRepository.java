@@ -687,4 +687,13 @@ public class FriendRepository {
         return com.prosumerchat.app.data.remote.firebase.FriendshipMapper.matchesOfflineQuery(
                 item, normalizedKeyword);
     }
+
+    public static boolean matchesOfflineQuery(
+            @NonNull FriendEntity item,
+            @Nullable String nickname,
+            @NonNull String normalizedKeyword
+    ) {
+        return com.prosumerchat.app.data.remote.firebase.FriendshipMapper.matchesOfflineQuery(
+                item, nickname, normalizedKeyword);
+    }
 }

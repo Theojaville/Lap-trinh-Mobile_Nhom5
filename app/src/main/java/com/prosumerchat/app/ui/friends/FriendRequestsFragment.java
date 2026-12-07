@@ -63,6 +63,19 @@ public class FriendRequestsFragment extends Fragment {
     private void setupRecyclerView() {
         adapter = new FriendRequestAdapter(new FriendRequestAdapter.OnRequestActionListener() {
             @Override
+            public void onUserClick(@NonNull FriendEntity request) {
+                Intent intent = PublicProfileActivity.createIntent(
+                        requireContext(),
+                        request.getFriendUserId(),
+                        request.getFriendDisplayName(),
+                        request.getFriendAvatarUrl(),
+                        request.getFriendBio(),
+                        null
+                );
+                startActivity(intent);
+            }
+
+            @Override
             public void onAcceptClick(@NonNull FriendEntity request) {
                 viewModel.acceptRequest(request);
             }

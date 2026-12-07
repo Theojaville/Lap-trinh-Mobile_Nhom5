@@ -10,6 +10,7 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
@@ -154,6 +155,91 @@ public class PublicProfileViewModel extends AndroidViewModel {
             public void onError(@NonNull Exception error) {
                 feedbackMessageLiveData.postValue(
                         UiMessage.fromError(error, R.string.public_profile_error_save_nickname)
+                );
+            }
+        });
+    }
+
+    public void sendFriendRequest() {
+        PublicProfileModel current = profileLiveData.getValue();
+        if (current == null || Boolean.TRUE.equals(loadingLiveData.getValue())) {
+            return;
+        }
+        loadingLiveData.setValue(true);
+        repository.sendFriendRequest(current, new FriendDataSource.ResultCallback<FriendEntity>() {
+            @Override
+            public void onSuccess(@Nullable FriendEntity entity) {
+                loadingLiveData.postValue(false);
+                if (entity != null && entity.isAccepted()) {
+                    profileLiveData.postValue(current.withRelationStatus(PublicProfileModel.RELATION_ACCEPTED));
+                    feedbackMessageLiveData.postValue(
+                            UiMessage.of(R.string.friends_feedback_now_friends, current.getDisplayName())
+                    );
+                } else {
+                    profileLiveData.postValue(current.withRelationStatus(PublicProfileModel.RELATION_PENDING_OUT));
+                    feedbackMessageLiveData.postValue(
+                            UiMessage.of(R.string.friends_feedback_request_sent, current.getDisplayName())
+                    );
+                }
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                loadingLiveData.postValue(false);
+                feedbackMessageLiveData.postValue(
+                        UiMessage.fromError(error, R.string.friends_error_send_request)
+                );
+            }
+        });
+    }
+
+    public void acceptFriendRequest() {
+        PublicProfileModel current = profileLiveData.getValue();
+        if (current == null || Boolean.TRUE.equals(loadingLiveData.getValue())) {
+            return;
+        }
+        loadingLiveData.setValue(true);
+        repository.acceptFriendRequest(current.getUid(), new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                loadingLiveData.postValue(false);
+                profileLiveData.postValue(current.withRelationStatus(PublicProfileModel.RELATION_ACCEPTED));
+                feedbackMessageLiveData.postValue(
+                        UiMessage.of(R.string.friends_feedback_request_accepted, current.getDisplayName())
+                );
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                loadingLiveData.postValue(false);
+                feedbackMessageLiveData.postValue(
+                        UiMessage.fromError(error, R.string.friends_error_accept_request)
+                );
+            }
+        });
+    }
+
+    public void cancelFriendRequest() {
+        PublicProfileModel current = profileLiveData.getValue();
+        if (current == null || Boolean.TRUE.equals(loadingLiveData.getValue())) {
+            return;
+        }
+        loadingLiveData.setValue(true);
+        repository.cancelOrDeclineFriendRequest(current.getUid(), new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                loadingLiveData.postValue(false);
+                profileLiveData.postValue(current.withRelationStatus(PublicProfileModel.RELATION_NONE));
+                feedbackMessageLiveData.postValue(
+                        UiMessage.of(R.string.friends_feedback_request_canceled, current.getDisplayName())
+                );
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                loadingLiveData.postValue(false);
+                feedbackMessageLiveData.postValue(
+                        UiMessage.fromError(error, R.string.friends_error_cancel_request)
                 );
             }
         });

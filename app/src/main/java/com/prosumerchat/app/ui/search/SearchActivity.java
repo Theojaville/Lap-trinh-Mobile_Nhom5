@@ -20,6 +20,7 @@ import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.remote.firebase.UserSearchModel;
 import com.prosumerchat.app.databinding.ActivitySearchBinding;
 import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
+import com.prosumerchat.app.ui.friends.PublicProfileActivity;
 import com.prosumerchat.app.viewmodel.SearchViewModel;
 import com.prosumerchat.app.viewmodel.UiMessage;
 
@@ -108,6 +109,19 @@ public class SearchActivity extends AppCompatActivity {
 
     private void setupRecyclerView() {
         adapter = new UserSearchAdapter(new UserSearchAdapter.OnUserSearchActionListener() {
+            @Override
+            public void onUserClick(UserSearchModel user) {
+                Intent intent = PublicProfileActivity.createIntent(
+                        SearchActivity.this,
+                        user.getUid(),
+                        user.getDisplayName(),
+                        user.getAvatarUrl(),
+                        user.getBio(),
+                        null
+                );
+                startActivity(intent);
+            }
+
             @Override
             public void onAddFriendClick(UserSearchModel user) {
                 viewModel.sendFriendRequest(user);

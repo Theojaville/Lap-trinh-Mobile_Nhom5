@@ -28,6 +28,7 @@ import java.util.Set;
 public class FriendRequestAdapter extends ListAdapter<FriendEntity, FriendRequestAdapter.RequestViewHolder> {
 
     public interface OnRequestActionListener {
+        void onUserClick(@NonNull FriendEntity request);
         void onAcceptClick(@NonNull FriendEntity request);
         void onDeclineClick(@NonNull FriendEntity request);
         void onCancelOutgoingClick(@NonNull FriendEntity request);
@@ -145,6 +146,7 @@ public class FriendRequestAdapter extends ListAdapter<FriendEntity, FriendReques
             binding.btnDeclineRequest.setEnabled(!isPending);
             binding.btnCancelRequest.setEnabled(!isPending);
 
+            binding.getRoot().setOnClickListener(v -> listener.onUserClick(item));
             binding.btnAcceptRequest.setOnClickListener(v -> listener.onAcceptClick(item));
             binding.btnDeclineRequest.setOnClickListener(v -> listener.onDeclineClick(item));
             binding.btnCancelRequest.setOnClickListener(v -> listener.onCancelOutgoingClick(item));

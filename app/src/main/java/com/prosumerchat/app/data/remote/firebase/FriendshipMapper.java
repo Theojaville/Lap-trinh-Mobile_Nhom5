@@ -5,13 +5,16 @@ import androidx.annotation.Nullable;
 
 import com.prosumerchat.app.data.local.room.FriendEntity;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * FriendshipMapper — Lớp tiện ích thuần Java chứa quy ước schema Firestore (/users, /friendships),
@@ -60,6 +63,8 @@ public final class FriendshipMapper {
     public static final long SEARCH_DEBOUNCE_MS = 300L;
     /** Số kết quả tối đa mỗi truy vấn tìm kiếm. */
     public static final long SEARCH_RESULT_LIMIT = 20L;
+    private static final Pattern COMBINING_MARKS_PATTERN = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
+    private static final Pattern TOKEN_SPLIT_PATTERN = Pattern.compile("[\\s_@.,\\-]+");
 
     private FriendshipMapper() {
         // Utility class
@@ -395,22 +400,300 @@ public final class FriendshipMapper {
     }
 
     /**
+     * Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu (NFD + chuyển đ/Đ -> d)
+     * phục vụ lọc danh bạ offline thân thiện với người dùng Việt Nam.
+     */
+    @NonNull
+    public static String stripVietnameseDiacritics(@Nullable String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "";
+        }
+        String replaced = raw.trim()
+                .replace('đ', 'd')
+                .replace('Đ', 'D');
+        String decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD);
+        return COMBINING_MARKS_PATTERN.matcher(decomposed)
+                .replaceAll("")
+                .toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Tính khoảng cách Damerau-Levenshtein (hỗ trợ thay thế, thêm, xóa và đảo 2 ký tự liền kề)
+     * phục vụ tìm kiếm mờ (Fuzzy Search) tiếng Việt không dấu (ví dụ: "dunh" <-> "dinh"/"dung" = 1).
+     */
+    public static int damerauLevenshteinDistance(@NonNull String a, @NonNull String b) {
+        int lenA = a.length();
+        int lenB = b.length();
+        if (lenA == 0) {
+            return lenB;
+        }
+        if (lenB == 0) {
+            return lenA;
+        }
+
+        int[][] dp = new int[lenA + 1][lenB + 1];
+        for (int i = 0; i <= lenA; i++) {
+            dp[i][0] = i;
+        }
+        for (int j = 0; j <= lenB; j++) {
+            dp[0][j] = j;
+        }
+
+        for (int i = 1; i <= lenA; i++) {
+            char ca = a.charAt(i - 1);
+            for (int j = 1; j <= lenB; j++) {
+                char cb = b.charAt(j - 1);
+                int cost = (ca == cb) ? 0 : 1;
+                int del = dp[i - 1][j] + 1;
+                int ins = dp[i][j - 1] + 1;
+                int sub = dp[i - 1][j - 1] + cost;
+                int best = Math.min(Math.min(del, ins), sub);
+
+                if (i > 1 && j > 1
+                        && ca == b.charAt(j - 2)
+                        && a.charAt(i - 2) == cb) {
+                    best = Math.min(best, dp[i - 2][j - 2] + 1);
+                }
+                dp[i][j] = best;
+            }
+        }
+        return dp[lenA][lenB];
+    }
+
+    /**
+     * Ngưỡng sai số tối đa cho Fuzzy Match theo độ dài từ khóa:
+     * - 1–2 ký tự: 0 (chỉ khớp tiền tố/chính xác để tránh nhiễu)
+     * - 3–5 ký tự: 1 (ví dụ "dunh" khớp "dinh", "định", "dung", "dũng")
+     * - >= 6 ký tự: 2 (ví dụ "nguyne" khớp "nguyen")
+     */
+    public static int maxAllowedFuzzyDistance(int queryLength) {
+        if (queryLength < 3) {
+            return 0;
+        }
+        if (queryLength <= 5) {
+            return 1;
+        }
+        return 2;
+    }
+
+    /**
+     * Chấm điểm khớp (0 = không khớp, tối đa 100 = khớp chính xác) giữa một trường văn bản
+     * và từ khóa tìm kiếm, hỗ trợ tiếng Việt không dấu và tìm kiếm mờ (Fuzzy).
+     */
+    public static int computeFieldMatchScore(@Nullable String fieldValue, @Nullable String rawKeyword) {
+        String normalized = normalizePrefixQuery(rawKeyword);
+        if (normalized.isEmpty()) {
+            return 100;
+        }
+        String foldedQuery = stripVietnameseDiacritics(normalized);
+        if (fieldValue == null || fieldValue.trim().isEmpty() || foldedQuery.isEmpty()) {
+            return 0;
+        }
+        return computeFieldMatchScoreInternal(fieldValue, normalized, foldedQuery);
+    }
+
+    private static int computeFieldMatchScoreInternal(
+            @NonNull String fieldValue,
+            @NonNull String lowerQuery,
+            @NonNull String foldedQuery
+    ) {
+        String lowerField = fieldValue.trim().toLowerCase(Locale.ROOT);
+        String foldedField = stripVietnameseDiacritics(fieldValue);
+
+        if (lowerField.equals(lowerQuery) || foldedField.equals(foldedQuery)) {
+            return 100;
+        }
+        if (lowerField.startsWith(lowerQuery) || foldedField.startsWith(foldedQuery)) {
+            return 90;
+        }
+
+        String[] fieldTokens = TOKEN_SPLIT_PATTERN.split(foldedField);
+        String[] queryTokens = TOKEN_SPLIT_PATTERN.split(foldedQuery);
+
+        // Nếu từ khóa có nhiều từ (ví dụ "van dunh"), mỗi từ khóa phải khớp ít nhất 1 từ trong tên
+        int nonEmptyQueryCount = 0;
+        int minWordScore = Integer.MAX_VALUE;
+        for (String qToken : queryTokens) {
+            if (qToken.isEmpty()) {
+                continue;
+            }
+            nonEmptyQueryCount++;
+            int wordBest = scoreSingleQueryToken(qToken, fieldTokens, foldedField);
+            if (wordBest == 0) {
+                return 0;
+            }
+            minWordScore = Math.min(minWordScore, wordBest);
+        }
+
+        if (nonEmptyQueryCount > 1) {
+            return minWordScore;
+        }
+        if (nonEmptyQueryCount == 1) {
+            int best = minWordScore;
+            if (best == 0 && (lowerField.contains(lowerQuery) || foldedField.contains(foldedQuery))) {
+                return 60;
+            }
+            return best;
+        }
+        return 0;
+    }
+
+    private static int scoreSingleQueryToken(
+            @NonNull String qToken,
+            @NonNull String[] fieldTokens,
+            @NonNull String foldedField
+    ) {
+        int best = 0;
+        int maxDist = maxAllowedFuzzyDistance(qToken.length());
+
+        for (String fToken : fieldTokens) {
+            if (fToken.isEmpty()) {
+                continue;
+            }
+            if (fToken.equals(qToken)) {
+                return 80;
+            }
+            if (fToken.startsWith(qToken)) {
+                best = Math.max(best, 70);
+                continue;
+            }
+            if (fToken.contains(qToken)) {
+                best = Math.max(best, 60);
+                continue;
+            }
+            if (maxDist > 0 && Math.abs(fToken.length() - qToken.length()) <= maxDist) {
+                int dist = damerauLevenshteinDistance(qToken, fToken);
+                if (dist <= maxDist) {
+                    boolean sameInitial = fToken.charAt(0) == qToken.charAt(0);
+                    int fuzzyScore = (dist == 1)
+                            ? (sameInitial ? 48 : 45)
+                            : (sameInitial ? 33 : 30);
+                    best = Math.max(best, fuzzyScore);
+                }
+            }
+        }
+
+        if (best == 0 && foldedField.contains(qToken)) {
+            return 60;
+        }
+        return best;
+    }
+
+    /**
+     * Chấm điểm khớp offline cho FriendEntity theo biệt danh (ưu tiên), tên gốc và email.
+     */
+    public static int computeOfflineMatchScore(
+            @NonNull FriendEntity item,
+            @Nullable String nickname,
+            @Nullable String rawKeyword
+    ) {
+        String normalized = normalizePrefixQuery(rawKeyword);
+        if (normalized.isEmpty()) {
+            return 100;
+        }
+        String foldedQuery = stripVietnameseDiacritics(normalized);
+        int best = 0;
+        if (nickname != null && !nickname.trim().isEmpty()) {
+            best = Math.max(best, computeFieldMatchScoreInternal(nickname, normalized, foldedQuery));
+        }
+        best = Math.max(best, computeFieldMatchScoreInternal(item.getFriendDisplayName(), normalized, foldedQuery));
+        if (item.getFriendEmail() != null && !item.getFriendEmail().trim().isEmpty()) {
+            best = Math.max(best, computeFieldMatchScoreInternal(item.getFriendEmail(), normalized, foldedQuery));
+        }
+        return best;
+    }
+
+    /**
+     * Chấm điểm khớp cho kết quả tìm kiếm toàn hệ thống (UserSearchModel) theo tên hiển thị,
+     * username và email (hỗ trợ tiếng Việt không dấu + gợi ý gần đúng Fuzzy).
+     */
+    public static int computeUserSearchScore(
+            @NonNull UserSearchModel user,
+            @Nullable String rawKeyword
+    ) {
+        String normalized = normalizePrefixQuery(rawKeyword);
+        if (normalized.isEmpty()) {
+            return 0;
+        }
+        String queryWithoutAt = normalized.startsWith("@") ? normalized.substring(1) : normalized;
+        String foldedQuery = stripVietnameseDiacritics(queryWithoutAt);
+        if (foldedQuery.isEmpty()) {
+            return 0;
+        }
+
+        int best = computeFieldMatchScoreInternal(user.getDisplayName(), queryWithoutAt, foldedQuery);
+        if (user.getUsername() != null && !user.getUsername().trim().isEmpty()) {
+            best = Math.max(best, computeFieldMatchScoreInternal(user.getUsername(), queryWithoutAt, foldedQuery));
+        }
+        if (user.getEmail() != null && !user.getEmail().trim().isEmpty()) {
+            best = Math.max(best, computeFieldMatchScoreInternal(user.getEmail(), queryWithoutAt, foldedQuery));
+        }
+        return best;
+    }
+
+    /**
+     * Lọc và xếp hạng danh sách ứng viên UserSearchModel theo độ tương đồng giảm dần
+     * (chính xác -> tiền tố -> chứa chuỗi -> gợi ý gần đúng Fuzzy), loại trùng và loại excludeUid.
+     */
+    @NonNull
+    public static List<UserSearchModel> filterAndRankUsers(
+            @Nullable List<UserSearchModel> candidates,
+            @Nullable String rawKeyword,
+            @Nullable String excludeUid,
+            int limit
+    ) {
+        if (candidates == null || candidates.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, UserSearchModel> unique = new LinkedHashMap<>();
+        appendUsers(unique, candidates, excludeUid);
+
+        List<UserSearchModel> matched = new ArrayList<>();
+        Map<String, Integer> scores = new HashMap<>();
+        for (UserSearchModel user : unique.values()) {
+            int score = computeUserSearchScore(user, rawKeyword);
+            if (score > 0) {
+                matched.add(user);
+                scores.put(user.getUid(), score);
+            }
+        }
+
+        matched.sort((a, b) -> {
+            int scoreA = scores.getOrDefault(a.getUid(), 0);
+            int scoreB = scores.getOrDefault(b.getUid(), 0);
+            if (scoreA != scoreB) {
+                return Integer.compare(scoreB, scoreA);
+            }
+            return a.getDisplayName().compareToIgnoreCase(b.getDisplayName());
+        });
+
+        if (limit > 0 && matched.size() > limit) {
+            return new ArrayList<>(matched.subList(0, limit));
+        }
+        return matched;
+    }
+
+    /**
      * Kiểm tra một bản ghi FriendEntity có khớp từ khóa lọc cục bộ (offline search)
-     * theo tên hiển thị hoặc email hay không (không phân biệt chữ hoa/thường).
+     * theo tên hiển thị hoặc email hay không (không phân biệt chữ hoa/thường, hỗ trợ không dấu & Fuzzy).
      */
     public static boolean matchesOfflineQuery(
             @NonNull FriendEntity item,
             @Nullable String rawKeyword
     ) {
-        String normalized = normalizePrefixQuery(rawKeyword);
-        if (normalized.isEmpty()) {
-            return true;
-        }
-        String name = item.getFriendDisplayName().toLowerCase(Locale.ROOT);
-        if (name.contains(normalized)) {
-            return true;
-        }
-        String email = item.getFriendEmail();
-        return email != null && email.toLowerCase(Locale.ROOT).contains(normalized);
+        return matchesOfflineQuery(item, null, rawKeyword);
+    }
+
+    /**
+     * Kiểm tra một bản ghi FriendEntity có khớp từ khóa lọc cục bộ (offline search)
+     * theo biệt danh (nếu có), tên hiển thị gốc hoặc email — hỗ trợ tiếng Việt không dấu & Fuzzy
+     * (ví dụ gõ "dunh" tìm ra "Đinh", "Định", "Dung", "Dũng").
+     */
+    public static boolean matchesOfflineQuery(
+            @NonNull FriendEntity item,
+            @Nullable String nickname,
+            @Nullable String rawKeyword
+    ) {
+        return computeOfflineMatchScore(item, nickname, rawKeyword) > 0;
     }
 }

@@ -152,18 +152,8 @@ public class PublicProfileActivity extends AppCompatActivity {
         // Phóng to Avatar khi bấm vào ảnh đại diện (tuân theo quyền riêng tư FR-07.04)
         binding.ivProfileAvatar.setOnClickListener(v -> openAvatarFullScreen());
 
-        // Nhắn tin nhanh
-        binding.btnProfileMessage.setOnClickListener(v -> {
-            if (latestProfile != null && latestProfile.isBlocked()) {
-                Snackbar.make(binding.getRoot(), R.string.friends_error_user_blocked, Snackbar.LENGTH_SHORT).show();
-                return;
-            }
-            if (latestProfile != null && !latestProfile.isFriend()) {
-                Snackbar.make(binding.getRoot(), R.string.public_profile_message_friends_only, Snackbar.LENGTH_SHORT).show();
-                return;
-            }
-            Snackbar.make(binding.getRoot(), R.string.friends_chat_not_ready, Snackbar.LENGTH_SHORT).show();
-        });
+        // Hành động chính thích ứng theo trạng thái quan hệ (Nhắn tin / Kết bạn / Chấp nhận / Hủy lời mời)
+        binding.btnProfileMessage.setOnClickListener(v -> handlePrimaryRelationAction());
 
         // Đặt biệt danh (Nickname)
         binding.btnProfileNickname.setOnClickListener(v -> showNicknameDialog());
@@ -179,9 +169,13 @@ public class PublicProfileActivity extends AppCompatActivity {
     }
 
     private void observeViewModel() {
-        viewModel.getLoading().observe(this, loading ->
-                binding.progressPublicProfile.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE)
-        );
+        viewModel.getLoading().observe(this, loading -> {
+            boolean isLoading = Boolean.TRUE.equals(loading);
+            binding.progressPublicProfile.setVisibility(isLoading ? View.VISIBLE : View.GONE);
+            if (latestProfile != null) {
+                renderPrimaryActionButton(latestProfile, isLoading);
+            }
+        });
 
         viewModel.getProfile().observe(this, profile -> {
             if (profile == null) {
@@ -281,10 +275,59 @@ public class PublicProfileActivity extends AppCompatActivity {
             mutualGroupAdapter.submitList(groups);
         }
 
-        // Trạng thái chặn
-        boolean blocked = profile.isBlocked();
-        binding.btnProfileBlock.setEnabled(!blocked);
-        binding.btnProfileMessage.setEnabled(!blocked);
+        // Trạng thái quan hệ & nút hành động chính
+        boolean isLoading = Boolean.TRUE.equals(viewModel.getLoading().getValue());
+        binding.btnProfileBlock.setEnabled(!profile.isBlocked());
+        renderPrimaryActionButton(profile, isLoading);
+    }
+
+    private void renderPrimaryActionButton(@NonNull PublicProfileModel profile, boolean isLoading) {
+        String relation = profile.getRelationStatus();
+        if (PublicProfileModel.RELATION_ACCEPTED.equals(relation)) {
+            binding.btnProfileMessage.setText(R.string.public_profile_action_message);
+            binding.btnProfileMessage.setIconResource(R.drawable.ic_chat_bubble);
+            binding.btnProfileMessage.setEnabled(!isLoading);
+        } else if (PublicProfileModel.RELATION_PENDING_IN.equals(relation)) {
+            binding.btnProfileMessage.setText(R.string.friends_action_accept);
+            binding.btnProfileMessage.setIconResource(R.drawable.ic_person_add);
+            binding.btnProfileMessage.setEnabled(!isLoading);
+        } else if (PublicProfileModel.RELATION_PENDING_OUT.equals(relation)) {
+            binding.btnProfileMessage.setText(R.string.friends_action_cancel_request);
+            binding.btnProfileMessage.setIcon(null);
+            binding.btnProfileMessage.setEnabled(!isLoading);
+        } else if (PublicProfileModel.RELATION_BLOCKED.equals(relation)) {
+            binding.btnProfileMessage.setText(R.string.friends_status_blocked);
+            binding.btnProfileMessage.setIcon(null);
+            binding.btnProfileMessage.setEnabled(false);
+        } else {
+            binding.btnProfileMessage.setText(R.string.friends_action_add);
+            binding.btnProfileMessage.setIconResource(R.drawable.ic_person_add);
+            binding.btnProfileMessage.setEnabled(!isLoading);
+        }
+    }
+
+    private void handlePrimaryRelationAction() {
+        if (latestProfile == null) {
+            return;
+        }
+        String relation = latestProfile.getRelationStatus();
+        if (PublicProfileModel.RELATION_BLOCKED.equals(relation)) {
+            Snackbar.make(binding.getRoot(), R.string.friends_error_user_blocked, Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        if (PublicProfileModel.RELATION_ACCEPTED.equals(relation)) {
+            Snackbar.make(binding.getRoot(), R.string.friends_chat_not_ready, Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        if (PublicProfileModel.RELATION_PENDING_IN.equals(relation)) {
+            viewModel.acceptFriendRequest();
+            return;
+        }
+        if (PublicProfileModel.RELATION_PENDING_OUT.equals(relation)) {
+            viewModel.cancelFriendRequest();
+            return;
+        }
+        viewModel.sendFriendRequest();
     }
 
     private void renderPresence(@NonNull PublicProfileModel profile, @Nullable PresenceModel presence) {
