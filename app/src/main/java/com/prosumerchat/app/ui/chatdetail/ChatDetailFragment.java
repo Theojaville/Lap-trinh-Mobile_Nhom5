@@ -18,8 +18,19 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.SimpleItemAnimator;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.local.room.ChatMemberEntity;
+import com.prosumerchat.app.data.local.room.PinnedMessageEntity;
+import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
+import com.prosumerchat.app.data.remote.firebase.GroupRbacPolicy;
 import com.prosumerchat.app.databinding.FragmentChatDetailBinding;
+import com.prosumerchat.app.ui.group.GroupInfoActivity;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * ChatDetailFragment — Màn hình chi tiết cuộc trò chuyện (Pane phải trên SlidingPaneLayout).
@@ -49,6 +60,12 @@ public class ChatDetailFragment extends Fragment {
     @Nullable
     private String chatTitle;
     private boolean isSecureFlagApplied = false;
+    @Nullable
+    private ChatEntity latestChat;
+    @NonNull
+    private String latestUserRole = ChatMemberEntity.ROLE_MEMBER;
+    @NonNull
+    private List<PinnedMessageEntity> latestPins = Collections.emptyList();
 
     private final RecyclerView.AdapterDataObserver scrollToBottomObserver =
             new RecyclerView.AdapterDataObserver() {
@@ -231,19 +248,45 @@ public class ChatDetailFragment extends Fragment {
             if (binding == null || chat == null) {
                 return;
             }
+            latestChat = chat;
             if (!TextUtils.isEmpty(chat.getTitle())) {
                 binding.toolbarChatDetail.setTitle(chat.getTitle());
             }
-            messageAdapter.setGroupChat("GROUP".equals(chat.getType()));
+            boolean isGroup = "GROUP".equals(chat.getType());
+            messageAdapter.setGroupChat(isGroup);
+
+            if (isGroup && !TextUtils.isEmpty(chatId)) {
+                binding.toolbarChatDetail.setOnClickListener(v ->
+                        startActivity(GroupInfoActivity.createIntent(requireContext(), chatId))
+                );
+            } else {
+                binding.toolbarChatDetail.setOnClickListener(null);
+            }
 
             if (chat.isSecureMode()) {
                 binding.toolbarChatDetail.setSubtitle(R.string.chat_detail_secure_badge);
                 applySecureWindowFlag(true);
+            } else if (isGroup && chat.isAnnouncementOnly()) {
+                binding.toolbarChatDetail.setSubtitle(R.string.group_announcement_badge);
+                applySecureWindowFlag(false);
             } else {
                 binding.toolbarChatDetail.setSubtitle(null);
                 applySecureWindowFlag(false);
             }
+            updateAnnouncementInputState();
         });
+
+        viewModel.getCurrentUserRole().observe(getViewLifecycleOwner(), role -> {
+            latestUserRole = GroupRbacPolicy.normalizeRole(role);
+            updateAnnouncementInputState();
+        });
+
+        viewModel.getPinnedMessages().observe(getViewLifecycleOwner(), pins -> {
+            latestPins = pins != null ? pins : Collections.emptyList();
+            renderPinnedBanner();
+        });
+
+        binding.layoutPinnedBanner.setOnClickListener(v -> showPinnedMessagesDialog());
 
         viewModel.getPagedMessages().observe(getViewLifecycleOwner(), pagingData -> {
             if (messageAdapter != null && pagingData != null) {
@@ -258,6 +301,73 @@ public class ChatDetailFragment extends Fragment {
                 );
             }
         });
+    }
+
+    private void updateAnnouncementInputState() {
+        if (binding == null || latestChat == null) {
+            return;
+        }
+        boolean isGroup = "GROUP".equals(latestChat.getType());
+        boolean canSend = !isGroup || GroupRbacPolicy.canSendMessage(latestChat.isAnnouncementOnly(), latestUserRole);
+        binding.etMessageInput.setEnabled(canSend);
+        binding.btnSend.setEnabled(canSend);
+        binding.etMessageInput.setHint(
+                canSend ? R.string.chat_detail_input_hint : R.string.group_announcement_input_locked
+        );
+    }
+
+    private void renderPinnedBanner() {
+        if (binding == null) {
+            return;
+        }
+        if (latestPins.isEmpty()) {
+            binding.layoutPinnedBanner.setVisibility(View.GONE);
+            return;
+        }
+        PinnedMessageEntity topPin = latestPins.get(0);
+        binding.tvPinnedBannerText.setText(
+                getString(R.string.group_pinned_banner_format, latestPins.size(), topPin.getContentPreview())
+        );
+        binding.layoutPinnedBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void showPinnedMessagesDialog() {
+        if (latestPins.isEmpty() || !isAdded()) {
+            return;
+        }
+        String[] items = new String[latestPins.size()];
+        for (int i = 0; i < latestPins.size(); i++) {
+            items[i] = latestPins.get(i).getContentPreview();
+        }
+        boolean canUnpin = GroupRbacPolicy.canPinMessages(latestUserRole);
+
+        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(getString(R.string.group_pinned_dialog_title, latestPins.size()))
+                .setNegativeButton(R.string.common_cancel, null);
+
+        if (canUnpin) {
+            builder.setItems(items, (dialog, which) -> {
+                PinnedMessageEntity selected = latestPins.get(which);
+                viewModel.unpinMessage(selected.getMessageId(), new FriendDataSource.ResultCallback<Void>() {
+                    @Override
+                    public void onSuccess(@Nullable Void data) {
+                        if (binding != null) {
+                            Snackbar.make(binding.getRoot(), R.string.group_feedback_unpinned, Snackbar.LENGTH_SHORT).show();
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception error) {
+                        if (binding != null) {
+                            Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+            });
+        } else {
+            builder.setItems(items, null);
+        }
+        builder.show();
     }
 
     private void applySecureWindowFlag(boolean secure) {

@@ -97,6 +97,16 @@
             android:exported="false"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <!-- ── Group & RBAC Activities (Phân hệ 4) ───────────────── -->
+        <activity
+            android:name=".ui.group.CreateGroupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.group.GroupInfoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- ── Media & Cloud Storage Activities (Dev D) ────────────── -->
         <activity
             android:name=".ui.hub.DevDHubActivity"

@@ -223,6 +223,53 @@
     <string name="search_email_unverified_title">Cần xác minh email</string>
     <string name="search_email_unverified_subtitle">Tài khoản chưa xác minh email không thể tìm kiếm người dùng hoặc gửi lời mời kết bạn.</string>
 
+    <!-- Phân hệ 4: Nhóm chat & RBAC (FR-04.01, FR-04.02) -->
+    <string name="group_create_title">Tạo nhóm chat</string>
+    <string name="group_hint_title">Tên nhóm (tối đa 60 ký tự)</string>
+    <string name="group_select_members_hint">Chọn ít nhất 2 bạn bè để tạo nhóm</string>
+    <string name="group_selected_count">Đã chọn %1$d thành viên (tối thiểu 2)</string>
+    <string name="group_create_action">Tạo nhóm</string>
+    <string name="group_error_empty_title">Vui lòng nhập tên nhóm.</string>
+    <string name="group_error_min_members">Cần chọn ít nhất 2 bạn bè để tạo nhóm.</string>
+    <string name="group_error_create">Không thể tạo nhóm lúc này.</string>
+    <string name="group_info_title">Thông tin nhóm</string>
+    <string name="group_role_owner">Trưởng nhóm (OWNER)</string>
+    <string name="group_role_moderator">Phó nhóm (MODERATOR)</string>
+    <string name="group_role_member">Thành viên (MEMBER)</string>
+    <string name="group_summary_format">%1$d thành viên • Vai trò của bạn: %2$s</string>
+    <string name="group_members_header">Thành viên</string>
+    <string name="group_members_count_header">Thành viên (%1$d)</string>
+    <string name="group_member_you">%1$s (Bạn)</string>
+    <string name="group_action_rename">Đổi tên nhóm</string>
+    <string name="group_action_add_members">Thêm thành viên</string>
+    <string name="group_action_promote_mod">Bổ nhiệm Phó nhóm</string>
+    <string name="group_action_demote_mod">Bãi nhiệm Phó nhóm</string>
+    <string name="group_action_transfer_owner">Chuyển quyền Trưởng nhóm</string>
+    <string name="group_action_remove_member">Xóa khỏi nhóm</string>
+    <string name="group_action_leave">Rời nhóm</string>
+    <string name="group_action_disband">Giải tán nhóm</string>
+    <string name="group_announcement_title">Kênh thông báo (Announcement Mode)</string>
+    <string name="group_announcement_subtitle">Chỉ Trưởng nhóm và Phó nhóm được phép gửi tin nhắn</string>
+    <string name="group_announcement_badge">Chế độ thông báo</string>
+    <string name="group_announcement_input_locked">Chỉ Trưởng nhóm/Phó nhóm mới có thể gửi tin</string>
+    <string name="group_pinned_banner_format">Ghim (%1$d): %2$s</string>
+    <string name="group_pinned_dialog_title">Tin nhắn đã ghim (%1$d/5)</string>
+    <string name="group_no_friends_to_add">Tất cả bạn bè của bạn đều đã ở trong nhóm.</string>
+    <string name="group_confirm_transfer_message">Chuyển quyền Trưởng nhóm cho %1$s? Bạn sẽ trở thành Phó nhóm.</string>
+    <string name="group_confirm_remove_message">Xóa %1$s khỏi nhóm?</string>
+    <string name="group_confirm_leave_message">Bạn có chắc muốn rời khỏi nhóm này không?</string>
+    <string name="group_confirm_disband_message">Nhóm chỉ còn mình bạn. Rời nhóm sẽ giải tán nhóm vĩnh viễn.</string>
+    <string name="group_error_owner_must_transfer">Trưởng nhóm phải chuyển quyền cho thành viên khác trước khi rời nhóm.</string>
+    <string name="group_feedback_title_updated">Đã cập nhật tên nhóm.</string>
+    <string name="group_feedback_announcement_on">Đã bật Chế độ thông báo.</string>
+    <string name="group_feedback_announcement_off">Đã tắt Chế độ thông báo.</string>
+    <string name="group_feedback_members_added">Đã thêm thành viên vào nhóm.</string>
+    <string name="group_feedback_member_removed">Đã xóa thành viên khỏi nhóm.</string>
+    <string name="group_feedback_promoted">Đã bổ nhiệm Phó nhóm.</string>
+    <string name="group_feedback_demoted">Đã bãi nhiệm Phó nhóm.</string>
+    <string name="group_feedback_ownership_transferred">Đã chuyển quyền Trưởng nhóm.</string>
+    <string name="group_feedback_unpinned">Đã bỏ ghim tin nhắn.</string>
+
     <!-- ── Media & Cloud Storage — Dev D ────────────────────────── -->
     <string name="hub_title">Dev D: Đa phương tiện &amp; Lưu trữ Cloud</string>
     <string name="hub_subtitle">Phân hệ 5 &amp; Bảo mật màn hình (Cẩm Thúy - Nhóm 5)</string>

@@ -232,6 +232,13 @@ service cloud.firestore {
         allow delete: if isChatMember(chatId)
           && resource.data.senderId == request.auth.uid;
       }
+
+      // ── Phân hệ 4: /chats/{chatId}/pins/{messageId} (Ghim tin nhắn — FR-04.02) ──
+      match /pins/{messageId} {
+        allow read: if isChatMember(chatId);
+        allow create, update, delete: if isChatMember(chatId)
+          && isChatAdminData(getChatData(chatId));
+      }
     }
   }
 }

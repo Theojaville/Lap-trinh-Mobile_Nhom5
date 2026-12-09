@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.view.View;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -28,6 +30,7 @@ import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
 import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
 import com.prosumerchat.app.ui.chatlist.ChatListFragment;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
+import com.prosumerchat.app.ui.group.CreateGroupActivity;
 import com.prosumerchat.app.ui.search.SearchActivity;
 
 /**
@@ -49,6 +52,21 @@ public class MainActivity extends AppCompatActivity
 
     private ActivityMainBinding binding;
     private SessionManager mSessionManager;
+    private final ActivityResultLauncher<Intent> createGroupLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null && binding != null) {
+                    String createdChatId = result.getData().getStringExtra(CreateGroupActivity.EXTRA_CREATED_CHAT_ID);
+                    String createdTitle = result.getData().getStringExtra(CreateGroupActivity.EXTRA_CREATED_CHAT_TITLE);
+                    if (createdChatId != null && !createdChatId.isEmpty()) {
+                        getSupportFragmentManager()
+                                .beginTransaction()
+                                .setReorderingAllowed(true)
+                                .replace(R.id.pane_chat_detail, ChatDetailFragment.newInstance(createdChatId, createdTitle))
+                                .commit();
+                        binding.slidingPaneLayout.openPane();
+                    }
+                }
+            });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -111,6 +129,10 @@ public class MainActivity extends AppCompatActivity
 
         binding.toolbarMain.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
+            if (id == R.id.action_create_group) {
+                createGroupLauncher.launch(new Intent(this, CreateGroupActivity.class));
+                return true;
+            }
             if (id == R.id.action_open_search) {
                 startActivity(new Intent(this, SearchActivity.class));
                 return true;

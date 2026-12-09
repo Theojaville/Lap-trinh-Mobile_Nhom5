@@ -101,7 +101,6 @@ public class FriendsActivity extends AppCompatActivity {
             }
             return false;
         });
-        binding.fabFindFriends.setOnClickListener(v -> openSearchScreen());
     }
 
     private void setupTabs(boolean attachInitialFragment) {

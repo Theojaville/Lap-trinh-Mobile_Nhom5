@@ -48,10 +48,12 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
                 OutboxEntity.class,
                 ReceiptEntity.class,
                 UserEntity.class,
-                FriendEntity.class
+                FriendEntity.class,
+                ChatMemberEntity.class,
+                PinnedMessageEntity.class
                 // TODO Dev D: Thêm MediaCacheEntity.class
         },
-        version = 4,
+        version = 5,
         exportSchema = false
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -69,6 +71,10 @@ public abstract class AppDatabase extends RoomDatabase {
 
     // ── Dev B DAO ────────────────────────────────────────────
     public abstract FriendDao friendDao();
+
+    // ── Phân hệ 4: Group & Pin DAOs ──────────────────────────
+    public abstract ChatMemberDao chatMemberDao();
+    public abstract PinnedMessageDao pinnedMessageDao();
 
     /**
      * Migration v1 → v2 (Dev C): bổ sung field Outbox trên messages + hoàn thiện bảng outbox.
@@ -171,6 +177,38 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /**
+     * Migration v4 → v5 (Phân hệ 4): tạo bảng "chat_members" (RBAC) và "pinned_messages" (Ghim tin).
+     */
+    public static final Migration MIGRATION_4_5 = new Migration(4, 5) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_members` ("
+                            + "`chat_id` TEXT NOT NULL, "
+                            + "`user_id` TEXT NOT NULL, "
+                            + "`display_name` TEXT NOT NULL, "
+                            + "`avatar_url` TEXT, "
+                            + "`role` TEXT NOT NULL, "
+                            + "`joined_at` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`chat_id`, `user_id`))"
+            );
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_members_chat_id` ON `chat_members` (`chat_id`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_members_user_id` ON `chat_members` (`user_id`)");
+
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `pinned_messages` ("
+                            + "`chat_id` TEXT NOT NULL, "
+                            + "`message_id` TEXT NOT NULL, "
+                            + "`content_preview` TEXT NOT NULL, "
+                            + "`pinned_by` TEXT NOT NULL, "
+                            + "`pinned_at` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`chat_id`, `message_id`))"
+            );
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_pinned_messages_chat_id_pinned_at` ON `pinned_messages` (`chat_id`, `pinned_at`)");
+        }
+    };
+
     // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
@@ -224,7 +262,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

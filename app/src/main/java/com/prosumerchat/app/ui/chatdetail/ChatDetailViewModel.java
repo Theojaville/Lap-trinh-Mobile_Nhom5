@@ -16,11 +16,18 @@ import androidx.paging.PagingLiveData;
 
 import com.google.firebase.firestore.ListenerRegistration;
 import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.local.room.ChatMemberEntity;
 import com.prosumerchat.app.data.local.room.MessageEntity;
+import com.prosumerchat.app.data.local.room.PinnedMessageEntity;
+import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.PresenceDataSource;
 import com.prosumerchat.app.data.repository.ChatRepository;
+import com.prosumerchat.app.data.repository.GroupRepository;
 import com.prosumerchat.app.data.repository.MessageRepository;
 import com.prosumerchat.app.data.repository.TypingIndicatorManager;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * ChatDetailViewModel — ViewModel cho màn hình chi tiết cuộc trò chuyện (FR-03.02, FR-03.03, FR-03.05).
@@ -38,15 +45,22 @@ public class ChatDetailViewModel extends AndroidViewModel {
 
     private final ChatRepository chatRepository;
     private final MessageRepository messageRepository;
+    private final GroupRepository groupRepository;
     private final MutableLiveData<String> currentChatId = new MutableLiveData<>();
     private final LiveData<ChatEntity> chatInfo;
     private final LiveData<PagingData<MessageEntity>> pagedMessages;
+    private final LiveData<String> currentUserRole;
+    private final LiveData<List<PinnedMessageEntity>> pinnedMessages;
 
     // Hook trạng thái "Đang nhập..." cho Dev B (FR-03.05)
     private final MutableLiveData<Boolean> typingStatus = new MutableLiveData<>(false);
 
     @Nullable
     private ListenerRegistration messageListener;
+    @Nullable
+    private ListenerRegistration groupSyncRegistration;
+    @Nullable
+    private ListenerRegistration pinsSyncRegistration;
     @Nullable
     private PresenceDataSource.Registration typingRegistration;
     private boolean isLoadingOlder = false;
@@ -56,12 +70,25 @@ public class ChatDetailViewModel extends AndroidViewModel {
         super(application);
         this.chatRepository = new ChatRepository(application);
         this.messageRepository = this.chatRepository;
+        this.groupRepository = GroupRepository.getInstance(application);
 
         this.chatInfo = Transformations.switchMap(currentChatId, chatId -> {
             if (TextUtils.isEmpty(chatId)) {
                 return new MutableLiveData<>(null);
             }
             return chatRepository.getChatById(chatId);
+        });
+        this.currentUserRole = Transformations.switchMap(currentChatId, chatId -> {
+            if (TextUtils.isEmpty(chatId)) {
+                return new MutableLiveData<>(ChatMemberEntity.ROLE_MEMBER);
+            }
+            return groupRepository.observeCurrentUserRole(chatId);
+        });
+        this.pinnedMessages = Transformations.switchMap(currentChatId, chatId -> {
+            if (TextUtils.isEmpty(chatId)) {
+                return new MutableLiveData<>(Collections.emptyList());
+            }
+            return groupRepository.observePins(chatId);
         });
 
         LiveData<PagingData<MessageEntity>> rawPagedMessages = Transformations.switchMap(
@@ -103,6 +130,14 @@ public class ChatDetailViewModel extends AndroidViewModel {
             messageListener.remove();
             messageListener = null;
         }
+        if (groupSyncRegistration != null) {
+            groupSyncRegistration.remove();
+            groupSyncRegistration = null;
+        }
+        if (pinsSyncRegistration != null) {
+            pinsSyncRegistration.remove();
+            pinsSyncRegistration = null;
+        }
         if (typingRegistration != null) {
             typingRegistration.remove();
             typingRegistration = null;
@@ -113,6 +148,8 @@ public class ChatDetailViewModel extends AndroidViewModel {
         typingStatus.setValue(false);
         currentChatId.setValue(chatId);
         messageListener = messageRepository.observeChatMessages(chatId);
+        groupSyncRegistration = groupRepository.startGroupSync(chatId);
+        pinsSyncRegistration = groupRepository.startPinsSync(chatId);
 
         observeTypingStatus(chatId);
     }
@@ -125,6 +162,23 @@ public class ChatDetailViewModel extends AndroidViewModel {
     @NonNull
     public LiveData<PagingData<MessageEntity>> getPagedMessages() {
         return pagedMessages;
+    }
+
+    @NonNull
+    public LiveData<String> getCurrentUserRole() {
+        return currentUserRole;
+    }
+
+    @NonNull
+    public LiveData<List<PinnedMessageEntity>> getPinnedMessages() {
+        return pinnedMessages;
+    }
+
+    public void unpinMessage(@NonNull String messageId, @NonNull FriendDataSource.ResultCallback<Void> callback) {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId)) {
+            groupRepository.unpinMessage(chatId, messageId, callback);
+        }
     }
 
     @NonNull
@@ -233,6 +287,14 @@ public class ChatDetailViewModel extends AndroidViewModel {
         if (messageListener != null) {
             messageListener.remove();
             messageListener = null;
+        }
+        if (groupSyncRegistration != null) {
+            groupSyncRegistration.remove();
+            groupSyncRegistration = null;
+        }
+        if (pinsSyncRegistration != null) {
+            pinsSyncRegistration.remove();
+            pinsSyncRegistration = null;
         }
         if (typingRegistration != null) {
             typingRegistration.remove();

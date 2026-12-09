@@ -2,6 +2,11 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_create_group"
+        android:icon="@drawable/ic_group_empty"
+        android:title="@string/group_create_title"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/action_open_search"
         android:icon="@drawable/ic_search"
         android:title="@string/cd_search_users"
