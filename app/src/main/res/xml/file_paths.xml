@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="camera_images" path="camera/" />
+    <cache-path name="media_lru" path="media_lru/" />
+    <files-path name="media_pinned" path="media_pinned/" />
+    <files-path name="voice_notes" path="voice_notes/" />
+</paths>
