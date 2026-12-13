@@ -57,6 +57,28 @@ public interface MessageDao {
             + "ORDER BY timestamp ASC")
     List<MessageEntity> getUnseenIncomingMessagesSync(String chatId, String currentUserId);
 
+    @Query("UPDATE messages SET isRecalled = 1 WHERE messageId = :messageId")
+    void markRecalled(String messageId);
+
+    @Query("SELECT COUNT(*) FROM messages WHERE mediaId = :mediaId AND isRecalled = 0")
+    int countActiveReferencesByMediaId(String mediaId);
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND type = :type AND isRecalled = 0 ORDER BY timestamp DESC")
+    LiveData<List<MessageEntity>> observeSharedMediaByType(String chatId, String type);
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND type = 'TEXT' "
+            + "AND (content LIKE '%' || :keyword1 || '%' ESCAPE '\\' "
+            + "OR content LIKE '%' || :keyword2 || '%' ESCAPE '\\') "
+            + "ORDER BY timestamp DESC")
+    LiveData<List<MessageEntity>> observeTextMessagesWithLinks(String chatId, String keyword1, String keyword2);
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND isRecalled = 0 "
+            + "AND content LIKE '%' || :query || '%' ORDER BY timestamp DESC")
+    List<MessageEntity> searchMessagesInChatSync(String chatId, String query);
+
+    @Query("UPDATE messages SET localCachePath = :localCachePath WHERE messageId = :messageId")
+    void updateLocalCachePath(String messageId, String localCachePath);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insert(MessageEntity message);
 
@@ -173,6 +195,44 @@ public interface MessageDao {
                 }
                 if (statusRank(existing.getStatus()) > statusRank(remote.getStatus())) {
                     remote.setStatus(existing.getStatus());
+                }
+                if ((remote.getLocalCachePath() == null || remote.getLocalCachePath().isEmpty())
+                        && existing.getLocalCachePath() != null
+                        && !existing.getLocalCachePath().isEmpty()) {
+                    remote.setLocalCachePath(existing.getLocalCachePath());
+                }
+                if ((remote.getThumbnailBase64() == null || remote.getThumbnailBase64().isEmpty())
+                        && existing.getThumbnailBase64() != null
+                        && !existing.getThumbnailBase64().isEmpty()) {
+                    remote.setThumbnailBase64(existing.getThumbnailBase64());
+                }
+                if ((remote.getMediaId() == null || remote.getMediaId().isEmpty())
+                        && existing.getMediaId() != null
+                        && !existing.getMediaId().isEmpty()) {
+                    remote.setMediaId(existing.getMediaId());
+                }
+                if ((remote.getMediaUrl() == null || remote.getMediaUrl().isEmpty())
+                        && existing.getMediaUrl() != null
+                        && !existing.getMediaUrl().isEmpty()) {
+                    remote.setMediaUrl(existing.getMediaUrl());
+                }
+                if ((remote.getFileName() == null || remote.getFileName().isEmpty())
+                        && existing.getFileName() != null
+                        && !existing.getFileName().isEmpty()) {
+                    remote.setFileName(existing.getFileName());
+                }
+                if (remote.getFileSize() <= 0L && existing.getFileSize() > 0L) {
+                    remote.setFileSize(existing.getFileSize());
+                }
+                if ((remote.getMimeType() == null || remote.getMimeType().isEmpty())
+                        && existing.getMimeType() != null
+                        && !existing.getMimeType().isEmpty()) {
+                    remote.setMimeType(existing.getMimeType());
+                }
+                if ("TEXT".equals(remote.getType())
+                        && existing.getType() != null
+                        && !"TEXT".equals(existing.getType())) {
+                    remote.setType(existing.getType());
                 }
             }
             insert(remote);

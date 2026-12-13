@@ -22,13 +22,21 @@ import com.google.firebase.firestore.WriteBatch;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.local.room.ChatDao;
 import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.local.room.FriendDao;
+import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.local.room.MessageDao;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.OutboxDao;
 import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
+import com.prosumerchat.app.data.remote.firebase.FriendshipMapper;
+import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
+import com.prosumerchat.app.security.TinkKeysetManager;
+import com.prosumerchat.app.util.AppExecutors;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -56,10 +64,26 @@ public class ChatRepository implements MessageRepository {
     private static final String COLLECTION_CHATS = "chats";
     private static final String SUBCOLLECTION_MESSAGES = "messages";
 
+    private static volatile ChatRepository INSTANCE;
+
+    @NonNull
+    public static ChatRepository getInstance(@NonNull Context context) {
+        if (INSTANCE == null) {
+            synchronized (ChatRepository.class) {
+                if (INSTANCE == null) {
+                    INSTANCE = new ChatRepository(context.getApplicationContext());
+                }
+            }
+        }
+        return INSTANCE;
+    }
+
     private final ChatDao chatDao;
     private final MessageDao messageDao;
     @Nullable
     private final OutboxDao outboxDao;
+    @Nullable
+    private final FriendDao friendDao;
     private final ExecutorService executorService;
     @Nullable
     private final Context appContext;
@@ -80,19 +104,39 @@ public class ChatRepository implements MessageRepository {
             new ConcurrentHashMap<>();
 
     public ChatRepository(@NonNull Application application) {
-        // TODO Dev A (Tuần 1-2): Thay passphrase tạm này bằng TinkKeysetManager.getDatabasePassphrase(application)
-        byte[] passphrase = "prosumerchat_default_passphrase_dev_c".getBytes(StandardCharsets.UTF_8);
-        AppDatabase db = AppDatabase.getInstance(application, passphrase);
-        this.appContext = application.getApplicationContext();
+        this((Context) application);
+    }
+
+    public ChatRepository(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        AppDatabase db = obtainDatabaseSafely(appCtx);
+        this.appContext = appCtx;
         this.chatDao = db.chatDao();
         this.messageDao = db.messageDao();
         this.outboxDao = db.outboxDao();
+        this.friendDao = db.friendDao();
         this.executorService = Executors.newFixedThreadPool(2);
         this.firestore = FirebaseFirestore.getInstance();
         this.firebaseAuth = FirebaseAuth.getInstance();
         this.onOutboxEnqueued = null;
         this.fallbackUserId = "";
         OutboxNetworkMonitor.register(this.appContext);
+    }
+
+    @NonNull
+    private static AppDatabase obtainDatabaseSafely(@NonNull Context appCtx) {
+        if (!AppExecutors.isMainThread()) {
+            TinkKeysetManager.initialize(appCtx);
+            return AppDatabase.getInstance(appCtx);
+        }
+        try {
+            return AppExecutors.getInstance().diskIO().submit(() -> {
+                TinkKeysetManager.initialize(appCtx);
+                return AppDatabase.getInstance(appCtx);
+            }).get();
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể khởi tạo AppDatabase trên diskIO", e);
+        }
     }
 
     public ChatRepository(ChatDao chatDao, MessageDao messageDao, ExecutorService executorService) {
@@ -109,6 +153,7 @@ public class ChatRepository implements MessageRepository {
         this.chatDao = chatDao;
         this.messageDao = messageDao;
         this.outboxDao = outboxDao;
+        this.friendDao = null;
         this.executorService = executorService;
         this.firestore = null;
         this.firebaseAuth = null;
@@ -191,6 +236,411 @@ public class ChatRepository implements MessageRepository {
     @Override
     public PagingSource<Integer, MessageEntity> getMessagesPagingSource(@NonNull String chatId) {
         return messageDao.getMessagesPagingSource(chatId);
+    }
+
+    // ── Tạo / mở phòng chat 1-1 thật (FR-02.02, FR-02.03) ──────
+
+    /**
+     * Kiểm tra quan hệ bạn bè (Room cache trước, fallback Firestore /friendships/{chatId}),
+     * sau đó kiểm tra hoặc tạo mới /chats/{chatId} (type = DIRECT, chatId = minUid_maxUid)
+     * và đồng bộ ChatEntity vào Room DB.
+     */
+    public void openOrCreateDirectChat(
+            @NonNull String targetUid,
+            @Nullable String targetDisplayName,
+            @Nullable String targetAvatarUrl,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
+        String myUid = getCurrentUserId();
+        String cleanTargetUid = targetUid.trim();
+        if (isEmpty(myUid)) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_SIGN_IN_REQUIRED));
+            return;
+        }
+        if (cleanTargetUid.isEmpty() || myUid.equals(cleanTargetUid)) {
+            callback.onError(new IllegalArgumentException(FriendDataSource.ERR_SELF_REQUEST));
+            return;
+        }
+        if (firestore == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        final String chatId = PublicProfilePolicy.buildDirectChatId(myUid, cleanTargetUid);
+        final String resolvedPeerName = (targetDisplayName != null && !targetDisplayName.trim().isEmpty())
+                ? targetDisplayName.trim()
+                : cleanTargetUid;
+
+        executorService.execute(() -> {
+            FriendEntity cachedFriend = friendDao != null
+                    ? friendDao.getFriendshipWithUserSync(myUid, cleanTargetUid)
+                    : null;
+
+            if (cachedFriend != null) {
+                if (cachedFriend.isAnyBlocked()) {
+                    callback.onError(new IllegalStateException(FriendDataSource.ERR_USER_BLOCKED));
+                    return;
+                }
+                if (cachedFriend.isAccepted()) {
+                    String peerName = !isEmpty(targetDisplayName)
+                            ? resolvedPeerName
+                            : cachedFriend.getFriendDisplayName();
+                    String peerAvatar = !isEmpty(targetAvatarUrl)
+                            ? targetAvatarUrl
+                            : cachedFriend.getFriendAvatarUrl();
+                    ensureRemoteAndLocalDirectChat(myUid, cleanTargetUid, chatId, peerName, peerAvatar, callback);
+                    return;
+                }
+            }
+
+            // Fallback kiểm tra trực tiếp trên Firestore /friendships/{chatId}
+            firestore.collection(FriendshipMapper.COLLECTION_FRIENDSHIPS)
+                    .document(chatId)
+                    .get()
+                    .addOnSuccessListener(executorService, doc -> {
+                        if (doc == null || !doc.exists()) {
+                            callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_FRIENDS));
+                            return;
+                        }
+                        String status = doc.getString(FriendshipMapper.FIELD_STATUS);
+                        if (FriendshipMapper.REMOTE_STATUS_BLOCKED.equals(status)) {
+                            callback.onError(new IllegalStateException(FriendDataSource.ERR_USER_BLOCKED));
+                            return;
+                        }
+                        boolean isFriendStatus = FriendshipMapper.REMOTE_STATUS_ACCEPTED.equals(status)
+                                || "FRIEND".equals(status);
+                        List<String> users = getStringListField(doc, FriendshipMapper.FIELD_USERS);
+                        if (!isFriendStatus || !users.contains(myUid) || !users.contains(cleanTargetUid)) {
+                            callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_FRIENDS));
+                            return;
+                        }
+                        ensureRemoteAndLocalDirectChat(
+                                myUid, cleanTargetUid, chatId, resolvedPeerName, targetAvatarUrl, callback
+                        );
+                    })
+                    .addOnFailureListener(callback::onError);
+        });
+    }
+
+    private void ensureRemoteAndLocalDirectChat(
+            @NonNull String myUid,
+            @NonNull String targetUid,
+            @NonNull String chatId,
+            @NonNull String peerDisplayName,
+            @Nullable String peerAvatarUrl,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
+        if (firestore == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+
+        firestore.collection(COLLECTION_CHATS)
+                .document(chatId)
+                .get()
+                .addOnSuccessListener(executorService, snapshot -> {
+                    long now = System.currentTimeMillis();
+                    if (snapshot != null && snapshot.exists()) {
+                        ChatEntity entity = upsertDirectChatFromSnapshotSync(
+                                snapshot, chatId, peerDisplayName, peerAvatarUrl, now
+                        );
+                        callback.onSuccess(entity);
+                        return;
+                    }
+
+                    // Chưa tồn tại /chats/{chatId} -> tạo mới chuẩn schema SRS mục 4.1 / 4.3
+                    List<String> memberIds = myUid.compareTo(targetUid) <= 0
+                            ? Arrays.asList(myUid, targetUid)
+                            : Arrays.asList(targetUid, myUid);
+
+                    Map<String, Object> myProfile = new HashMap<>();
+                    myProfile.put("displayName", getCurrentUserDisplayName());
+                    FirebaseUser authUser = firebaseAuth != null ? firebaseAuth.getCurrentUser() : null;
+                    myProfile.put("avatarUrl",
+                            authUser != null && authUser.getPhotoUrl() != null
+                                    ? authUser.getPhotoUrl().toString()
+                                    : null);
+
+                    Map<String, Object> peerProfile = new HashMap<>();
+                    peerProfile.put("displayName", peerDisplayName);
+                    peerProfile.put("avatarUrl", peerAvatarUrl);
+
+                    Map<String, Object> memberProfiles = new HashMap<>();
+                    memberProfiles.put(myUid, myProfile);
+                    memberProfiles.put(targetUid, peerProfile);
+
+                    Map<String, Object> unreadCount = new HashMap<>();
+                    unreadCount.put(myUid, 0);
+                    unreadCount.put(targetUid, 0);
+
+                    Map<String, Object> doc = new HashMap<>();
+                    doc.put("chatId", chatId);
+                    doc.put("type", "DIRECT");
+                    doc.put("memberIds", memberIds);
+                    doc.put("memberProfiles", memberProfiles);
+                    doc.put("title", peerDisplayName);
+                    doc.put("avatarUrl", peerAvatarUrl);
+                    doc.put("lastMessage", null);
+                    doc.put("lastMessagePreview", "");
+                    doc.put("lastMessageSenderName", "");
+                    doc.put("lastMessageTimestamp", now);
+                    doc.put("unreadCount", unreadCount);
+                    doc.put("isSecureMode", false);
+                    doc.put("isAnnouncementOnly", false);
+                    doc.put("createdBy", myUid);
+                    doc.put("createdAt", now);
+                    doc.put("updatedAt", now);
+
+                    firestore.collection(COLLECTION_CHATS)
+                            .document(chatId)
+                            .set(doc)
+                            .addOnSuccessListener(executorService, unused -> {
+                                ChatEntity entity = upsertDirectChatLocalSync(
+                                        chatId, peerDisplayName, peerAvatarUrl, "", "", now, false
+                                );
+                                callback.onSuccess(entity);
+                            })
+                            .addOnFailureListener(callback::onError);
+                })
+                .addOnFailureListener(callback::onError);
+    }
+
+    @NonNull
+    private ChatEntity upsertDirectChatFromSnapshotSync(
+            @NonNull DocumentSnapshot snapshot,
+            @NonNull String chatId,
+            @NonNull String fallbackTitle,
+            @Nullable String fallbackAvatarUrl,
+            long fallbackNow
+    ) {
+        String preview = extractLastMessagePreview(snapshot);
+        String senderName = extractLastMessageSenderName(snapshot);
+        long lastTs = extractChatTimestamp(snapshot, "lastMessageTimestamp", fallbackNow);
+        boolean isSecure = Boolean.TRUE.equals(snapshot.getBoolean("isSecureMode"));
+        return upsertDirectChatLocalSync(
+                chatId,
+                fallbackTitle,
+                fallbackAvatarUrl,
+                preview,
+                senderName,
+                lastTs,
+                isSecure
+        );
+    }
+
+    @NonNull
+    private ChatEntity upsertDirectChatLocalSync(
+            @NonNull String chatId,
+            @NonNull String title,
+            @Nullable String avatarUrl,
+            @NonNull String preview,
+            @NonNull String senderName,
+            long lastTs,
+            boolean isSecure
+    ) {
+        ChatEntity existing = chatDao.getChatByIdSync(chatId);
+        if (existing != null) {
+            existing.setType("DIRECT");
+            existing.setTitle(title);
+            if (!isEmpty(avatarUrl)) {
+                existing.setAvatarUrl(avatarUrl);
+            }
+            if (!preview.isEmpty() && lastTs >= existing.getLastMessageTimestamp()) {
+                existing.setLastMessagePreview(preview);
+                existing.setLastMessageSenderName(senderName);
+                existing.setLastMessageTimestamp(lastTs);
+            }
+            existing.setSecureMode(isSecure);
+            existing.setUpdatedAt(Math.max(existing.getUpdatedAt(), lastTs));
+            chatDao.update(existing);
+            return existing;
+        }
+        ChatEntity created = new ChatEntity(
+                chatId,
+                "DIRECT",
+                title,
+                avatarUrl,
+                preview,
+                senderName,
+                lastTs,
+                0,
+                false,
+                false,
+                false,
+                false,
+                isSecure,
+                false,
+                lastTs
+        );
+        chatDao.insert(created);
+        return created;
+    }
+
+    /**
+     * Lắng nghe realtime toàn bộ hội thoại mà người dùng hiện tại tham gia (/chats where memberIds array-contains myUid)
+     * và đồng bộ vào Room DB (bảo toàn các cờ cục bộ isPinned / isMuted / isArchived / isWorkTab).
+     */
+    @Nullable
+    public ListenerRegistration startUserChatsSync() {
+        String myUid = getCurrentUserId();
+        if (firestore == null || isEmpty(myUid)) {
+            return null;
+        }
+        return firestore.collection(COLLECTION_CHATS)
+                .whereArrayContains("memberIds", myUid)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null || snapshots == null) {
+                        return;
+                    }
+                    List<DocumentSnapshot> docs = snapshots.getDocuments();
+                    executorService.execute(() -> syncRemoteChatsToRoomSync(myUid, docs));
+                });
+    }
+
+    @SuppressWarnings("unchecked")
+    private void syncRemoteChatsToRoomSync(@NonNull String myUid, @NonNull List<DocumentSnapshot> docs) {
+        for (DocumentSnapshot doc : docs) {
+            String chatId = doc.getId();
+            String type = doc.getString("type");
+            if (isEmpty(type)) {
+                type = "DIRECT";
+            }
+            ChatEntity existing = chatDao.getChatByIdSync(chatId);
+
+            String title = doc.getString("title");
+            String avatarUrl = doc.getString("avatarUrl");
+
+            if ("DIRECT".equals(type)) {
+                String peerUid = PublicProfilePolicy.extractDirectChatPeerUid(chatId, myUid);
+                if (!isEmpty(peerUid)) {
+                    FriendEntity friend = friendDao != null
+                            ? friendDao.getFriendshipWithUserSync(myUid, peerUid)
+                            : null;
+                    if (friend != null && !isEmpty(friend.getFriendDisplayName())) {
+                        title = friend.getFriendDisplayName();
+                        if (!isEmpty(friend.getFriendAvatarUrl())) {
+                            avatarUrl = friend.getFriendAvatarUrl();
+                        }
+                    } else {
+                        Object rawProfiles = doc.get("memberProfiles");
+                        if (rawProfiles instanceof Map<?, ?>) {
+                            Object peerObj = ((Map<?, ?>) rawProfiles).get(peerUid);
+                            if (peerObj instanceof Map<?, ?>) {
+                                Map<String, Object> peerMap = (Map<String, Object>) peerObj;
+                                Object nameObj = peerMap.get("displayName");
+                                if (nameObj instanceof String && !((String) nameObj).trim().isEmpty()) {
+                                    title = ((String) nameObj).trim();
+                                }
+                                Object avatarObj = peerMap.get("avatarUrl");
+                                if (avatarObj instanceof String && !((String) avatarObj).trim().isEmpty()) {
+                                    avatarUrl = ((String) avatarObj).trim();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (isEmpty(title)) {
+                title = existing != null && !isEmpty(existing.getTitle()) ? existing.getTitle() : chatId;
+            }
+            if (isEmpty(avatarUrl) && existing != null) {
+                avatarUrl = existing.getAvatarUrl();
+            }
+
+            long now = System.currentTimeMillis();
+            long updatedAt = extractChatTimestamp(doc, "updatedAt", now);
+            long lastTs = extractChatTimestamp(doc, "lastMessageTimestamp", updatedAt);
+            String preview = extractLastMessagePreview(doc);
+            String senderName = extractLastMessageSenderName(doc);
+            if (preview.isEmpty() && existing != null && existing.getLastMessagePreview() != null) {
+                preview = existing.getLastMessagePreview();
+                senderName = existing.getLastMessageSenderName() != null ? existing.getLastMessageSenderName() : "";
+                lastTs = Math.max(lastTs, existing.getLastMessageTimestamp());
+            }
+
+            int unread = existing != null ? existing.getUnreadCount() : 0;
+            Object rawUnread = doc.get("unreadCount");
+            if (rawUnread instanceof Map<?, ?>) {
+                Object myUnread = ((Map<?, ?>) rawUnread).get(myUid);
+                if (myUnread instanceof Number) {
+                    unread = ((Number) myUnread).intValue();
+                }
+            }
+
+            // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE / Secure Mode)
+            boolean isSecureMode = !"GROUP".equals(type) && Boolean.TRUE.equals(doc.getBoolean("isSecureMode"));
+            boolean isAnnouncementOnly = "GROUP".equals(type)
+                    && Boolean.TRUE.equals(doc.getBoolean("isAnnouncementOnly"));
+
+            boolean preservedMuted = existing != null && existing.isEffectivelyMuted(now);
+            long preservedMutedUntil = preservedMuted && existing != null ? existing.getMutedUntil() : 0L;
+            ChatEntity merged = new ChatEntity(
+                    chatId,
+                    type,
+                    title,
+                    avatarUrl,
+                    preview,
+                    senderName,
+                    lastTs,
+                    unread,
+                    existing != null ? existing.isPinned() : Boolean.TRUE.equals(doc.getBoolean("isPinned")),
+                    preservedMuted,
+                    existing != null && existing.isArchived(),
+                    existing != null && existing.isWorkTab(),
+                    isSecureMode,
+                    isAnnouncementOnly,
+                    updatedAt
+            );
+            merged.setMutedUntil(preservedMutedUntil);
+            chatDao.upsertPreservingMessages(merged);
+        }
+    }
+
+    @NonNull
+    private String extractLastMessagePreview(@NonNull DocumentSnapshot doc) {
+        Object rawLast = doc.get("lastMessage");
+        if (rawLast instanceof Map<?, ?>) {
+            Object content = ((Map<?, ?>) rawLast).get("content");
+            if (content instanceof String && !((String) content).isEmpty()) {
+                return (String) content;
+            }
+        }
+        String preview = doc.getString("lastMessagePreview");
+        return preview != null ? preview : "";
+    }
+
+    @NonNull
+    private String extractLastMessageSenderName(@NonNull DocumentSnapshot doc) {
+        Object rawLast = doc.get("lastMessage");
+        if (rawLast instanceof Map<?, ?>) {
+            Object sender = ((Map<?, ?>) rawLast).get("senderName");
+            if (sender instanceof String && !((String) sender).isEmpty()) {
+                return (String) sender;
+            }
+        }
+        String senderName = doc.getString("lastMessageSenderName");
+        return senderName != null ? senderName : "";
+    }
+
+    private long extractChatTimestamp(@NonNull DocumentSnapshot doc, @NonNull String field, long fallback) {
+        Object rawLast = doc.get("lastMessage");
+        if ("lastMessageTimestamp".equals(field) && rawLast instanceof Map<?, ?>) {
+            Object tsObj = ((Map<?, ?>) rawLast).get("timestamp");
+            if (tsObj instanceof Timestamp) {
+                return ((Timestamp) tsObj).toDate().getTime();
+            }
+            if (tsObj instanceof Number) {
+                return ((Number) tsObj).longValue();
+            }
+        }
+        Object raw = doc.get(field);
+        if (raw instanceof Timestamp) {
+            return ((Timestamp) raw).toDate().getTime();
+        }
+        if (raw instanceof Number) {
+            return ((Number) raw).longValue();
+        }
+        return fallback;
     }
 
     // ── Firestore Realtime Sync & Reverse Pagination ───────────
@@ -617,7 +1067,7 @@ public class ChatRepository implements MessageRepository {
             }
         }
 
-        return new MessageEntity(
+        MessageEntity entity = new MessageEntity(
                 messageId,
                 clientTempId,
                 chatId,
@@ -630,6 +1080,28 @@ public class ChatRepository implements MessageRepository {
                 0,
                 0L
         );
+        String type = doc.getString("type");
+        if (!isEmpty(type)) {
+            entity.setType(type);
+        }
+        entity.setMediaId(doc.getString("mediaId"));
+        entity.setMediaUrl(doc.getString("mediaUrl"));
+        entity.setThumbnailBase64(doc.getString("thumbnailBase64"));
+        entity.setFileName(doc.getString("fileName"));
+        Long fileSize = doc.getLong("fileSize");
+        if (fileSize != null && fileSize > 0L) {
+            entity.setFileSize(fileSize);
+        }
+        entity.setMimeType(doc.getString("mimeType"));
+        Long voiceDuration = doc.getLong("voiceDurationMs");
+        if (voiceDuration != null && voiceDuration > 0L) {
+            entity.setVoiceDurationMs(voiceDuration);
+        }
+        entity.setWaveformData(doc.getString("waveformData"));
+        entity.setReplyToMessageId(doc.getString("replyToMessageId"));
+        entity.setEdited(Boolean.TRUE.equals(doc.getBoolean("isEdited")));
+        entity.setRecalled(Boolean.TRUE.equals(isRecalled));
+        return entity;
     }
 
     @NonNull
@@ -731,7 +1203,7 @@ public class ChatRepository implements MessageRepository {
     // ── Background Chat Mutations (Tuần 1) ─────────────────────
 
     public void insertChat(ChatEntity chat) {
-        executorService.execute(() -> chatDao.insert(chat));
+        executorService.execute(() -> chatDao.upsertPreservingMessages(chat));
     }
 
     public void updateChat(ChatEntity chat) {
@@ -739,23 +1211,125 @@ public class ChatRepository implements MessageRepository {
     }
 
     public void deleteChat(ChatEntity chat) {
-        executorService.execute(() -> chatDao.delete(chat));
+        deleteChatsLocal(Collections.singletonList(chat.getChatId()));
+    }
+
+    public void deleteChatsLocal(@NonNull List<String> chatIds) {
+        if (chatIds.isEmpty()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(chatIds);
+        executorService.execute(() -> {
+            for (String chatId : copy) {
+                chatDao.deleteById(chatId);
+            }
+        });
     }
 
     public void togglePin(ChatEntity chat) {
-        executorService.execute(() -> chatDao.updatePinStatus(chat.getChatId(), !chat.isPinned()));
+        setPinned(Collections.singletonList(chat.getChatId()), !chat.isPinned());
+    }
+
+    public void setPinned(@NonNull List<String> chatIds, boolean pinned) {
+        if (chatIds.isEmpty()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(chatIds);
+        executorService.execute(() -> {
+            for (String chatId : copy) {
+                chatDao.updatePinStatus(chatId, pinned);
+                syncUserChatPref(chatId, "isPinned", pinned, null);
+            }
+        });
     }
 
     public void toggleMute(ChatEntity chat) {
-        executorService.execute(() -> chatDao.updateMuteStatus(chat.getChatId(), !chat.isMuted()));
+        boolean nextMuted = !chat.isEffectivelyMuted(System.currentTimeMillis());
+        setMuted(Collections.singletonList(chat.getChatId()), nextMuted, 0L);
+    }
+
+    public void setMuted(@NonNull List<String> chatIds, boolean muted, long mutedUntilMs) {
+        if (chatIds.isEmpty()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(chatIds);
+        long normalizedUntil = muted ? Math.max(0L, mutedUntilMs) : 0L;
+        executorService.execute(() -> {
+            for (String chatId : copy) {
+                chatDao.updateMuteWithExpiry(chatId, muted, normalizedUntil);
+                syncUserChatPref(chatId, "isMuted", muted, normalizedUntil);
+            }
+        });
+        if (muted && normalizedUntil > 0L && appContext != null) {
+            long delayMs = normalizedUntil - System.currentTimeMillis();
+            if (delayMs > 0L) {
+                MuteExpiryWorker.schedule(appContext, String.valueOf(normalizedUntil), delayMs);
+            }
+        }
+    }
+
+    public void unmuteExpiredChatsNow() {
+        executorService.execute(() -> chatDao.unmuteExpiredChats(System.currentTimeMillis()));
+    }
+
+    public void setReadStatus(@NonNull List<String> chatIds, boolean markAsRead) {
+        if (chatIds.isEmpty()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(chatIds);
+        int unreadVal = markAsRead ? 0 : 1;
+        executorService.execute(() -> {
+            for (String chatId : copy) {
+                chatDao.updateUnreadCount(chatId, unreadVal);
+                syncUserChatPref(chatId, "unreadCount", unreadVal, null);
+            }
+        });
     }
 
     public void toggleArchive(ChatEntity chat) {
-        executorService.execute(() -> chatDao.updateArchiveStatus(chat.getChatId(), !chat.isArchived()));
+        setArchived(Collections.singletonList(chat.getChatId()), !chat.isArchived());
+    }
+
+    public void setArchived(@NonNull List<String> chatIds, boolean archived) {
+        if (chatIds.isEmpty()) {
+            return;
+        }
+        List<String> copy = new ArrayList<>(chatIds);
+        executorService.execute(() -> {
+            for (String chatId : copy) {
+                chatDao.updateArchiveStatus(chatId, archived);
+                syncUserChatPref(chatId, "isArchived", archived, null);
+            }
+        });
     }
 
     public void toggleWorkTab(ChatEntity chat) {
         executorService.execute(() -> chatDao.updateWorkTabStatus(chat.getChatId(), !chat.isWorkTab()));
+    }
+
+    private void syncUserChatPref(@NonNull String chatId,
+                                  @NonNull String field,
+                                  @NonNull Object value,
+                                  @Nullable Long mutedUntil) {
+        if (firestore == null || firebaseAuth == null) {
+            return;
+        }
+        FirebaseUser user = firebaseAuth.getCurrentUser();
+        if (user == null) {
+            return;
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put(field, value);
+        if (mutedUntil != null) {
+            data.put("mutedUntil", mutedUntil);
+        }
+        data.put("updatedAt", System.currentTimeMillis());
+        firestore.collection("users")
+                .document(user.getUid())
+                .collection("chat_prefs")
+                .document(chatId)
+                .set(data, SetOptions.merge())
+                .addOnFailureListener(e -> Log.w(TAG, "Skip Firestore chat pref sync for " + chatId, e));
     }
 
     public void insertMessage(MessageEntity message) {

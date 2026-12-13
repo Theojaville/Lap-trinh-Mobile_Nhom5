@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
@@ -17,8 +18,13 @@ import com.prosumerchat.app.data.local.room.MessageDao;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.OutboxDao;
 import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.data.remote.CloudinaryConfig;
+import com.prosumerchat.app.data.remote.CloudinaryUploadService;
+import com.prosumerchat.app.data.remote.MediaDeduplicationRepository;
+import com.prosumerchat.app.media.file.HashUtils;
+import com.prosumerchat.app.security.TinkKeysetManager;
 
-import java.nio.charset.StandardCharsets;
+import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -33,6 +39,8 @@ import java.util.concurrent.TimeoutException;
  *
  * Chạy trên background thread do WorkManager quản lý khi thiết bị có kết nối mạng:
  * - Đọc toàn bộ bản ghi PENDING / RETRY từ {@link OutboxDao} theo thứ tự (chatId, localSeq ASC).
+ * - Với UPLOAD_MEDIA: upload Cloudinary + SHA-256 deduplication nếu chưa có mediaId/mediaUrl,
+ *   lưu ngay mediaId/mediaUrl vào Room trước khi gửi Firestore để chống re-upload khi rớt mạng.
  * - Gửi tuần tự từng bản ghi lên Firestore (/chats/{chatId}/messages/{clientTempId}).
  * - Nếu 1 tin trong chatId bị lỗi tạm thời -> dừng gửi các tin có localSeq lớn hơn trong CÙNG chatId
  *   để bảo toàn tuyệt đối thứ tự hội thoại, tăng retryCount và lên lịch backoff.
@@ -70,12 +78,13 @@ public class OutboxWorker extends Worker {
     @Override
     public Result doWork() {
         Context appContext = getApplicationContext();
-        // TODO Dev A (Tuần 1-2): Lấy passphrase từ TinkKeysetManager đồng bộ với ChatRepository
-        byte[] passphrase = "prosumerchat_default_passphrase_dev_c".getBytes(StandardCharsets.UTF_8);
-        AppDatabase db = AppDatabase.getInstance(appContext, passphrase);
+        TinkKeysetManager.initialize(appContext);
+        AppDatabase db = AppDatabase.getInstance(appContext);
         OutboxDao outboxDao = db.outboxDao();
         MessageDao messageDao = db.messageDao();
         FirebaseFirestore firestore = FirebaseFirestore.getInstance();
+        CloudinaryUploadService cloudinaryService = new CloudinaryUploadService(appContext);
+        MediaDeduplicationRepository dedupRepository = new MediaDeduplicationRepository();
 
         RemoteSender sender = new RemoteSender() {
             @Override
@@ -95,19 +104,34 @@ public class OutboxWorker extends Worker {
                 outboxDao,
                 messageDao,
                 sender,
+                cloudinaryService,
+                dedupRepository,
                 System::currentTimeMillis,
                 this::isStopped
         );
     }
 
     /**
-     * Thực thi tuần tự các bản ghi Outbox đang chờ. Tách thành static method thuần Java
-     * để kiểm thử đầy đủ thứ tự localSeq, head-of-line blocking, retry & backoff trong app/src/test.
+     * Overload 5 tham số giữ tương thích với unit test thuần Java (text outbox).
      */
     @NonNull
     static Result processPendingOutbox(@NonNull OutboxDao outboxDao,
                                        @NonNull MessageDao messageDao,
                                        @NonNull RemoteSender remoteSender,
+                                       @NonNull Clock clock,
+                                       @NonNull StopChecker stopChecker) {
+        return processPendingOutbox(outboxDao, messageDao, remoteSender, null, null, clock, stopChecker);
+    }
+
+    /**
+     * Thực thi tuần tự các bản ghi Outbox đang chờ (hỗ trợ 2 giai đoạn UPLOAD_MEDIA -> SEND Firestore).
+     */
+    @NonNull
+    static Result processPendingOutbox(@NonNull OutboxDao outboxDao,
+                                       @NonNull MessageDao messageDao,
+                                       @NonNull RemoteSender remoteSender,
+                                       @Nullable CloudinaryUploadService cloudinaryService,
+                                       @Nullable MediaDeduplicationRepository dedupRepository,
                                        @NonNull Clock clock,
                                        @NonNull StopChecker stopChecker) {
         List<OutboxEntity> pendingItems = outboxDao.getRunnableItemsOrderedSync();
@@ -137,25 +161,99 @@ public class OutboxWorker extends Worker {
                 continue;
             }
 
-            if ("UPLOAD_MEDIA".equals(item.getKind())) {
-                // TODO Dev D: Implement 2-phase media Outbox (Cloudinary upload -> Firestore send)
-                blockedChatIds.add(chatId);
-                continue;
-            }
-
             MessageEntity message = messageDao.getMessageByIdSync(clientTempId);
             if (message == null) {
                 outboxDao.deleteByClientTempId(clientTempId);
                 continue;
             }
 
-            outboxDao.updateAttemptState(
-                    clientTempId,
-                    "IN_PROGRESS",
-                    item.getRetryCount(),
-                    now,
-                    item.getNextRetryAt()
-            );
+            if ("UPLOAD_MEDIA".equals(item.getKind())) {
+                boolean hasUploadedMedia = item.getMediaId() != null && !item.getMediaId().isEmpty()
+                        && item.getMediaUrl() != null && !item.getMediaUrl().isEmpty();
+
+                if (!hasUploadedMedia) {
+                    if (cloudinaryService == null || dedupRepository == null) {
+                        blockedChatIds.add(chatId);
+                        continue;
+                    }
+                    if (item.getLocalFilePath() == null || item.getLocalFilePath().isEmpty()
+                            || !new File(item.getLocalFilePath()).exists()) {
+                        outboxDao.updateAttemptState(clientTempId, "FAILED", item.getRetryCount(), now, 0L);
+                        messageDao.updateStatus(clientTempId, "FAILED");
+                        continue;
+                    }
+                    outboxDao.updateAttemptState(clientTempId, "IN_PROGRESS", item.getRetryCount(), now, item.getNextRetryAt());
+                    messageDao.updateStatus(clientTempId, "UPLOADING");
+
+                    try {
+                        File localFile = new File(item.getLocalFilePath());
+                        String sha256 = HashUtils.sha256(localFile);
+                        MediaDeduplicationRepository.MediaObjectRecord existing =
+                                dedupRepository.tryClaimExistingMediaBlocking(sha256);
+                        String resolvedUrl;
+                        if (existing != null) {
+                            resolvedUrl = existing.downloadUrl;
+                        } else {
+                            String folder = CloudinaryConfig.FOLDER_CHAT_MEDIA + "/" + item.getChatId();
+                            String resourceType = !isBlank(item.getResourceType())
+                                    ? item.getResourceType()
+                                    : resolveResourceType(message.getType());
+                            CloudinaryUploadService.UploadResult uploadResult = cloudinaryService.uploadBlocking(
+                                    localFile, folder, resourceType, percent -> {}
+                            );
+                            resolvedUrl = uploadResult.secureUrl;
+                            dedupRepository.registerUploadedMediaBlocking(
+                                    sha256, uploadResult.publicId, uploadResult.secureUrl,
+                                    message.getFileName(), localFile.length(), item.getMimeType(), message.getSenderId()
+                            );
+                        }
+                        // Lưu ngay mediaId & mediaUrl vào Room (dùng insert REPLACE / update sẵn có trên DAO)
+                        // để tránh re-upload Cloudinary nếu Giai đoạn 2 gửi Firestore bị rớt mạng.
+                        item.setMediaId(sha256);
+                        item.setMediaUrl(resolvedUrl);
+                        item.setKind("SEND_TEXT");
+                        item.setStatus("PENDING");
+                        outboxDao.insert(item);
+
+                        message.setMediaId(sha256);
+                        message.setMediaUrl(resolvedUrl);
+                        if (message.getFileSize() <= 0L) {
+                            message.setFileSize(localFile.length());
+                        }
+                        messageDao.update(message);
+                    } catch (Exception e) {
+                        int nextRetry = item.getRetryCount() + 1;
+                        if (nextRetry >= MAX_RETRY_COUNT) {
+                            outboxDao.updateAttemptState(clientTempId, "FAILED", nextRetry, now, 0L);
+                            messageDao.updateOutboxAttempt(clientTempId, "FAILED", nextRetry, now);
+                        } else {
+                            long backoffMs = computeBackoffMillis(nextRetry);
+                            outboxDao.updateAttemptState(clientTempId, "RETRY", nextRetry, now, now + backoffMs);
+                            messageDao.updateOutboxAttempt(clientTempId, "PENDING", nextRetry, now);
+                            blockedChatIds.add(chatId);
+                            shouldRetry = true;
+                        }
+                        continue;
+                    }
+                } else {
+                    if (isBlank(message.getMediaId())) {
+                        message.setMediaId(item.getMediaId());
+                    }
+                    if (isBlank(message.getMediaUrl())) {
+                        message.setMediaUrl(item.getMediaUrl());
+                    }
+                }
+            } else {
+                // SEND_TEXT (bao gồm cả Forward media đã có sẵn mediaId/mediaUrl)
+                if (isBlank(message.getMediaId()) && !isBlank(item.getMediaId())) {
+                    message.setMediaId(item.getMediaId());
+                }
+                if (isBlank(message.getMediaUrl()) && !isBlank(item.getMediaUrl())) {
+                    message.setMediaUrl(item.getMediaUrl());
+                }
+            }
+
+            outboxDao.updateAttemptState(clientTempId, "IN_PROGRESS", item.getRetryCount(), now, item.getNextRetryAt());
 
             try {
                 remoteSender.sendTextMessage(message, item);
@@ -169,13 +267,7 @@ public class OutboxWorker extends Worker {
                     messageDao.updateOutboxAttempt(clientTempId, "FAILED", nextRetryCount, now);
                 } else {
                     long backoffMs = computeBackoffMillis(nextRetryCount);
-                    outboxDao.updateAttemptState(
-                            clientTempId,
-                            "RETRY",
-                            nextRetryCount,
-                            now,
-                            now + backoffMs
-                    );
+                    outboxDao.updateAttemptState(clientTempId, "RETRY", nextRetryCount, now, now + backoffMs);
                     messageDao.updateOutboxAttempt(clientTempId, "PENDING", nextRetryCount, now);
                     blockedChatIds.add(chatId);
                     shouldRetry = true;
@@ -202,6 +294,7 @@ public class OutboxWorker extends Worker {
         String content = (outbox.getContent() != null && !outbox.getContent().isEmpty())
                 ? outbox.getContent()
                 : message.getContent();
+        String messageType = !isBlank(message.getType()) ? message.getType() : "TEXT";
 
         Map<String, Object> msgData = new HashMap<>();
         msgData.put("messageId", outbox.getClientTempId());
@@ -209,8 +302,20 @@ public class OutboxWorker extends Worker {
         msgData.put("chatId", outbox.getChatId());
         msgData.put("senderId", message.getSenderId() != null ? message.getSenderId() : "");
         msgData.put("senderName", message.getSenderName() != null ? message.getSenderName() : "");
-        msgData.put("type", "TEXT");
+        msgData.put("type", messageType);
         msgData.put("content", content != null ? content : "");
+        if (!"TEXT".equals(messageType)) {
+            String mediaId = !isBlank(message.getMediaId()) ? message.getMediaId() : outbox.getMediaId();
+            String mediaUrl = !isBlank(message.getMediaUrl()) ? message.getMediaUrl() : outbox.getMediaUrl();
+            msgData.put("mediaId", mediaId);
+            msgData.put("mediaUrl", mediaUrl);
+            msgData.put("thumbnailBase64", message.getThumbnailBase64());
+            msgData.put("fileName", message.getFileName());
+            msgData.put("fileSize", message.getFileSize());
+            msgData.put("mimeType", !isBlank(message.getMimeType()) ? message.getMimeType() : outbox.getMimeType());
+            msgData.put("voiceDurationMs", message.getVoiceDurationMs());
+            msgData.put("waveformData", message.getWaveformData());
+        }
         msgData.put("status", "SENT");
         msgData.put("isEdited", false);
         msgData.put("isRecalled", false);
@@ -230,12 +335,13 @@ public class OutboxWorker extends Worker {
     private void updateRemoteChatLastMessageSafe(@NonNull FirebaseFirestore firestore,
                                                  @NonNull MessageEntity message) {
         try {
+            String messageType = !isBlank(message.getType()) ? message.getType() : "TEXT";
             Map<String, Object> lastMessage = new HashMap<>();
             lastMessage.put("messageId", message.getMessageId());
             lastMessage.put("senderId", message.getSenderId() != null ? message.getSenderId() : "");
             lastMessage.put("senderName", message.getSenderName() != null ? message.getSenderName() : "");
             lastMessage.put("content", message.getContent() != null ? message.getContent() : "");
-            lastMessage.put("type", "TEXT");
+            lastMessage.put("type", messageType);
             lastMessage.put("timestamp", FieldValue.serverTimestamp());
 
             Map<String, Object> chatUpdate = new HashMap<>();
@@ -265,5 +371,20 @@ public class OutboxWorker extends Worker {
                     || code == FirebaseFirestoreException.Code.UNAUTHENTICATED;
         }
         return false;
+    }
+
+    @NonNull
+    private static String resolveResourceType(@Nullable String messageType) {
+        if ("IMAGE".equals(messageType)) {
+            return CloudinaryConfig.RESOURCE_IMAGE;
+        }
+        if ("VOICE".equals(messageType) || "VIDEO".equals(messageType)) {
+            return CloudinaryConfig.RESOURCE_VIDEO;
+        }
+        return CloudinaryConfig.RESOURCE_RAW;
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.trim().isEmpty();
     }
 }

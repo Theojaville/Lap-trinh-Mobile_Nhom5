@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_select_mode"
+        android:icon="@drawable/ic_checklist"
+        android:title="@string/chat_multi_select_action"
+        app:iconTint="?attr/colorOnSurface"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_filter_tags"
+        android:icon="@drawable/ic_filter_list"
+        android:title="@string/chat_tag_filter_title"
+        app:iconTint="?attr/colorOnSurface"
+        app:showAsAction="always" />
+</menu>

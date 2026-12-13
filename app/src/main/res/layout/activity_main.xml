@@ -1,27 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_main.xml — Khung 2-pane SlidingPaneLayout (FR-06.01).
-    - Phone (< 600dp): hiển thị 1 cột, bấm hội thoại ở pane trái sẽ trượt mở pane phải.
-    - Tablet / Foldable (>= 600dp): tự động hiển thị 2 cột song song (Dev A sẽ tinh chỉnh thêm ở Tuần 4).
+    activity_main.xml — Khung chính gồm SlidingPaneLayout 2-pane (FR-06.01):
+    - Pane trái: thanh toolbar "ProsumerChat ⋮" + danh sách hội thoại (ChatListFragment).
+      Khi mở một cuộc trò chuyện trên điện thoại, pane phải trượt đè hoàn toàn lên pane trái
+      nên thanh "ProsumerChat ⋮" tự động ẩn mà không gây re-layout SlidingPaneLayout.
+    - Pane phải: chi tiết cuộc trò chuyện (ChatDetailFragment).
 -->
-<androidx.slidingpanelayout.widget.SlidingPaneLayout
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sliding_pane_layout"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_main"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurface">
 
-    <!-- Pane trái: Danh sách hội thoại (ChatListFragment) -->
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/pane_chat_list"
-        android:layout_width="320dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start" />
+    <androidx.slidingpanelayout.widget.SlidingPaneLayout
+        android:id="@+id/sliding_pane_layout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
-    <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/pane_chat_detail"
-        android:layout_width="300dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
+        <!-- Pane trái: Toolbar ProsumerChat + Danh sách hội thoại (ChatListFragment) -->
+        <LinearLayout
+            android:id="@+id/pane_list_container"
+            android:layout_width="320dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="?attr/colorSurface"
+            android:orientation="vertical">
 
-</androidx.slidingpanelayout.widget.SlidingPaneLayout>
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_main"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                android:background="?attr/colorSurface"
+                app:menu="@menu/menu_main_toolbar"
+                app:title="@string/app_name"
+                app:titleTextColor="?attr/colorOnSurface" />
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/pane_chat_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+
+        <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/pane_chat_detail"
+            android:layout_width="300dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+    </androidx.slidingpanelayout.widget.SlidingPaneLayout>
+
+</FrameLayout>

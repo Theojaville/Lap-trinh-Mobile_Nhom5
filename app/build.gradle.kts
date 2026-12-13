@@ -10,11 +10,23 @@
  *   5. File google-services.json ĐÃ BỊ CHẶN trong .gitignore — KHÔNG commit lên git.
  *      Mỗi dev phải tự tải file thật về máy mình.
  */
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+val cloudinaryCloudName = localProps.getProperty("CLOUDINARY_CLOUD_NAME", "YOUR_CLOUDINARY_CLOUD_NAME")
+val cloudinaryUploadPreset = localProps.getProperty("CLOUDINARY_UPLOAD_PRESET", "prosumerchat_unsigned")
 
 android {
     namespace = "com.prosumerchat.app"
@@ -31,6 +43,17 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        // Cloudinary Unsigned Upload Preset (TUYỆT ĐỐI KHÔNG đặt api_secret trong APK)
+        buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"$cloudinaryCloudName\"")
+        buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET", "\"$cloudinaryUploadPreset\"")
+
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments["room.schemaLocation"] = "$projectDir/schemas"
+                arguments["room.incremental"] = "true"
+            }
+        }
+
         // SQLCipher: load native library đúng ABI
         ndk {
             abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
@@ -40,6 +63,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -65,22 +89,38 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
     // ── AndroidX ───────────────────────────────────────────────
     implementation(libs.appcompat)
     implementation(libs.activity)
+    implementation(libs.fragment)
     implementation(libs.constraintlayout)
+    implementation(libs.recyclerview)
+    implementation(libs.viewpager2)
     implementation(libs.slidingpanelayout)
+    implementation(libs.exifinterface)
+    implementation(libs.guava)
 
     // ── Material 3 ─────────────────────────────────────────────
     implementation(libs.material)
 
-    // ── Lifecycle — ViewModel + LiveData ───────────────────────
+    // ── Lifecycle — ViewModel + LiveData + Process + SavedState ──
     implementation(libs.lifecycle.viewmodel)
     implementation(libs.lifecycle.livedata)
     implementation(libs.lifecycle.runtime)
+    implementation(libs.lifecycle.process)
+    implementation(libs.lifecycle.viewmodel.savedstate)
+
+    // ── Navigation & DataStore ─────────────────────────────────
+    implementation(libs.navigation.fragment)
+    implementation(libs.navigation.ui)
+    implementation(libs.datastore.preferences)
 
     // ── WorkManager (Outbox Pattern - Dev C Tuần 3) ────────────
     implementation(libs.work.runtime)
@@ -110,19 +150,24 @@ dependencies {
     // ── Biometric ──────────────────────────────────────────────
     implementation(libs.biometric)
 
-    // ── Glide ──────────────────────────────────────────────────
+    // ── Glide & Avatar Cropper ─────────────────────────────────
     implementation(libs.glide)
     annotationProcessor(libs.glide.compiler)
+    implementation(libs.image.cropper)
 
     // ── Media3 (ExoPlayer) ─────────────────────────────────────
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
+    implementation(libs.media3.common)
 
     // ── Cloudinary ─────────────────────────────────────────────
     implementation(libs.cloudinary.android)
 
     // ── Test ───────────────────────────────────────────────────
     testImplementation(libs.junit)
+    testImplementation(libs.mockito.core)
+    testImplementation(libs.arch.core.testing)
+    testImplementation(libs.room.testing)
     androidTestImplementation(libs.junit.ext)
     androidTestImplementation(libs.espresso.core)
 }
