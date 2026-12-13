@@ -10,6 +10,7 @@ import androidx.lifecycle.MutableLiveData;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
@@ -18,8 +19,11 @@ import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.data.remote.firebase.UserSearchModel;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,6 +38,7 @@ import java.util.Map;
 public class PublicProfileRepository {
 
     private static final String PREFS_CONTACT_NICKNAMES = "prosumer_contact_nicknames";
+    private static final long PRIVACY_CACHE_TTL_MS = 60_000L;
 
     private static volatile PublicProfileRepository INSTANCE;
 
@@ -43,6 +48,17 @@ public class PublicProfileRepository {
     private final SharedPreferences nicknamePrefs;
     private final MutableLiveData<Map<String, String>> nicknamesLiveData =
             new MutableLiveData<>(Collections.emptyMap());
+    private final Object privacyLock = new Object();
+    private final Map<String, String> lastSeenPrivacyCache = new HashMap<>();
+    private final Map<String, Long> lastSeenPrivacyFetchedAt = new HashMap<>();
+    private final MutableLiveData<Map<String, String>> usersLastSeenPrivacyLiveData =
+            new MutableLiveData<>(Collections.emptyMap());
+    private final MutableLiveData<String> currentUserLastSeenPrivacyLiveData =
+            new MutableLiveData<>(PublicProfileModel.PRIVACY_EVERYONE);
+    @Nullable
+    private String listeningPrivacyUid;
+    @Nullable
+    private ListenerRegistration currentUserPrivacyRegistration;
 
     public static PublicProfileRepository getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
@@ -330,5 +346,168 @@ public class PublicProfileRepository {
     @NonNull
     public LiveData<PresenceModel> observeUserPresence(@NonNull String targetUid) {
         return presenceRepository.observeUserPresence(targetUid);
+    }
+
+    /**
+     * Quan sát realtime cài đặt quyền riêng tư privacy.lastSeen của chính người dùng hiện tại
+     * (phục vụ quy tắc đối xứng FR-07.04: người tắt lastSeen cũng không xem được của người khác).
+     */
+    @NonNull
+    public LiveData<String> observeCurrentUserLastSeenPrivacy() {
+        String myUid = getCurrentUserId();
+        synchronized (privacyLock) {
+            if (myUid == null || myUid.isEmpty()) {
+                if (currentUserPrivacyRegistration != null) {
+                    currentUserPrivacyRegistration.remove();
+                    currentUserPrivacyRegistration = null;
+                }
+                listeningPrivacyUid = null;
+                currentUserLastSeenPrivacyLiveData.postValue(PublicProfileModel.PRIVACY_EVERYONE);
+                return currentUserLastSeenPrivacyLiveData;
+            }
+            if (!myUid.equals(listeningPrivacyUid) || currentUserPrivacyRegistration == null) {
+                if (currentUserPrivacyRegistration != null) {
+                    currentUserPrivacyRegistration.remove();
+                }
+                listeningPrivacyUid = myUid;
+                currentUserPrivacyRegistration = dataSource.listenUserLastSeenPrivacy(
+                        myUid,
+                        new FriendDataSource.ResultCallback<String>() {
+                            @Override
+                            public void onSuccess(@Nullable String level) {
+                                String normalized = PublicProfilePolicy.normalizePrivacyLevel(level);
+                                synchronized (privacyLock) {
+                                    lastSeenPrivacyCache.put(myUid, normalized);
+                                    lastSeenPrivacyFetchedAt.put(myUid, System.currentTimeMillis());
+                                    usersLastSeenPrivacyLiveData.postValue(new HashMap<>(lastSeenPrivacyCache));
+                                }
+                                currentUserLastSeenPrivacyLiveData.postValue(normalized);
+                            }
+
+                            @Override
+                            public void onError(@NonNull Exception error) {
+                                // Giữ giá trị hiện tại khi offline
+                            }
+                        }
+                );
+            }
+        }
+        return currentUserLastSeenPrivacyLiveData;
+    }
+
+    /**
+     * Quan sát realtime quyền riêng tư privacy.lastSeen của một người dùng đơn lẻ
+     * (tự gắn/gỡ Firestore SnapshotListener theo vòng đời LiveData).
+     */
+    @NonNull
+    public LiveData<String> observeUserLastSeenPrivacy(@NonNull String targetUid) {
+        return new LiveData<String>() {
+            @Nullable
+            private ListenerRegistration registration;
+
+            @Override
+            protected void onActive() {
+                super.onActive();
+                synchronized (privacyLock) {
+                    String cached = lastSeenPrivacyCache.get(targetUid);
+                    if (cached != null) {
+                        postValue(cached);
+                    }
+                }
+                if (registration == null) {
+                    registration = dataSource.listenUserLastSeenPrivacy(
+                            targetUid,
+                            new FriendDataSource.ResultCallback<String>() {
+                                @Override
+                                public void onSuccess(@Nullable String level) {
+                                    String normalized = PublicProfilePolicy.normalizePrivacyLevel(level);
+                                    synchronized (privacyLock) {
+                                        lastSeenPrivacyCache.put(targetUid, normalized);
+                                        lastSeenPrivacyFetchedAt.put(targetUid, System.currentTimeMillis());
+                                        usersLastSeenPrivacyLiveData.postValue(new HashMap<>(lastSeenPrivacyCache));
+                                    }
+                                    postValue(normalized);
+                                }
+
+                                @Override
+                                public void onError(@NonNull Exception error) {
+                                    // Giữ cache hiện tại khi offline
+                                }
+                            }
+                    );
+                }
+            }
+
+            @Override
+            protected void onInactive() {
+                super.onInactive();
+                if (registration != null) {
+                    registration.remove();
+                    registration = null;
+                }
+            }
+        };
+    }
+
+    /**
+     * Quan sát map quyền riêng tư privacy.lastSeen (uid -> EVERYONE/FRIENDS/NOBODY) đã đồng bộ.
+     */
+    @NonNull
+    public LiveData<Map<String, String>> getUsersLastSeenPrivacyMap() {
+        return usersLastSeenPrivacyLiveData;
+    }
+
+    /**
+     * Tải / làm mới quyền riêng tư privacy.lastSeen từ /users/{uid} cho danh sách UID
+     * (có bộ nhớ đệm 60 giây để tiết kiệm lượt đọc Firestore Spark Plan).
+     */
+    public void refreshUsersLastSeenPrivacy(@Nullable Collection<String> targetUids) {
+        observeCurrentUserLastSeenPrivacy();
+        if (targetUids == null || targetUids.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        List<String> staleUids = new ArrayList<>();
+        synchronized (privacyLock) {
+            for (String uid : targetUids) {
+                if (uid == null || uid.trim().isEmpty()) {
+                    continue;
+                }
+                String clean = uid.trim();
+                Long fetchedAt = lastSeenPrivacyFetchedAt.get(clean);
+                if (fetchedAt == null || (now - fetchedAt) >= PRIVACY_CACHE_TTL_MS) {
+                    if (!staleUids.contains(clean)) {
+                        staleUids.add(clean);
+                    }
+                }
+            }
+        }
+        if (staleUids.isEmpty()) {
+            return;
+        }
+        dataSource.fetchUsersLastSeenPrivacy(staleUids, new FriendDataSource.ResultCallback<Map<String, String>>() {
+            @Override
+            public void onSuccess(@Nullable Map<String, String> fetched) {
+                if (fetched == null) {
+                    return;
+                }
+                long completedAt = System.currentTimeMillis();
+                synchronized (privacyLock) {
+                    for (String requestedUid : staleUids) {
+                        String level = fetched.containsKey(requestedUid)
+                                ? fetched.get(requestedUid)
+                                : PublicProfileModel.PRIVACY_EVERYONE;
+                        lastSeenPrivacyCache.put(requestedUid, PublicProfilePolicy.normalizePrivacyLevel(level));
+                        lastSeenPrivacyFetchedAt.put(requestedUid, completedAt);
+                    }
+                    usersLastSeenPrivacyLiveData.postValue(new HashMap<>(lastSeenPrivacyCache));
+                }
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                // Giữ nguyên cache hiện tại khi offline
+            }
+        });
     }
 }

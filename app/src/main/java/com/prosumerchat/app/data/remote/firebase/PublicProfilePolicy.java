@@ -84,7 +84,9 @@ public final class PublicProfilePolicy {
 
     /**
      * Chuẩn hóa chuỗi quyền riêng tư (FR-07.04) về 1 trong 3 giá trị:
-     * EVERYONE | FRIENDS | NOBODY. Mặc định EVERYONE nếu thiếu/không hợp lệ.
+     * EVERYONE | FRIENDS | NOBODY.
+     * Hỗ trợ cả enum tiếng Anh (EVERYONE/FRIENDS/NOBODY) và nhãn tiếng Việt
+     * ("Mọi người" / "Chỉ bạn bè" / "Không ai cả"). Mặc định EVERYONE nếu thiếu/không hợp lệ.
      */
     @NonNull
     public static String normalizePrivacyLevel(@Nullable String raw) {
@@ -98,7 +100,36 @@ public final class PublicProfilePolicy {
         if (PublicProfileModel.PRIVACY_FRIENDS.equals(upper) || "CONTACTS".equals(upper)) {
             return PublicProfileModel.PRIVACY_FRIENDS;
         }
+        if (PublicProfileModel.PRIVACY_EVERYONE.equals(upper) || "ALL".equals(upper)) {
+            return PublicProfileModel.PRIVACY_EVERYONE;
+        }
+
+        String folded = FriendshipMapper.stripVietnameseDiacritics(raw);
+        if ("khong ai ca".equals(folded) || "khong ai".equals(folded)) {
+            return PublicProfileModel.PRIVACY_NOBODY;
+        }
+        if ("chi ban be".equals(folded) || "ban be".equals(folded)) {
+            return PublicProfileModel.PRIVACY_FRIENDS;
+        }
+        if ("moi nguoi".equals(folded)) {
+            return PublicProfileModel.PRIVACY_EVERYONE;
+        }
         return PublicProfileModel.PRIVACY_EVERYONE;
+    }
+
+    /**
+     * Đọc và chuẩn hóa trường privacy.lastSeen / privacy.lastSeenVisibility từ Map trường privacy của /users/{uid}.
+     */
+    @NonNull
+    public static String extractLastSeenPrivacy(@Nullable java.util.Map<?, ?> privacyMap) {
+        if (privacyMap == null) {
+            return PublicProfileModel.PRIVACY_EVERYONE;
+        }
+        Object raw = privacyMap.get("lastSeen");
+        if (!(raw instanceof String) || ((String) raw).trim().isEmpty()) {
+            raw = privacyMap.get("lastSeenVisibility");
+        }
+        return normalizePrivacyLevel(raw instanceof String ? (String) raw : null);
     }
 
     /**
@@ -114,6 +145,23 @@ public final class PublicProfilePolicy {
             return isFriend;
         }
         return true;
+    }
+
+    /**
+     * Hàm dùng chung cho FriendAdapter, ChatListAdapter, ChatDetailFragment và PublicProfileActivity
+     * kiểm tra quyền xem trạng thái Online / Last seen theo quy tắc đối xứng FR-07.04:
+     * - Nếu bản thân người xem đặt privacy.lastSeen = NOBODY ("Không ai cả") -> không xem được của bất kỳ ai.
+     * - Ngược lại áp dụng mức quyền riêng tư của đối phương (EVERYONE / FRIENDS / NOBODY) theo quan hệ bạn bè.
+     */
+    public static boolean canViewPresence(
+            @Nullable String viewerLastSeenVisibility,
+            @Nullable String targetLastSeenVisibility,
+            boolean isFriend
+    ) {
+        if (PublicProfileModel.PRIVACY_NOBODY.equals(normalizePrivacyLevel(viewerLastSeenVisibility))) {
+            return false;
+        }
+        return canViewByPrivacy(targetLastSeenVisibility, isFriend);
     }
 
     /**
@@ -148,5 +196,41 @@ public final class PublicProfilePolicy {
     @NonNull
     public static String buildDirectChatId(@NonNull String uidA, @NonNull String uidB) {
         return FriendshipMapper.buildPairId(uidA, uidB);
+    }
+
+    /**
+     * Trích xuất UID của đối phương từ chatId chuẩn 1-1 (minUid_maxUid).
+     * Trả về null nếu chatId không khớp quy ước hoặc không chứa currentUid.
+     */
+    @Nullable
+    public static String extractDirectChatPeerUid(@Nullable String chatId, @Nullable String currentUid) {
+        if (chatId == null || currentUid == null) {
+            return null;
+        }
+        String cleanChatId = chatId.trim();
+        String cleanMyUid = currentUid.trim();
+        if (cleanChatId.isEmpty() || cleanMyUid.isEmpty()) {
+            return null;
+        }
+        if (cleanChatId.startsWith("saved_") || cleanChatId.startsWith("grp_")) {
+            return null;
+        }
+        String prefix = cleanMyUid + "_";
+        if (cleanChatId.startsWith(prefix)) {
+            String peer = cleanChatId.substring(prefix.length());
+            if (!peer.isEmpty() && !peer.equals(cleanMyUid)
+                    && buildDirectChatId(cleanMyUid, peer).equals(cleanChatId)) {
+                return peer;
+            }
+        }
+        String suffix = "_" + cleanMyUid;
+        if (cleanChatId.endsWith(suffix)) {
+            String peer = cleanChatId.substring(0, cleanChatId.length() - suffix.length());
+            if (!peer.isEmpty() && !peer.equals(cleanMyUid)
+                    && buildDirectChatId(cleanMyUid, peer).equals(cleanChatId)) {
+                return peer;
+            }
+        }
+        return null;
     }
 }

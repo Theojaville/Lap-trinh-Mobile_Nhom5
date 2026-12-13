@@ -5,63 +5,65 @@
     android:layout_height="wrap_content"
     android:gravity="end"
     android:orientation="vertical"
-    android:paddingVertical="4dp">
+    android:paddingVertical="3dp">
 
+    <!-- Ảnh bo góc gọn gàng, không khung màu bao quanh + overlay gradient mờ cho trạng thái -->
     <com.google.android.material.card.MaterialCardView
-        android:layout_width="230dp"
-        android:layout_height="wrap_content"
-        app:cardBackgroundColor="@color/bubble_outgoing"
-        app:cardCornerRadius="14dp"
+        android:layout_width="228dp"
+        android:layout_height="196dp"
+        app:cardBackgroundColor="@android:color/transparent"
+        app:cardCornerRadius="18dp"
+        app:cardElevation="0dp"
         app:strokeWidth="0dp">
 
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="6dp">
+            android:layout_height="match_parent">
 
-            <FrameLayout
+            <ImageView
+                android:id="@+id/ivMessageImage"
                 android:layout_width="match_parent"
-                android:layout_height="190dp">
+                android:layout_height="match_parent"
+                android:contentDescription="@string/tab_images"
+                android:scaleType="centerCrop" />
 
-                <ImageView
-                    android:id="@+id/ivMessageImage"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:scaleType="centerCrop" />
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/progressImageUpload"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:max="100"
+                android:visibility="gone"
+                app:indicatorSize="44dp"
+                app:trackColor="#66FFFFFF" />
 
-                <com.google.android.material.progressindicator.CircularProgressIndicator
-                    android:id="@+id/progressImageUpload"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:max="100"
-                    android:visibility="gone"
-                    app:indicatorSize="44dp"
-                    app:trackColor="#66FFFFFF" />
+            <TextView
+                android:id="@+id/tvUploadPercent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:background="#88000000"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:visibility="gone" />
 
-                <TextView
-                    android:id="@+id/tvUploadPercent"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:background="#88000000"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="2dp"
-                    android:textColor="@android:color/white"
-                    android:textSize="11sp"
-                    android:visibility="gone" />
-            </FrameLayout>
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_gravity="bottom"
+                android:background="@drawable/bg_media_bottom_scrim" />
 
             <TextView
                 android:id="@+id/tvStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="end"
-                android:layout_marginTop="4dp"
-                android:paddingHorizontal="4dp"
-                android:textColor="@color/md_theme_onSurfaceVariant"
+                android:layout_gravity="bottom|end"
+                android:paddingEnd="10dp"
+                android:paddingBottom="8dp"
+                android:textColor="@android:color/white"
                 android:textSize="11sp" />
-        </LinearLayout>
+        </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
 </LinearLayout>

@@ -10,6 +10,7 @@ import com.prosumerchat.app.data.remote.CloudinaryConfig;
 import com.prosumerchat.app.databinding.ActivityDevDHubBinding;
 import com.prosumerchat.app.ui.avatar.AvatarCropActivity;
 import com.prosumerchat.app.ui.chat.MediaChatDemoActivity;
+import com.prosumerchat.app.ui.settings.SettingsActivity;
 import com.prosumerchat.app.ui.sharedmedia.SharedMediaActivity;
 import com.prosumerchat.app.ui.storage.StorageManagementActivity;
 
@@ -56,6 +57,10 @@ public class DevDHubActivity extends AppCompatActivity {
 
         binding.cardOpenStorage.setOnClickListener(v ->
                 startActivity(new Intent(this, StorageManagementActivity.class))
+        );
+
+        binding.cardOpenSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, SettingsActivity.class))
         );
     }
 }

@@ -7,17 +7,16 @@ import android.net.Uri;
 import android.provider.OpenableColumns;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 
-import com.prosumerchat.app.data.local.AppDatabase;
-import com.prosumerchat.app.data.local.dao.ChatDao;
-import com.prosumerchat.app.data.local.dao.MediaCacheDao;
-import com.prosumerchat.app.data.local.dao.MessageDao;
-import com.prosumerchat.app.data.local.dao.OutboxDao;
-import com.prosumerchat.app.data.local.entity.ChatEntity;
-import com.prosumerchat.app.data.local.entity.MessageEntity;
-import com.prosumerchat.app.data.local.entity.OutboxEntity;
+import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.local.room.ChatDao;
+import com.prosumerchat.app.data.local.room.dao.MediaCacheDao;
+import com.prosumerchat.app.data.local.room.MessageDao;
+import com.prosumerchat.app.data.local.room.OutboxDao;
+import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
+import com.prosumerchat.app.data.local.room.OutboxEntity;
 import com.prosumerchat.app.data.remote.CloudinaryConfig;
 import com.prosumerchat.app.data.remote.FirestoreMediaMessageService;
 import com.prosumerchat.app.data.remote.MediaDeduplicationRepository;
@@ -26,7 +25,8 @@ import com.prosumerchat.app.media.cache.MediaCacheManager;
 import com.prosumerchat.app.media.file.FileValidator;
 import com.prosumerchat.app.media.image.ImageCompressor;
 import com.prosumerchat.app.media.voice.VoiceRecorderManager;
-import com.prosumerchat.app.outbox.OutboxSyncWorker;
+import com.prosumerchat.app.security.TinkKeysetManager;
+import com.prosumerchat.app.util.AppExecutors;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -56,7 +56,7 @@ public final class MediaRepositoryImpl implements MediaRepository {
 
     private MediaRepositoryImpl(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
-        this.db = AppDatabase.getInstance(this.appContext);
+        this.db = obtainDatabaseSafely(this.appContext);
         this.messageDao = db.messageDao();
         this.outboxDao = db.outboxDao();
         this.chatDao = db.chatDao();
@@ -64,6 +64,22 @@ public final class MediaRepositoryImpl implements MediaRepository {
         this.cacheManager = new MediaCacheManager(this.appContext);
         this.dedupRepository = new MediaDeduplicationRepository();
         this.firestoreService = new FirestoreMediaMessageService();
+    }
+
+    @NonNull
+    private static AppDatabase obtainDatabaseSafely(@NonNull Context appCtx) {
+        if (!AppExecutors.isMainThread()) {
+            TinkKeysetManager.initialize(appCtx);
+            return AppDatabase.getInstance(appCtx);
+        }
+        try {
+            return AppExecutors.getInstance().diskIO().submit(() -> {
+                TinkKeysetManager.initialize(appCtx);
+                return AppDatabase.getInstance(appCtx);
+            }).get();
+        } catch (Exception e) {
+            throw new IllegalStateException("Không thể khởi tạo AppDatabase trên diskIO", e);
+        }
     }
 
     @NonNull
@@ -86,30 +102,16 @@ public final class MediaRepositoryImpl implements MediaRepository {
         ioExecutor.execute(() -> {
             ensureChatExists(chatId);
             long now = System.currentTimeMillis();
-            long seq = messageDao.getMaxLocalSeq(chatId) + 1L;
             String msgId = UUID.randomUUID().toString();
 
-            MessageEntity msg = new MessageEntity(msgId, chatId, senderId, "TEXT", "PENDING");
-            msg.senderName = senderName;
-            msg.content = textContent;
-            msg.localSeq = seq;
-            msg.timestamp = now;
+            MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, textContent, now, "PENDING");
 
             OutboxEntity outbox = new OutboxEntity(
-                    UUID.randomUUID().toString(),
-                    msgId,
-                    chatId,
-                    seq,
-                    "SEND",
-                    "QUEUED"
+                    msgId, chatId, 0L, "SEND_TEXT", textContent, "PENDING", 0, 0L, 0L
             );
 
-            db.runInTransaction(() -> {
-                messageDao.upsert(msg);
-                outboxDao.upsert(outbox);
-                chatDao.updateLastMessage(chatId, textContent, senderName, now);
-            });
-            OutboxSyncWorker.enqueue(appContext);
+            messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
+            OutboxScheduler.enqueueOneTimeSync(appContext);
         });
     }
 
@@ -132,7 +134,7 @@ public final class MediaRepositoryImpl implements MediaRepository {
         ioExecutor.execute(() -> {
             try {
                 ChatEntity chat = ensureChatExists(chatId);
-                boolean pinOffline = chat.isWorkTab;
+                boolean pinOffline = chat.isWorkTab();
                 int queuedCount = 0;
 
                 for (Uri uri : imageUris) {
@@ -141,51 +143,34 @@ public final class MediaRepositoryImpl implements MediaRepository {
 
                     String msgId = UUID.randomUUID().toString();
                     File cachedFile = cacheManager.storeInCache(
-                            msgId,
-                            null,
-                            chatId,
-                            "IMAGE",
-                            compressed.outputFile,
-                            "image.webp",
-                            pinOffline
+                            msgId, null, chatId, "IMAGE",
+                            compressed.outputFile, "image.webp", pinOffline
                     );
 
                     long now = System.currentTimeMillis();
-                    long seq = messageDao.getMaxLocalSeq(chatId) + 1L;
+                    String preview = isHdMode ? "[Ảnh HD]" : "[Hình ảnh]";
 
-                    MessageEntity msg = new MessageEntity(msgId, chatId, senderId, "IMAGE", "PENDING");
-                    msg.senderName = senderName;
-                    msg.content = isHdMode ? "[Ảnh HD]" : "[Hình ảnh]";
-                    msg.thumbnailBase64 = compressed.thumbnailBase64;
-                    msg.localCachePath = cachedFile.getAbsolutePath();
-                    msg.fileName = cachedFile.getName();
-                    msg.fileSize = compressed.fileSize;
-                    msg.mimeType = "image/webp";
-                    msg.localSeq = seq;
-                    msg.timestamp = now;
+                    MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, preview, now, "UPLOADING");
+                    msg.setType("IMAGE");
+                    msg.setThumbnailBase64(compressed.thumbnailBase64);
+                    msg.setLocalCachePath(cachedFile.getAbsolutePath());
+                    msg.setFileName(cachedFile.getName());
+                    msg.setFileSize(compressed.fileSize);
+                    msg.setMimeType("image/webp");
 
                     OutboxEntity outbox = new OutboxEntity(
-                            UUID.randomUUID().toString(),
-                            msgId,
-                            chatId,
-                            seq,
-                            "UPLOAD",
-                            "QUEUED"
+                            msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
                     );
-                    outbox.localFilePath = cachedFile.getAbsolutePath();
-                    outbox.mimeType = "image/webp";
-                    outbox.resourceType = CloudinaryConfig.RESOURCE_IMAGE;
-                    outbox.isHdImage = isHdMode;
+                    outbox.setLocalFilePath(cachedFile.getAbsolutePath());
+                    outbox.setMimeType("image/webp");
+                    outbox.setResourceType(CloudinaryConfig.RESOURCE_IMAGE);
+                    outbox.setHdImage(isHdMode);
 
-                    db.runInTransaction(() -> {
-                        messageDao.upsert(msg);
-                        outboxDao.upsert(outbox);
-                        chatDao.updateLastMessage(chatId, "[Hình ảnh]", senderName, now);
-                    });
+                    messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
                     queuedCount++;
                 }
 
-                OutboxSyncWorker.enqueue(appContext);
+                OutboxScheduler.enqueueOneTimeSync(appContext);
                 callback.onQueued(queuedCount);
             } catch (Exception e) {
                 callback.onRejected("Không thể xử lý ảnh: " + e.getMessage());
@@ -216,52 +201,93 @@ public final class MediaRepositoryImpl implements MediaRepository {
                 ChatEntity chat = ensureChatExists(chatId);
                 String msgId = UUID.randomUUID().toString();
                 File cachedFile = cacheManager.storeInCache(
-                        msgId,
-                        null,
-                        chatId,
-                        "FILE",
-                        tempFile,
-                        fileName,
-                        chat.isWorkTab
+                        msgId, null, chatId, "FILE", tempFile, fileName, chat.isWorkTab()
                 );
                 //noinspection ResultOfMethodCallIgnored
                 tempFile.delete();
 
                 long now = System.currentTimeMillis();
-                long seq = messageDao.getMaxLocalSeq(chatId) + 1L;
+                String resolvedMime = mimeType != null ? mimeType : "application/octet-stream";
 
-                MessageEntity msg = new MessageEntity(msgId, chatId, senderId, "FILE", "PENDING");
-                msg.senderName = senderName;
-                msg.content = fileName;
-                msg.localCachePath = cachedFile.getAbsolutePath();
-                msg.fileName = fileName;
-                msg.fileSize = cachedFile.length();
-                msg.mimeType = mimeType != null ? mimeType : "application/octet-stream";
-                msg.localSeq = seq;
-                msg.timestamp = now;
+                MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, fileName, now, "UPLOADING");
+                msg.setType("FILE");
+                msg.setLocalCachePath(cachedFile.getAbsolutePath());
+                msg.setFileName(fileName);
+                msg.setFileSize(cachedFile.length());
+                msg.setMimeType(resolvedMime);
 
                 OutboxEntity outbox = new OutboxEntity(
-                        UUID.randomUUID().toString(),
-                        msgId,
-                        chatId,
-                        seq,
-                        "UPLOAD",
-                        "QUEUED"
+                        msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
                 );
-                outbox.localFilePath = cachedFile.getAbsolutePath();
-                outbox.mimeType = msg.mimeType;
-                outbox.resourceType = CloudinaryConfig.RESOURCE_RAW;
+                outbox.setLocalFilePath(cachedFile.getAbsolutePath());
+                outbox.setMimeType(resolvedMime);
+                outbox.setResourceType(CloudinaryConfig.RESOURCE_RAW);
 
-                db.runInTransaction(() -> {
-                    messageDao.upsert(msg);
-                    outboxDao.upsert(outbox);
-                    chatDao.updateLastMessage(chatId, "[Tệp] " + fileName, senderName, now);
-                });
+                messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
 
-                OutboxSyncWorker.enqueue(appContext);
+                OutboxScheduler.enqueueOneTimeSync(appContext);
                 callback.onQueued(1);
             } catch (Exception e) {
                 callback.onRejected("Không thể gửi tệp: " + e.getMessage());
+            }
+        });
+    }
+
+    @Override
+    public void sendVideo(@NonNull String chatId,
+                          @NonNull String senderId,
+                          @NonNull String senderName,
+                          @NonNull Uri videoUri,
+                          @NonNull EnqueueCallback callback) {
+        ioExecutor.execute(() -> {
+            try {
+                String fileName = queryDisplayName(videoUri);
+                String mimeType = appContext.getContentResolver().getType(videoUri);
+                String resolvedMime = (mimeType != null && !mimeType.trim().isEmpty()) ? mimeType : "video/mp4";
+                File tempFile = copyUriToTempFile(videoUri, fileName);
+
+                if (tempFile.length() <= 0L) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tempFile.delete();
+                    callback.onRejected("Video rỗng hoặc không đọc được");
+                    return;
+                }
+                if (tempFile.length() > CloudinaryConfig.MAX_FREE_TIER_FILE_BYTES) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tempFile.delete();
+                    callback.onRejected("Video vượt quá giới hạn 10 MB");
+                    return;
+                }
+
+                ChatEntity chat = ensureChatExists(chatId);
+                String msgId = UUID.randomUUID().toString();
+                File cachedFile = cacheManager.storeInCache(
+                        msgId, null, chatId, "VIDEO", tempFile, fileName, chat.isWorkTab()
+                );
+                //noinspection ResultOfMethodCallIgnored
+                tempFile.delete();
+
+                long now = System.currentTimeMillis();
+                MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, "[Video] " + fileName, now, "UPLOADING");
+                msg.setType("VIDEO");
+                msg.setLocalCachePath(cachedFile.getAbsolutePath());
+                msg.setFileName(fileName);
+                msg.setFileSize(cachedFile.length());
+                msg.setMimeType(resolvedMime);
+
+                OutboxEntity outbox = new OutboxEntity(
+                        msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
+                );
+                outbox.setLocalFilePath(cachedFile.getAbsolutePath());
+                outbox.setMimeType(resolvedMime);
+                outbox.setResourceType(CloudinaryConfig.RESOURCE_VIDEO);
+
+                messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
+
+                OutboxScheduler.enqueueOneTimeSync(appContext);
+                callback.onQueued(1);
+            } catch (Exception e) {
+                callback.onRejected("Không thể gửi video: " + e.getMessage());
             }
         });
     }
@@ -277,49 +303,31 @@ public final class MediaRepositoryImpl implements MediaRepository {
                 ChatEntity chat = ensureChatExists(chatId);
                 String msgId = UUID.randomUUID().toString();
                 File cachedFile = cacheManager.storeInCache(
-                        msgId,
-                        null,
-                        chatId,
-                        "VOICE",
-                        recording.audioFile,
-                        recording.audioFile.getName(),
-                        chat.isWorkTab
+                        msgId, null, chatId, "VOICE",
+                        recording.audioFile, recording.audioFile.getName(), chat.isWorkTab()
                 );
 
                 long now = System.currentTimeMillis();
-                long seq = messageDao.getMaxLocalSeq(chatId) + 1L;
 
-                MessageEntity msg = new MessageEntity(msgId, chatId, senderId, "VOICE", "PENDING");
-                msg.senderName = senderName;
-                msg.content = "[Tin nhắn thoại]";
-                msg.localCachePath = cachedFile.getAbsolutePath();
-                msg.fileName = cachedFile.getName();
-                msg.fileSize = cachedFile.length();
-                msg.mimeType = "audio/mp4";
-                msg.voiceDurationMs = recording.durationMs;
-                msg.waveformData = recording.waveformData;
-                msg.localSeq = seq;
-                msg.timestamp = now;
+                MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, "[Tin nhắn thoại]", now, "UPLOADING");
+                msg.setType("VOICE");
+                msg.setLocalCachePath(cachedFile.getAbsolutePath());
+                msg.setFileName(cachedFile.getName());
+                msg.setFileSize(cachedFile.length());
+                msg.setMimeType("audio/mp4");
+                msg.setVoiceDurationMs(recording.durationMs);
+                msg.setWaveformData(recording.waveformData);
 
                 OutboxEntity outbox = new OutboxEntity(
-                        UUID.randomUUID().toString(),
-                        msgId,
-                        chatId,
-                        seq,
-                        "UPLOAD",
-                        "QUEUED"
+                        msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
                 );
-                outbox.localFilePath = cachedFile.getAbsolutePath();
-                outbox.mimeType = "audio/mp4";
-                outbox.resourceType = CloudinaryConfig.RESOURCE_VIDEO;
+                outbox.setLocalFilePath(cachedFile.getAbsolutePath());
+                outbox.setMimeType("audio/mp4");
+                outbox.setResourceType(CloudinaryConfig.RESOURCE_VIDEO);
 
-                db.runInTransaction(() -> {
-                    messageDao.upsert(msg);
-                    outboxDao.upsert(outbox);
-                    chatDao.updateLastMessage(chatId, "[Tin nhắn thoại]", senderName, now);
-                });
+                messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
 
-                OutboxSyncWorker.enqueue(appContext);
+                OutboxScheduler.enqueueOneTimeSync(appContext);
                 callback.onQueued(1);
             } catch (Exception e) {
                 callback.onRejected("Không thể lưu tin nhắn thoại: " + e.getMessage());
@@ -330,11 +338,11 @@ public final class MediaRepositoryImpl implements MediaRepository {
     @Override
     public void retryMessage(@NonNull String messageId) {
         ioExecutor.execute(() -> {
-            OutboxEntity outbox = outboxDao.getByMessageIdSync(messageId);
+            OutboxEntity outbox = outboxDao.getByClientTempIdSync(messageId);
             if (outbox != null) {
-                outboxDao.updateRetry(outbox.id, "QUEUED", 0, 0L);
-                messageDao.updateStatus(messageId, "PENDING");
-                OutboxSyncWorker.enqueue(appContext);
+                outboxDao.updateAttemptState(messageId, "PENDING", 0, 0L, 0L);
+                messageDao.updateOutboxAttempt(messageId, "PENDING", 0, 0L);
+                OutboxScheduler.enqueueOneTimeSync(appContext);
             }
         });
     }
@@ -342,12 +350,12 @@ public final class MediaRepositoryImpl implements MediaRepository {
     @Override
     public void recallMediaMessage(@NonNull String messageId) {
         ioExecutor.execute(() -> {
-            MessageEntity msg = messageDao.getByIdSync(messageId);
-            if (msg == null || msg.isRecalled) {
+            MessageEntity msg = messageDao.getMessageByIdSync(messageId);
+            if (msg == null || msg.isRecalled()) {
                 return;
             }
-            String mediaId = msg.mediaId;
-            String localPath = msg.localCachePath;
+            String mediaId = msg.getMediaId();
+            String localPath = msg.getLocalCachePath();
 
             messageDao.markRecalled(messageId);
             cacheDao.deleteByKey(messageId);
@@ -360,7 +368,7 @@ public final class MediaRepositoryImpl implements MediaRepository {
             }
 
             try {
-                firestoreService.recallMediaMessageBlocking(msg.chatId, messageId);
+                firestoreService.recallMediaMessageBlocking(msg.getChatId(), messageId);
                 if (mediaId != null && !mediaId.isEmpty()) {
                     dedupRepository.decrementRefCountBlocking(mediaId);
                 }
@@ -377,55 +385,51 @@ public final class MediaRepositoryImpl implements MediaRepository {
         ioExecutor.execute(() -> {
             ensureChatExists(targetChatId);
             long now = System.currentTimeMillis();
-            long seq = messageDao.getMaxLocalSeq(targetChatId) + 1L;
+            long seq = messageDao.getMaxLocalSeqSync(targetChatId) + 1L;
             String newId = UUID.randomUUID().toString();
 
-            MessageEntity forwarded = new MessageEntity(newId, targetChatId, senderId, sourceMessage.type, "PENDING");
-            forwarded.senderName = senderName;
-            forwarded.content = sourceMessage.content;
-            forwarded.mediaId = sourceMessage.mediaId;
-            forwarded.mediaUrl = sourceMessage.mediaUrl;
-            forwarded.thumbnailBase64 = sourceMessage.thumbnailBase64;
-            forwarded.localCachePath = sourceMessage.localCachePath;
-            forwarded.fileName = sourceMessage.fileName;
-            forwarded.fileSize = sourceMessage.fileSize;
-            forwarded.mimeType = sourceMessage.mimeType;
-            forwarded.voiceDurationMs = sourceMessage.voiceDurationMs;
-            forwarded.waveformData = sourceMessage.waveformData;
-            forwarded.localSeq = seq;
-            forwarded.timestamp = now;
-
-            // Tái sử dụng mediaId/mediaUrl nên kind = "SEND" (không upload lại Cloudinary)
-            OutboxEntity outbox = new OutboxEntity(
-                    UUID.randomUUID().toString(),
-                    newId,
-                    targetChatId,
-                    seq,
-                    "SEND",
-                    "QUEUED"
+            MessageEntity forwarded = new MessageEntity(
+                    newId, targetChatId, senderId, senderName, sourceMessage.getContent(), now, "PENDING"
             );
-            outbox.mediaId = sourceMessage.mediaId;
-            outbox.mediaUrl = sourceMessage.mediaUrl;
+            forwarded.setType(sourceMessage.getType());
+            forwarded.setMediaId(sourceMessage.getMediaId());
+            forwarded.setMediaUrl(sourceMessage.getMediaUrl());
+            forwarded.setThumbnailBase64(sourceMessage.getThumbnailBase64());
+            forwarded.setLocalCachePath(sourceMessage.getLocalCachePath());
+            forwarded.setFileName(sourceMessage.getFileName());
+            forwarded.setFileSize(sourceMessage.getFileSize());
+            forwarded.setMimeType(sourceMessage.getMimeType());
+            forwarded.setVoiceDurationMs(sourceMessage.getVoiceDurationMs());
+            forwarded.setWaveformData(sourceMessage.getWaveformData());
+            forwarded.setLocalSeq(seq);
 
-            db.runInTransaction(() -> {
-                messageDao.upsert(forwarded);
-                outboxDao.upsert(outbox);
-            });
+            // Tái sử dụng mediaId/mediaUrl, không upload lại Cloudinary.
+            // LƯU Ý: enum `kind` hiện chỉ có SEND_TEXT | UPLOAD_MEDIA — dùng SEND_TEXT vì
+            // không cần upload. Cần xác nhận lại với OutboxWorker rằng nó xử lý đúng khi
+            // SEND_TEXT nhưng có mediaId/mediaUrl kèm theo (tức "gửi thẳng, không upload").
+            OutboxEntity outbox = new OutboxEntity(
+                    newId, targetChatId, 0L, "SEND_TEXT", sourceMessage.getContent(), "PENDING", 0, 0L, 0L
+            );
+            outbox.setMediaId(sourceMessage.getMediaId());
+            outbox.setMediaUrl(sourceMessage.getMediaUrl());
 
-            if (sourceMessage.mediaId != null && !sourceMessage.mediaId.isEmpty()) {
+            messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, forwarded, outbox);
+
+            String sourceMediaId = sourceMessage.getMediaId();
+            if (sourceMediaId != null && !sourceMediaId.isEmpty()) {
                 try {
-                    dedupRepository.incrementRefCountBlocking(sourceMessage.mediaId);
+                    dedupRepository.incrementRefCountBlocking(sourceMediaId);
                 } catch (Exception ignored) {
                 }
             }
-            OutboxSyncWorker.enqueue(appContext);
+            OutboxScheduler.enqueueOneTimeSync(appContext);
         });
     }
 
     @NonNull
     @Override
     public LiveData<List<MessageEntity>> observeMessages(@NonNull String chatId) {
-        return messageDao.observeMessagesByChat(chatId);
+        return messageDao.getMessagesForChat(chatId);
     }
 
     @NonNull
@@ -456,16 +460,31 @@ public final class MediaRepositoryImpl implements MediaRepository {
         );
     }
 
+    private void updateChatLastMessage(@NonNull String chatId, @NonNull String preview,
+                                       @NonNull String senderName, long timestamp) {
+        ChatEntity chat = chatDao.getChatByIdSync(chatId);
+        if (chat != null) {
+            chat.setLastMessagePreview(preview);
+            chat.setLastMessageSenderName(senderName);
+            chat.setLastMessageTimestamp(timestamp);
+            chat.setUpdatedAt(timestamp);
+            chatDao.update(chat);
+        }
+    }
+
     @NonNull
     private ChatEntity ensureChatExists(@NonNull String chatId) {
         ChatEntity existing = chatDao.getChatByIdSync(chatId);
         if (existing != null) {
             return existing;
         }
-        ChatEntity created = new ChatEntity(chatId, "DIRECT");
-        created.title = "Demo Media Chat";
-        created.updatedAt = System.currentTimeMillis();
-        chatDao.upsert(created);
+        long now = System.currentTimeMillis();
+        ChatEntity created = new ChatEntity(
+                chatId, "DIRECT", "Demo Media Chat", null,
+                "", "", now, 0,
+                false, false, false, false, false, false, now
+        );
+        chatDao.insert(created);
         return created;
     }
 

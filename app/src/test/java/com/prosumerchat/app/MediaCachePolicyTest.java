@@ -4,7 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import com.prosumerchat.app.data.local.entity.MediaCacheEntity;
+import com.prosumerchat.app.data.local.room.entity.MediaCacheEntity;
 import com.prosumerchat.app.media.cache.MediaCachePolicy;
 
 import org.junit.Test;

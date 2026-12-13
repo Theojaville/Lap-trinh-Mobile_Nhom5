@@ -94,4 +94,40 @@
     <color name="chart_file">#E37400</color>
     <color name="chart_voice">#1E8E3E</color>
     <color name="chart_pinned">#7B1FA2</color>
+
+    <!-- ── Profile Avatar deterministic gradient palette ── -->
+    <color name="profile_grad_0_start">#42A5F5</color>
+    <color name="profile_grad_0_end">#1565C0</color>
+    <color name="profile_grad_1_start">#AB47BC</color>
+    <color name="profile_grad_1_end">#6A1B9A</color>
+    <color name="profile_grad_2_start">#26A69A</color>
+    <color name="profile_grad_2_end">#00695C</color>
+    <color name="profile_grad_3_start">#FFA726</color>
+    <color name="profile_grad_3_end">#E65100</color>
+    <color name="profile_grad_4_start">#EC407A</color>
+    <color name="profile_grad_4_end">#AD1457</color>
+
+    <!-- ── Main Toolbar Custom Dropdown Card PopupWindow (Light theme) ── -->
+    <color name="popup_menu_background">#FFFFFF</color>
+    <color name="popup_menu_text">#191C20</color>
+    <color name="popup_menu_divider">#E0E3EB</color>
+
+    <!-- ── Chat screen Instagram-style palette (Light theme) ── -->
+    <color name="chat_background">#FFFFFF</color>
+    <color name="chat_bubble_sent">#3897F0</color>
+    <color name="chat_bubble_sent_text">#FFFFFF</color>
+    <color name="chat_bubble_received">#F0F0F0</color>
+    <color name="chat_bubble_received_text">#000000</color>
+    <color name="chat_input_bar_background">#FFFFFF</color>
+    <color name="chat_input_field_background">#F0F0F0</color>
+    <color name="chat_input_text">#000000</color>
+    <color name="chat_input_hint">#8A8A8A</color>
+    <color name="chat_icon_tint">#262626</color>
+    <color name="chat_attach_popup_background">#FFFFFF</color>
+    <color name="chat_attach_icon_circle_bg">#F0F0F0</color>
+    <color name="chat_attach_popup_text">#191C20</color>
+    <color name="chat_popup_stroke">#E0E3EB</color>
+    <color name="chat_timestamp_text">#8A8A8A</color>
+    <color name="chat_sent_meta_text">#CCFFFFFF</color>
+    <color name="chat_divider">#E6E6E6</color>
 </resources>

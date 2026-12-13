@@ -1,6 +1,9 @@
 package com.prosumerchat.app.data.repository;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -14,17 +17,21 @@ import com.prosumerchat.app.data.local.room.ChatDao;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.ChatMemberDao;
 import com.prosumerchat.app.data.local.room.ChatMemberEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.PinnedMessageDao;
 import com.prosumerchat.app.data.local.room.PinnedMessageEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.GroupDataSource;
 import com.prosumerchat.app.data.remote.firebase.GroupRbacPolicy;
 import com.prosumerchat.app.data.remote.firebase.UserSearchModel;
+import com.prosumerchat.app.media.image.AvatarUploadManager;
 import com.prosumerchat.app.util.AppExecutors;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 
 /**
@@ -36,6 +43,7 @@ public class GroupRepository {
 
     private final Context appContext;
     private final GroupDataSource dataSource;
+    private final AvatarUploadManager avatarUploadManager;
     private final Executor ioExecutor;
 
     public static GroupRepository getInstance(@NonNull Context context) {
@@ -60,6 +68,7 @@ public class GroupRepository {
     ) {
         this.appContext = appContext;
         this.dataSource = dataSource;
+        this.avatarUploadManager = new AvatarUploadManager(appContext);
         this.ioExecutor = ioExecutor;
     }
 
@@ -111,6 +120,15 @@ public class GroupRepository {
             @NonNull List<String> selectedFriendUids,
             @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
     ) {
+        createGroupChat(groupTitle, null, selectedFriendUids, callback);
+    }
+
+    public void createGroupChat(
+            @NonNull String groupTitle,
+            @Nullable Uri avatarUri,
+            @NonNull List<String> selectedFriendUids,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
         String uid = getCurrentUserId();
         if (uid == null) {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_SIGN_IN_REQUIRED));
@@ -122,10 +140,37 @@ public class GroupRepository {
             return;
         }
 
+        if (avatarUri != null) {
+            String folderKey = "group_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+            uploadGroupAvatarFromUri(avatarUri, folderKey, new FriendDataSource.ResultCallback<String>() {
+                @Override
+                public void onSuccess(@Nullable String secureUrl) {
+                    createGroupChatWithAvatarUrl(uid, normalizedTitle, secureUrl, selectedFriendUids, callback);
+                }
+
+                @Override
+                public void onError(@NonNull Exception error) {
+                    callback.onError(error);
+                }
+            });
+            return;
+        }
+
+        createGroupChatWithAvatarUrl(uid, normalizedTitle, null, selectedFriendUids, callback);
+    }
+
+    private void createGroupChatWithAvatarUrl(
+            @NonNull String uid,
+            @NonNull String normalizedTitle,
+            @Nullable String avatarUrl,
+            @NonNull List<String> selectedFriendUids,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
         dataSource.createGroupChat(
                 uid,
                 getCurrentUserDisplayName(),
                 normalizedTitle,
+                avatarUrl,
                 selectedFriendUids,
                 new FriendDataSource.ResultCallback<ChatEntity>() {
                     @Override
@@ -133,7 +178,7 @@ public class GroupRepository {
                         if (chat != null) {
                             ioExecutor.execute(() -> {
                                 AppDatabase db = AppDatabase.getInstance(appContext);
-                                db.chatDao().insert(chat);
+                                db.chatDao().upsertPreservingMessages(chat);
                                 List<ChatMemberEntity> members = new ArrayList<>();
                                 members.add(new ChatMemberEntity(
                                         chat.getChatId(),
@@ -165,6 +210,57 @@ public class GroupRepository {
                     }
                 }
         );
+    }
+
+    /**
+     * Cắt vuông 1:1, nén WebP và upload ảnh đại diện nhóm lên Cloudinary theo pattern AvatarUploadManager (không chạy I/O trên Main Thread).
+     */
+    private void uploadGroupAvatarFromUri(
+            @NonNull Uri imageUri,
+            @NonNull String folderKey,
+            @NonNull FriendDataSource.ResultCallback<String> callback
+    ) {
+        ioExecutor.execute(() -> {
+            try (InputStream is = appContext.getContentResolver().openInputStream(imageUri)) {
+                if (is == null) {
+                    callback.onError(new IllegalStateException("Cannot open selected image"));
+                    return;
+                }
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = 2;
+                Bitmap decoded = BitmapFactory.decodeStream(is, null, opts);
+                if (decoded == null) {
+                    callback.onError(new IllegalStateException("Cannot decode selected image"));
+                    return;
+                }
+                int size = Math.min(decoded.getWidth(), decoded.getHeight());
+                int x = (decoded.getWidth() - size) / 2;
+                int y = (decoded.getHeight() - size) / 2;
+                Bitmap square = Bitmap.createBitmap(decoded, x, y, size, size);
+                if (square != decoded) {
+                    decoded.recycle();
+                }
+
+                avatarUploadManager.uploadCroppedAvatar(folderKey, square, new AvatarUploadManager.AvatarUploadCallback() {
+                    @Override
+                    public void onProgress(int percent) {
+                        // Tiến độ hiển thị qua LinearProgressIndicator indeterminate
+                    }
+
+                    @Override
+                    public void onSuccess(@NonNull String secureUrl, @NonNull String publicId) {
+                        callback.onSuccess(secureUrl);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        callback.onError(new IllegalStateException(errorMessage));
+                    }
+                });
+            } catch (Exception e) {
+                callback.onError(e);
+            }
+        });
     }
 
     @Nullable
@@ -210,7 +306,26 @@ public class GroupRepository {
             AppDatabase db = AppDatabase.getInstance(appContext);
             ChatDao chatDao = db.chatDao();
             ChatMemberDao memberDao = db.chatMemberDao();
-            chatDao.insert(chat);
+
+            ChatEntity existing = chatDao.getChatByIdSync(chat.getChatId());
+            if (existing != null) {
+                chat.setPinned(existing.isPinned());
+                chat.setMuted(existing.isMuted());
+                chat.setArchived(existing.isArchived());
+                chat.setWorkTab(existing.isWorkTab());
+                chat.setUnreadCount(existing.getUnreadCount());
+                if (existing.getLastMessageTimestamp() > chat.getLastMessageTimestamp()) {
+                    chat.setLastMessagePreview(existing.getLastMessagePreview());
+                    chat.setLastMessageSenderName(existing.getLastMessageSenderName());
+                    chat.setLastMessageTimestamp(existing.getLastMessageTimestamp());
+                }
+            }
+            // FR-04.02: Nhóm chat luôn văn bản thường
+            if ("GROUP".equals(chat.getType())) {
+                chat.setSecureMode(false);
+            }
+
+            chatDao.upsertPreservingMessages(chat);
             memberDao.deleteAllForChat(chat.getChatId());
             if (!members.isEmpty()) {
                 memberDao.insertAll(members);
@@ -250,6 +365,81 @@ public class GroupRepository {
             return;
         }
         dataSource.updateGroupTitle(chatId, normalized, callback);
+    }
+
+    /**
+     * OWNER cập nhật ảnh đại diện nhóm (upload Cloudinary -> ghi Firestore -> cập nhật Room).
+     */
+    public void updateGroupAvatar(
+            @NonNull String chatId,
+            @NonNull Uri imageUri,
+            @NonNull FriendDataSource.ResultCallback<String> callback
+    ) {
+        uploadGroupAvatarFromUri(imageUri, "group_" + chatId, new FriendDataSource.ResultCallback<String>() {
+            @Override
+            public void onSuccess(@Nullable String secureUrl) {
+                if (secureUrl == null || secureUrl.trim().isEmpty()) {
+                    callback.onError(new IllegalStateException("Empty Cloudinary URL"));
+                    return;
+                }
+                dataSource.updateGroupAvatar(chatId, secureUrl, new FriendDataSource.ResultCallback<Void>() {
+                    @Override
+                    public void onSuccess(@Nullable Void data) {
+                        ioExecutor.execute(() -> {
+                            AppDatabase db = AppDatabase.getInstance(appContext);
+                            ChatEntity existing = db.chatDao().getChatByIdSync(chatId);
+                            if (existing != null) {
+                                existing.setAvatarUrl(secureUrl);
+                                existing.setUpdatedAt(System.currentTimeMillis());
+                                db.chatDao().update(existing);
+                            }
+                        });
+                        callback.onSuccess(secureUrl);
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception error) {
+                        callback.onError(error);
+                    }
+                });
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
+    }
+
+    /**
+     * FR-04.01: OWNER hoặc MODERATOR xóa/thu hồi tin nhắn vi phạm trong nhóm.
+     */
+    public void deleteViolatingMessage(
+            @NonNull String chatId,
+            @NonNull String messageId,
+            @NonNull String recalledPlaceholder,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        dataSource.deleteViolatingMessage(chatId, messageId, recalledPlaceholder, new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                ioExecutor.execute(() -> {
+                    AppDatabase db = AppDatabase.getInstance(appContext);
+                    MessageEntity existing = db.messageDao().getMessageByIdSync(messageId);
+                    if (existing != null) {
+                        existing.setContent(recalledPlaceholder);
+                        db.messageDao().update(existing);
+                    }
+                    db.pinnedMessageDao().deletePin(chatId, messageId);
+                });
+                callback.onSuccess(null);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
     }
 
     public void setAnnouncementOnly(

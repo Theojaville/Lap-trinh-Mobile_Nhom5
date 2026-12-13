@@ -10,11 +10,13 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
+import com.prosumerchat.app.data.repository.ChatRepository;
 import com.prosumerchat.app.data.repository.PublicProfileRepository;
 
 import java.util.Collections;
@@ -27,17 +29,22 @@ import java.util.Collections;
 public class PublicProfileViewModel extends AndroidViewModel {
 
     private final PublicProfileRepository repository;
+    private final ChatRepository chatRepository;
 
     private final MutableLiveData<String> targetUidLiveData = new MutableLiveData<>();
     private final MutableLiveData<PublicProfileModel> profileLiveData = new MutableLiveData<>();
     private final MutableLiveData<Boolean> loadingLiveData = new MutableLiveData<>(false);
     private final MutableLiveData<UiMessage> feedbackMessageLiveData = new MutableLiveData<>(null);
     private final MutableLiveData<Boolean> blockedEventLiveData = new MutableLiveData<>(false);
+    private final MutableLiveData<ChatEntity> openChatEventLiveData = new MutableLiveData<>(null);
     private final LiveData<PresenceModel> presenceLiveData;
+    private final LiveData<String> currentUserLastSeenPrivacyLiveData;
 
     public PublicProfileViewModel(@NonNull Application application) {
         super(application);
         this.repository = PublicProfileRepository.getInstance(application);
+        this.chatRepository = ChatRepository.getInstance(application);
+        this.currentUserLastSeenPrivacyLiveData = repository.observeCurrentUserLastSeenPrivacy();
         this.presenceLiveData = Transformations.switchMap(targetUidLiveData, uid -> {
             if (uid == null || uid.trim().isEmpty()) {
                 return new MutableLiveData<>(null);
@@ -52,6 +59,57 @@ public class PublicProfileViewModel extends AndroidViewModel {
 
     public LiveData<PresenceModel> getPresence() {
         return presenceLiveData;
+    }
+
+    public LiveData<String> getCurrentUserLastSeenPrivacy() {
+        return currentUserLastSeenPrivacyLiveData;
+    }
+
+    public LiveData<ChatEntity> getOpenChatEvent() {
+        return openChatEventLiveData;
+    }
+
+    public void consumeOpenChatEvent() {
+        openChatEventLiveData.setValue(null);
+    }
+
+    /**
+     * FR-02.02 / FR-02.03: Kiểm tra trạng thái bạn bè và tạo/mở phòng chat 1-1 thật (/chats/{minUid_maxUid}).
+     */
+    public void openDirectChat() {
+        PublicProfileModel current = profileLiveData.getValue();
+        if (current == null || Boolean.TRUE.equals(loadingLiveData.getValue())) {
+            return;
+        }
+        String resolvedTitle = PublicProfilePolicy.resolvePrimaryTitle(
+                current.getDisplayName(),
+                current.getNickname(),
+                current.getUsername(),
+                current.getUid()
+        );
+        loadingLiveData.setValue(true);
+        chatRepository.openOrCreateDirectChat(
+                current.getUid(),
+                resolvedTitle,
+                current.getAvatarUrl(),
+                new FriendDataSource.ResultCallback<ChatEntity>() {
+                    @Override
+                    public void onSuccess(@Nullable ChatEntity chat) {
+                        loadingLiveData.postValue(false);
+                        if (chat != null) {
+                            openChatEventLiveData.postValue(chat);
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception error) {
+                        loadingLiveData.postValue(false);
+                        feedbackMessageLiveData.postValue(
+                                UiMessage.fromError(error, R.string.public_profile_message_friends_only)
+                        );
+                    }
+                }
+        );
     }
 
     public LiveData<Boolean> getLoading() {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="SettingsMenuItemView">
+        <attr name="settingsIcon" format="reference" />
+        <attr name="settingsIconTint" format="color|reference" />
+        <attr name="settingsTitle" format="string|reference" />
+        <attr name="settingsSubtitle" format="string|reference" />
+        <attr name="settingsDestructive" format="boolean" />
+    </declare-styleable>
+</resources>

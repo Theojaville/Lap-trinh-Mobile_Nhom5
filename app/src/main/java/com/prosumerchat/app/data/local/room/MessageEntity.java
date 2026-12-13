@@ -1,6 +1,8 @@
 package com.prosumerchat.app.data.local.room;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.room.ColumnInfo;
 import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Ignore;
@@ -28,7 +30,9 @@ import androidx.room.PrimaryKey;
     ),
     indices = {
         @Index(value = "chatId"),
-        @Index(value = "timestamp")
+        @Index(value = "timestamp"),
+        @Index(value = "mediaId"),
+        @Index(value = {"chatId", "timestamp"})
     }
 )
 public class MessageEntity {
@@ -49,6 +53,33 @@ public class MessageEntity {
     private long localSeq;
     private int retryCount;
     private long lastAttemptTimestamp;
+
+    // ── Dev D / SRS 4.3: Media, Voice, Reply, Reaction, Edit/Recall fields ──
+    @NonNull
+    @ColumnInfo(defaultValue = "'TEXT'")
+    private String type = "TEXT"; // TEXT | IMAGE | FILE | VOICE | SYSTEM
+    @Nullable
+    private String mediaId;
+    @Nullable
+    private String mediaUrl;
+    @Nullable
+    private String thumbnailBase64;
+    @Nullable
+    private String localCachePath;
+    @Nullable
+    private String fileName;
+    private long fileSize;
+    @Nullable
+    private String mimeType;
+    private long voiceDurationMs;
+    @Nullable
+    private String waveformData;
+    @Nullable
+    private String replyToMessageId;
+    @Nullable
+    private String reactionsJson;
+    private boolean isEdited;
+    private boolean isRecalled;
 
     public MessageEntity() {
         this.messageId = "";
@@ -165,5 +196,127 @@ public class MessageEntity {
 
     public void setLastAttemptTimestamp(long lastAttemptTimestamp) {
         this.lastAttemptTimestamp = lastAttemptTimestamp;
+    }
+
+    @NonNull
+    public String getType() {
+        return type;
+    }
+
+    public void setType(@NonNull String type) {
+        this.type = type != null ? type : "TEXT";
+    }
+
+    @Nullable
+    public String getMediaId() {
+        return mediaId;
+    }
+
+    public void setMediaId(@Nullable String mediaId) {
+        this.mediaId = mediaId;
+    }
+
+    @Nullable
+    public String getMediaUrl() {
+        return mediaUrl;
+    }
+
+    public void setMediaUrl(@Nullable String mediaUrl) {
+        this.mediaUrl = mediaUrl;
+    }
+
+    @Nullable
+    public String getThumbnailBase64() {
+        return thumbnailBase64;
+    }
+
+    public void setThumbnailBase64(@Nullable String thumbnailBase64) {
+        this.thumbnailBase64 = thumbnailBase64;
+    }
+
+    @Nullable
+    public String getLocalCachePath() {
+        return localCachePath;
+    }
+
+    public void setLocalCachePath(@Nullable String localCachePath) {
+        this.localCachePath = localCachePath;
+    }
+
+    @Nullable
+    public String getFileName() {
+        return fileName;
+    }
+
+    public void setFileName(@Nullable String fileName) {
+        this.fileName = fileName;
+    }
+
+    public long getFileSize() {
+        return fileSize;
+    }
+
+    public void setFileSize(long fileSize) {
+        this.fileSize = fileSize;
+    }
+
+    @Nullable
+    public String getMimeType() {
+        return mimeType;
+    }
+
+    public void setMimeType(@Nullable String mimeType) {
+        this.mimeType = mimeType;
+    }
+
+    public long getVoiceDurationMs() {
+        return voiceDurationMs;
+    }
+
+    public void setVoiceDurationMs(long voiceDurationMs) {
+        this.voiceDurationMs = voiceDurationMs;
+    }
+
+    @Nullable
+    public String getWaveformData() {
+        return waveformData;
+    }
+
+    public void setWaveformData(@Nullable String waveformData) {
+        this.waveformData = waveformData;
+    }
+
+    @Nullable
+    public String getReplyToMessageId() {
+        return replyToMessageId;
+    }
+
+    public void setReplyToMessageId(@Nullable String replyToMessageId) {
+        this.replyToMessageId = replyToMessageId;
+    }
+
+    @Nullable
+    public String getReactionsJson() {
+        return reactionsJson;
+    }
+
+    public void setReactionsJson(@Nullable String reactionsJson) {
+        this.reactionsJson = reactionsJson;
+    }
+
+    public boolean isEdited() {
+        return isEdited;
+    }
+
+    public void setEdited(boolean edited) {
+        isEdited = edited;
+    }
+
+    public boolean isRecalled() {
+        return isRecalled;
+    }
+
+    public void setRecalled(boolean recalled) {
+        isRecalled = recalled;
     }
 }

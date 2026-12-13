@@ -7,8 +7,8 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.bumptech.glide.Glide;
 import com.prosumerchat.app.R;
-import com.prosumerchat.app.data.local.AppDatabase;
-import com.prosumerchat.app.data.local.entity.MediaCacheEntity;
+import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.local.room.entity.MediaCacheEntity;
 import com.prosumerchat.app.databinding.ActivityImageViewerBinding;
 import com.prosumerchat.app.media.cache.MediaCacheManager;
 import com.prosumerchat.app.security.SecureModeStore;

@@ -5,9 +5,9 @@ import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.prosumerchat.app.data.local.AppDatabase;
-import com.prosumerchat.app.data.local.dao.MediaCacheDao;
-import com.prosumerchat.app.data.local.entity.MediaCacheEntity;
+import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.local.room.dao.MediaCacheDao;
+import com.prosumerchat.app.data.local.room.entity.MediaCacheEntity;
 import com.prosumerchat.app.security.TinkPreferencesManager;
 
 import java.io.File;
@@ -52,13 +52,27 @@ public final class MediaCacheManager {
     }
 
     private final Context appContext;
-    private final MediaCacheDao cacheDao;
+    private volatile MediaCacheDao cacheDao;
     private final TinkPreferencesManager prefs;
 
     public MediaCacheManager(@NonNull Context context) {
         this.appContext = context.getApplicationContext();
-        this.cacheDao = AppDatabase.getInstance(this.appContext).mediaCacheDao();
         this.prefs = TinkPreferencesManager.getInstance(this.appContext);
+    }
+
+    @NonNull
+    private MediaCacheDao cacheDao() {
+        MediaCacheDao local = cacheDao;
+        if (local == null) {
+            synchronized (this) {
+                local = cacheDao;
+                if (local == null) {
+                    local = AppDatabase.getInstance(appContext).mediaCacheDao();
+                    cacheDao = local;
+                }
+            }
+        }
+        return local;
     }
 
     public long getLruLimitBytes() {
@@ -123,7 +137,7 @@ public final class MediaCacheManager {
                 System.currentTimeMillis(),
                 pinOffline
         );
-        cacheDao.upsert(entity);
+        cacheDao().upsert(entity);
 
         if (!pinOffline) {
             enforceLruQuota();
@@ -147,19 +161,19 @@ public final class MediaCacheManager {
         if (existingLocalPath != null && !existingLocalPath.isEmpty()) {
             File local = new File(existingLocalPath);
             if (local.exists() && local.length() > 0) {
-                cacheDao.touchLastAccessed(cacheKey, System.currentTimeMillis());
+                cacheDao().touchLastAccessed(cacheKey, System.currentTimeMillis());
                 return local;
             }
         }
 
-        MediaCacheEntity entry = cacheDao.getByKeySync(cacheKey);
+        MediaCacheEntity entry = cacheDao().getByKeySync(cacheKey);
         if (entry != null) {
             File cached = new File(entry.localPath);
             if (cached.exists() && cached.length() > 0) {
-                cacheDao.touchLastAccessed(cacheKey, System.currentTimeMillis());
+                cacheDao().touchLastAccessed(cacheKey, System.currentTimeMillis());
                 return cached;
             } else {
-                cacheDao.deleteByKey(cacheKey);
+                cacheDao().deleteByKey(cacheKey);
             }
         }
 
@@ -176,7 +190,7 @@ public final class MediaCacheManager {
      * Ghim hoặc bỏ ghim ngoại tuyến Lớp 1 cho 1 media (FR-05.04).
      */
     public boolean setPinnedOffline(@NonNull String cacheKey, boolean pin) throws IOException {
-        MediaCacheEntity entry = cacheDao.getByKeySync(cacheKey);
+        MediaCacheEntity entry = cacheDao().getByKeySync(cacheKey);
         if (entry == null) {
             return false;
         }
@@ -191,7 +205,7 @@ public final class MediaCacheManager {
             //noinspection ResultOfMethodCallIgnored
             current.delete();
         }
-        cacheDao.updatePinnedState(cacheKey, pin, dest.getAbsolutePath());
+        cacheDao().updatePinnedState(cacheKey, pin, dest.getAbsolutePath());
         if (!pin) {
             enforceLruQuota();
         }
@@ -200,7 +214,7 @@ public final class MediaCacheManager {
 
     public void enforceLruQuota() {
         long limit = getLruLimitBytes();
-        List<MediaCacheEntity> evictable = cacheDao.getEvictableLruEntriesAsc();
+        List<MediaCacheEntity> evictable = cacheDao().getEvictableLruEntriesAsc();
         List<MediaCacheEntity> toDelete = MediaCachePolicy.selectEntriesToEvict(evictable, limit);
         for (MediaCacheEntity victim : toDelete) {
             File f = new File(victim.localPath);
@@ -208,7 +222,7 @@ public final class MediaCacheManager {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }
-            cacheDao.deleteByKey(victim.cacheKey);
+            cacheDao().deleteByKey(victim.cacheKey);
         }
     }
 
@@ -216,7 +230,7 @@ public final class MediaCacheManager {
      * Đưa bộ nhớ đệm Lớp 2 về 0 MB (dữ liệu trên Cloudinary và Lớp 1 ghim ngoại tuyến vẫn an toàn 100%).
      */
     public void clearLruCacheToZero() {
-        List<MediaCacheEntity> entries = cacheDao.getAllEvictableEntriesSync();
+        List<MediaCacheEntity> entries = cacheDao().getAllEvictableEntriesSync();
         for (MediaCacheEntity entry : entries) {
             File f = new File(entry.localPath);
             if (f.exists()) {
@@ -224,7 +238,7 @@ public final class MediaCacheManager {
                 f.delete();
             }
         }
-        cacheDao.deleteAllEvictable();
+        cacheDao().deleteAllEvictable();
 
         // Quét sạch thư mục media_lru và thư mục ảnh nén tạm phòng sót tệp mồ côi
         deleteDirectoryContents(getLruCacheDir());
@@ -234,11 +248,11 @@ public final class MediaCacheManager {
 
     @NonNull
     public StorageStats computeStatsSync() {
-        long totalLru = cacheDao.getTotalLruBytesSync();
-        long imgLru = cacheDao.getLruBytesByTypeSync("IMAGE");
-        long fileLru = cacheDao.getLruBytesByTypeSync("FILE");
-        long voiceLru = cacheDao.getLruBytesByTypeSync("VOICE");
-        long pinned = cacheDao.getTotalPinnedBytesSync();
+        long totalLru = cacheDao().getTotalLruBytesSync();
+        long imgLru = cacheDao().getLruBytesByTypeSync("IMAGE");
+        long fileLru = cacheDao().getLruBytesByTypeSync("FILE");
+        long voiceLru = cacheDao().getLruBytesByTypeSync("VOICE");
+        long pinned = cacheDao().getTotalPinnedBytesSync();
         return new StorageStats(totalLru, imgLru, fileLru, voiceLru, pinned, getLruLimitBytes());
     }
 

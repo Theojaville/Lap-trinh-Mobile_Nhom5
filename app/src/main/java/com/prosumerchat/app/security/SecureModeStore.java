@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
-import com.prosumerchat.app.data.local.AppDatabase;
+import com.prosumerchat.app.data.local.room.AppDatabase;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,6 +18,8 @@ import java.util.concurrent.Executors;
 public final class SecureModeStore implements SecureModeProvider {
     private static final String PREF_FILE = "prosumer_secure_mode_flags";
     private static final String KEY_PREFIX = "secure_mode_";
+    /** Key toàn cục cho màn hình Cài đặt (không dùng chung với chatId cụ thể). */
+    public static final String GLOBAL_DEFAULT_KEY = "global_default";
 
     private static volatile SecureModeStore instance;
 
@@ -50,9 +52,19 @@ public final class SecureModeStore implements SecureModeProvider {
     @Override
     public void setSecureMode(@NonNull String chatId, boolean enabled) {
         prefs.edit().putBoolean(KEY_PREFIX + chatId, enabled).apply();
-        ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
-                .chatDao()
-                .updateSecureMode(chatId, enabled, System.currentTimeMillis()));
+        if (!GLOBAL_DEFAULT_KEY.equals(chatId)) {
+            ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
+                    .chatDao()
+                    .updateSecureMode(chatId, enabled, System.currentTimeMillis()));
+        }
+    }
+
+    public boolean isGlobalSecureMode() {
+        return isSecureMode(GLOBAL_DEFAULT_KEY);
+    }
+
+    public void setGlobalSecureMode(boolean enabled) {
+        setSecureMode(GLOBAL_DEFAULT_KEY, enabled);
     }
 
     @NonNull

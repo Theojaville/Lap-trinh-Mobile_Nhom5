@@ -3,12 +3,16 @@ package com.prosumerchat.app.data.remote.firebase;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldPath;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
+import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.WriteBatch;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.ChatMemberEntity;
@@ -61,6 +65,17 @@ public class GroupDataSource {
             @NonNull List<String> otherMemberUids,
             @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
     ) {
+        createGroupChat(creatorUid, creatorName, groupTitle, null, otherMemberUids, callback);
+    }
+
+    public void createGroupChat(
+            @NonNull String creatorUid,
+            @NonNull String creatorName,
+            @NonNull String groupTitle,
+            @Nullable String avatarUrl,
+            @NonNull List<String> otherMemberUids,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
         FirebaseFirestore db = getFirestore();
         if (db == null) {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
@@ -86,11 +101,13 @@ public class GroupDataSource {
             }
         }
 
+        String cleanAvatar = (avatarUrl != null && !avatarUrl.trim().isEmpty()) ? avatarUrl.trim() : null;
+
         Map<String, Object> doc = new HashMap<>();
         doc.put("chatId", chatId);
         doc.put("type", "GROUP");
         doc.put("title", groupTitle);
-        doc.put("avatarUrl", null);
+        doc.put("avatarUrl", cleanAvatar);
         doc.put("memberIds", memberIds);
         doc.put("memberRoles", memberRoles);
         doc.put("isAnnouncementOnly", false);
@@ -110,7 +127,7 @@ public class GroupDataSource {
                             chatId,
                             "GROUP",
                             groupTitle,
-                            null,
+                            cleanAvatar,
                             creatorName + " đã tạo nhóm",
                             creatorName,
                             now,
@@ -151,10 +168,13 @@ public class GroupDataSource {
                     }
 
                     String type = snapshot.getString("type");
+                    String resolvedType = type != null ? type : "GROUP";
                     String title = snapshot.getString("title");
                     String avatarUrl = snapshot.getString("avatarUrl");
                     boolean isAnnouncementOnly = Boolean.TRUE.equals(snapshot.getBoolean("isAnnouncementOnly"));
-                    boolean isSecureMode = Boolean.TRUE.equals(snapshot.getBoolean("isSecureMode"));
+                    // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE)
+                    boolean isSecureMode = GroupRbacPolicy.isEncryptionAllowed(resolvedType)
+                            && Boolean.TRUE.equals(snapshot.getBoolean("isSecureMode"));
                     long updatedAt = extractLong(snapshot.get("updatedAt"), System.currentTimeMillis());
                     long lastTs = extractLong(snapshot.get("lastMessageTimestamp"), updatedAt);
 
@@ -219,26 +239,96 @@ public class GroupDataSource {
             return;
         }
 
-        // Firestore whereIn giới hạn 10/30 item — chia batch 10 để an toàn
-        List<String> batch = uids.size() > 10 ? uids.subList(0, 10) : uids;
-        db.collection(FriendshipMapper.COLLECTION_USERS)
-                .whereIn(FriendshipMapper.FIELD_UID, batch)
-                .get()
-                .addOnSuccessListener(snapshot -> {
+        // Firestore whereIn giới hạn 10 item — chia nhiều batch và gộp kết quả cho nhóm > 10 thành viên
+        List<String> cleanUids = new ArrayList<>();
+        for (String uid : uids) {
+            if (uid != null && !uid.trim().isEmpty() && !cleanUids.contains(uid.trim())) {
+                cleanUids.add(uid.trim());
+            }
+        }
+        if (cleanUids.isEmpty()) {
+            callback.onSuccess(new HashMap<>());
+            return;
+        }
+
+        List<Task<QuerySnapshot>> tasks = new ArrayList<>();
+        for (int i = 0; i < cleanUids.size(); i += 10) {
+            List<String> chunk = cleanUids.subList(i, Math.min(i + 10, cleanUids.size()));
+            tasks.add(
+                    db.collection(FriendshipMapper.COLLECTION_USERS)
+                            .whereIn(FieldPath.documentId(), chunk)
+                            .get()
+            );
+        }
+
+        Tasks.whenAllComplete(tasks)
+                .addOnCompleteListener(all -> {
                     Map<String, UserSearchModel> map = new HashMap<>();
-                    for (QueryDocumentSnapshot doc : snapshot) {
-                        String uid = doc.getId();
-                        String name = doc.getString(FriendshipMapper.FIELD_DISPLAY_NAME);
-                        String email = doc.getString(FriendshipMapper.FIELD_EMAIL);
-                        String avatar = doc.getString(FriendshipMapper.FIELD_AVATAR_URL);
-                        String bio = doc.getString(FriendshipMapper.FIELD_BIO);
-                        if (name == null || name.trim().isEmpty()) {
-                            name = email != null ? email : uid;
+                    for (Task<QuerySnapshot> task : tasks) {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            for (QueryDocumentSnapshot doc : task.getResult()) {
+                                String uid = doc.getId();
+                                String name = doc.getString(FriendshipMapper.FIELD_DISPLAY_NAME);
+                                String email = doc.getString(FriendshipMapper.FIELD_EMAIL);
+                                String avatar = doc.getString(FriendshipMapper.FIELD_AVATAR_URL);
+                                String bio = doc.getString(FriendshipMapper.FIELD_BIO);
+                                if (name == null || name.trim().isEmpty()) {
+                                    name = email != null ? email : uid;
+                                }
+                                map.put(uid, new UserSearchModel(uid, name, email, avatar, bio));
+                            }
                         }
-                        map.put(uid, new UserSearchModel(uid, name, email, avatar, bio));
                     }
                     callback.onSuccess(map);
-                })
+                });
+    }
+
+    public void updateGroupAvatar(
+            @NonNull String chatId,
+            @Nullable String avatarUrl,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        FirebaseFirestore db = getFirestore();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("avatarUrl", avatarUrl);
+        updates.put("updatedAt", System.currentTimeMillis());
+
+        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
+                .document(chatId)
+                .update(updates)
+                .addOnSuccessListener(unused -> callback.onSuccess(null))
+                .addOnFailureListener(callback::onError);
+    }
+
+    /**
+     * FR-04.01: OWNER hoặc MODERATOR xóa/thu hồi tin nhắn vi phạm trong nhóm.
+     */
+    public void deleteViolatingMessage(
+            @NonNull String chatId,
+            @NonNull String messageId,
+            @NonNull String recalledPlaceholder,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        FirebaseFirestore db = getFirestore();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("content", recalledPlaceholder);
+        updates.put("isRecalled", true);
+        updates.put("recalledAt", FieldValue.serverTimestamp());
+
+        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
+                .document(chatId)
+                .collection("messages")
+                .document(messageId)
+                .update(updates)
+                .addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
     }
 

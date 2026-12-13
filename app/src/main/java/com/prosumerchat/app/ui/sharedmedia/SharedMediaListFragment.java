@@ -17,7 +17,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.prosumerchat.app.R;
-import com.prosumerchat.app.data.local.entity.MessageEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.repository.MediaRepository;
 import com.prosumerchat.app.data.repository.MediaRepositoryImpl;
 import com.prosumerchat.app.databinding.FragmentSharedMediaListBinding;
@@ -100,8 +100,8 @@ public class SharedMediaListFragment extends Fragment {
                 List<LinkEntry> links = new ArrayList<>();
                 if (messages != null) {
                     for (MessageEntity msg : messages) {
-                        for (String url : LinkExtractor.extractUrls(msg.content)) {
-                            links.add(new LinkEntry(url, msg.senderName != null ? msg.senderName : "Chat"));
+                        for (String url : LinkExtractor.extractUrls(msg.getContent())) {
+                            links.add(new LinkEntry(url, msg.getSenderName() != null ? msg.getSenderName() : "Chat"));
                         }
                     }
                 }
@@ -147,17 +147,17 @@ public class SharedMediaListFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             MessageEntity m = items.get(position);
-            Object model = (m.localCachePath != null && new File(m.localCachePath).exists())
-                    ? new File(m.localCachePath)
-                    : m.mediaUrl;
+            Object model = (m.getLocalCachePath() != null && new File(m.getLocalCachePath()).exists())
+                    ? new File(m.getLocalCachePath())
+                    : m.getMediaUrl();
             Glide.with(holder.b.getRoot().getContext()).load(model).centerCrop().into(holder.b.ivSharedImage);
             holder.b.getRoot().setOnClickListener(v -> {
                 Intent intent = new Intent(requireContext(), ImageViewerActivity.class);
-                intent.putExtra(ImageViewerActivity.EXTRA_MESSAGE_ID, m.id);
-                intent.putExtra(ImageViewerActivity.EXTRA_CHAT_ID, m.chatId);
-                intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_ID, m.mediaId);
-                intent.putExtra(ImageViewerActivity.EXTRA_LOCAL_PATH, m.localCachePath);
-                intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_URL, m.mediaUrl);
+                intent.putExtra(ImageViewerActivity.EXTRA_MESSAGE_ID, m.getMessageId());
+                intent.putExtra(ImageViewerActivity.EXTRA_CHAT_ID, m.getChatId());
+                intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_ID, m.getMediaId());
+                intent.putExtra(ImageViewerActivity.EXTRA_LOCAL_PATH, m.getLocalCachePath());
+                intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_URL, m.getMediaUrl());
                 startActivity(intent);
             });
         }
@@ -194,12 +194,12 @@ public class SharedMediaListFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             MessageEntity m = items.get(position);
-            holder.b.tvSharedFileName.setText(m.fileName != null ? m.fileName : "document");
-            holder.b.tvSharedFileMeta.setText(MediaCachePolicy.formatBytesReadable(m.fileSize));
+            holder.b.tvSharedFileName.setText(m.getFileName() != null ? m.getFileName() : "document");
+            holder.b.tvSharedFileMeta.setText(MediaCachePolicy.formatBytesReadable(m.getFileSize()));
             holder.b.btnSharedFilePin.setOnClickListener(v ->
                     Executors.newSingleThreadExecutor().execute(() -> {
                         try {
-                            boolean ok = cacheManager.setPinnedOffline(m.id, true);
+                            boolean ok = cacheManager.setPinnedOffline(m.getMessageId(), true);
                             if (getActivity() != null) {
                                 getActivity().runOnUiThread(() -> Toast.makeText(
                                         requireContext(),
@@ -245,16 +245,16 @@ public class SharedMediaListFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull VH holder, int position) {
             MessageEntity m = items.get(position);
-            holder.b.sharedVoiceWaveform.setBars(WaveformCodec.decode(m.waveformData));
-            holder.b.tvSharedVoiceDuration.setText(WaveformCodec.formatDuration(m.voiceDurationMs));
-            boolean playing = player.isPlayingMessage(m.id);
+            holder.b.sharedVoiceWaveform.setBars(WaveformCodec.decode(m.getWaveformData()));
+            holder.b.tvSharedVoiceDuration.setText(WaveformCodec.formatDuration(m.getVoiceDurationMs()));
+            boolean playing = player.isPlayingMessage(m.getMessageId());
             holder.b.btnSharedVoicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
             holder.b.btnSharedVoicePlay.setOnClickListener(v -> {
-                String src = (m.localCachePath != null && new File(m.localCachePath).exists())
-                        ? m.localCachePath
-                        : m.mediaUrl;
+                String src = (m.getLocalCachePath() != null && new File(m.getLocalCachePath()).exists())
+                        ? m.getLocalCachePath()
+                        : m.getMediaUrl();
                 if (src != null) {
-                    player.togglePlayPause(m.id, src);
+                    player.togglePlayPause(m.getMessageId(), src);
                     notifyDataSetChanged();
                 }
             });

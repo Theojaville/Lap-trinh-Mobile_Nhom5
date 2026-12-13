@@ -5,7 +5,7 @@ import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 
-import com.prosumerchat.app.data.local.entity.MessageEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.media.voice.VoiceRecorderManager;
 
 import java.util.List;
@@ -39,6 +39,12 @@ public interface MediaRepository {
                       @NonNull String senderName,
                       @NonNull Uri documentUri,
                       @NonNull EnqueueCallback callback);
+
+    void sendVideo(@NonNull String chatId,
+                   @NonNull String senderId,
+                   @NonNull String senderName,
+                   @NonNull Uri videoUri,
+                   @NonNull EnqueueCallback callback);
 
     void sendVoiceNote(@NonNull String chatId,
                        @NonNull String senderId,

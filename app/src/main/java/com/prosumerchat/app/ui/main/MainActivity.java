@@ -1,13 +1,23 @@
 package com.prosumerchat.app.ui.main;
 
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.PopupWindow;
+import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -18,8 +28,10 @@ import androidx.slidingpanelayout.widget.SlidingPaneLayout;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.repository.ChatRepository;
 import com.prosumerchat.app.data.repository.FriendRepository;
 import com.prosumerchat.app.data.repository.OutboxNetworkMonitor;
 import com.prosumerchat.app.databinding.ActivityMainBinding;
@@ -31,7 +43,8 @@ import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
 import com.prosumerchat.app.ui.chatlist.ChatListFragment;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
 import com.prosumerchat.app.ui.group.CreateGroupActivity;
-import com.prosumerchat.app.ui.search.SearchActivity;
+import com.prosumerchat.app.ui.profile.ProfileActivity;
+import com.prosumerchat.app.ui.settings.SettingsActivity;
 
 /**
  * MainActivity — Màn hình khung chính dùng SlidingPaneLayout 2-pane (FR-06.01).
@@ -49,9 +62,32 @@ public class MainActivity extends AppCompatActivity
         implements ChatListFragment.OnChatSelectedListener, SessionManager.SessionRevokedCallback {
 
     public static final String EXTRA_LIMITED_MODE = "extra_limited_mode";
+    public static final String EXTRA_OPEN_CHAT_ID = "extra_open_chat_id";
+    public static final String EXTRA_OPEN_CHAT_TITLE = "extra_open_chat_title";
 
     private ActivityMainBinding binding;
     private SessionManager mSessionManager;
+    @Nullable
+    private ListenerRegistration chatsSyncRegistration;
+    @Nullable
+    private PopupWindow mainMenuPopup;
+    @Nullable
+    private TwoPaneOnBackPressedCallback twoPaneBackCallback;
+
+    @NonNull
+    public static Intent createOpenChatIntent(
+            @NonNull Context context,
+            @NonNull String chatId,
+            @Nullable String chatTitle
+    ) {
+        Intent intent = new Intent(context, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        intent.putExtra(EXTRA_OPEN_CHAT_ID, chatId);
+        if (chatTitle != null) {
+            intent.putExtra(EXTRA_OPEN_CHAT_TITLE, chatTitle);
+        }
+        return intent;
+    }
     private final ActivityResultLauncher<Intent> createGroupLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == RESULT_OK && result.getData() != null && binding != null) {
@@ -64,6 +100,9 @@ public class MainActivity extends AppCompatActivity
                                 .replace(R.id.pane_chat_detail, ChatDetailFragment.newInstance(createdChatId, createdTitle))
                                 .commit();
                         binding.slidingPaneLayout.openPane();
+                        if (twoPaneBackCallback != null && binding.slidingPaneLayout.isSlideable()) {
+                            twoPaneBackCallback.setEnabled(true);
+                        }
                     }
                 }
             });
@@ -89,6 +128,8 @@ public class MainActivity extends AppCompatActivity
             mSessionManager.startListening(currentUser.getUid(), this);
             // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
             FriendRepository.getInstance().startRealtimeSync(currentUser.getUid());
+            // Đồng bộ realtime danh sách hội thoại (/chats) của người dùng vào Room
+            chatsSyncRegistration = ChatRepository.getInstance(this).startUserChatsSync();
         }
 
         OutboxNetworkMonitor.register(getApplicationContext());
@@ -102,11 +143,14 @@ public class MainActivity extends AppCompatActivity
                     .commit();
         }
 
+        handleOpenChatIntent(getIntent());
+
+        // Khóa kéo ngang trực tiếp trên SlidingPaneLayout để không tranh cử chỉ chạm ở mép trái (nút mũi tên Back)
+        binding.slidingPaneLayout.setLockMode(SlidingPaneLayout.LOCK_MODE_LOCKED);
+
         // Kết nối nút Back hệ thống với trạng thái đóng/mở của SlidingPaneLayout trên điện thoại
-        getOnBackPressedDispatcher().addCallback(
-                this,
-                new TwoPaneOnBackPressedCallback(binding.slidingPaneLayout)
-        );
+        twoPaneBackCallback = new TwoPaneOnBackPressedCallback(binding.slidingPaneLayout, this::dismissMainMenuPopup);
+        getOnBackPressedDispatcher().addCallback(this, twoPaneBackCallback);
 
         // Banner: nhắc xác minh email (Dev A)
         setupEmailVerificationBanner();
@@ -123,36 +167,120 @@ public class MainActivity extends AppCompatActivity
     private void setupMainToolbarAndInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootMain, (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            int bottomInset = Math.max(systemBars.bottom, ime.bottom);
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomInset);
             return insets;
         });
+        ViewCompat.requestApplyInsets(binding.rootMain);
 
         binding.toolbarMain.setOnMenuItemClickListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.action_create_group) {
-                createGroupLauncher.launch(new Intent(this, CreateGroupActivity.class));
-                return true;
-            }
-            if (id == R.id.action_open_search) {
-                startActivity(new Intent(this, SearchActivity.class));
-                return true;
-            }
-            if (id == R.id.action_open_friends) {
-                startActivity(new Intent(this, FriendsActivity.class));
+            if (item.getItemId() == R.id.action_main_more) {
+                View anchor = binding.toolbarMain.findViewById(R.id.action_main_more);
+                showMainMenu(anchor != null ? anchor : binding.toolbarMain);
                 return true;
             }
             return false;
         });
     }
 
+    private void showMainMenu(@NonNull View anchor) {
+        if (mainMenuPopup != null && mainMenuPopup.isShowing()) {
+            mainMenuPopup.dismiss();
+        }
+        View popupView = LayoutInflater.from(this).inflate(R.layout.popup_main_menu, null);
+        int popupWidthPx = getResources().getDimensionPixelSize(R.dimen.popup_menu_width);
+        PopupWindow popupWindow = new PopupWindow(
+                popupView,
+                popupWidthPx,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true
+        );
+        popupWindow.setOutsideTouchable(true);
+        popupWindow.setElevation(16f);
+        popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+
+        bindMenuRow(
+                popupView.findViewById(R.id.rowProfile),
+                R.drawable.ic_person_outline,
+                getString(R.string.profile_title),
+                () -> {
+                    popupWindow.dismiss();
+                    startActivity(new Intent(this, ProfileActivity.class));
+                }
+        );
+        bindMenuRow(
+                popupView.findViewById(R.id.rowFriends),
+                R.drawable.ic_people_outline,
+                getString(R.string.label_friends),
+                () -> {
+                    popupWindow.dismiss();
+                    startActivity(new Intent(this, FriendsActivity.class));
+                }
+        );
+        bindMenuRow(
+                popupView.findViewById(R.id.rowCreateGroup),
+                R.drawable.ic_group_add,
+                getString(R.string.group_create_title),
+                () -> {
+                    popupWindow.dismiss();
+                    createGroupLauncher.launch(new Intent(this, CreateGroupActivity.class));
+                }
+        );
+        bindMenuRow(
+                popupView.findViewById(R.id.rowSettings),
+                R.drawable.ic_settings,
+                getString(R.string.action_settings),
+                () -> {
+                    popupWindow.dismiss();
+                    startActivity(new Intent(this, SettingsActivity.class));
+                }
+        );
+
+        int yOff = getResources().getDimensionPixelSize(R.dimen.popup_menu_vertical_offset);
+        int endMargin = getResources().getDimensionPixelSize(R.dimen.popup_menu_end_margin);
+        int xOff = anchor.getWidth() - popupWidthPx - endMargin;
+        popupWindow.showAsDropDown(anchor, xOff, yOff);
+        mainMenuPopup = popupWindow;
+    }
+
+    private void bindMenuRow(@NonNull View row, int iconRes, @NonNull String title, @NonNull Runnable onClick) {
+        ((ImageView) row.findViewById(R.id.ivMenuIcon)).setImageResource(iconRes);
+        ((TextView) row.findViewById(R.id.tvMenuTitle)).setText(title);
+        row.setOnClickListener(v -> onClick.run());
+    }
+
     @Override
-    public void onChatSelected(@NonNull ChatEntity chat) {
+    protected void onNewIntent(@NonNull Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenChatIntent(intent);
+    }
+
+    private void handleOpenChatIntent(@Nullable Intent intent) {
+        if (intent == null || binding == null) {
+            return;
+        }
+        String openChatId = intent.getStringExtra(EXTRA_OPEN_CHAT_ID);
+        if (TextUtils.isEmpty(openChatId)) {
+            return;
+        }
+        String openChatTitle = intent.getStringExtra(EXTRA_OPEN_CHAT_TITLE);
+        intent.removeExtra(EXTRA_OPEN_CHAT_ID);
+        intent.removeExtra(EXTRA_OPEN_CHAT_TITLE);
+        openChatDetail(openChatId, openChatTitle);
+    }
+
+    private void openChatDetail(@NonNull String chatId, @Nullable String chatTitle) {
+        if (binding == null) {
+            return;
+        }
         FragmentTransaction transaction = getSupportFragmentManager()
                 .beginTransaction()
                 .setReorderingAllowed(true)
                 .replace(
                         R.id.pane_chat_detail,
-                        ChatDetailFragment.newInstance(chat.getChatId(), chat.getTitle())
+                        ChatDetailFragment.newInstance(chatId, chatTitle)
                 );
 
         if (binding.slidingPaneLayout.isOpen()) {
@@ -160,7 +288,41 @@ public class MainActivity extends AppCompatActivity
         }
 
         transaction.commit();
-        binding.slidingPaneLayout.openPane();
+        dismissMainMenuPopup();
+        binding.slidingPaneLayout.post(() -> {
+            if (binding != null) {
+                binding.slidingPaneLayout.openPane();
+                if (twoPaneBackCallback != null && binding.slidingPaneLayout.isSlideable()) {
+                    twoPaneBackCallback.setEnabled(true);
+                }
+            }
+        });
+    }
+
+    /**
+     * Đóng khung chat chi tiết và quay về danh sách cuộc trò chuyện (gọi từ nút mũi tên ← của ChatDetailFragment).
+     */
+    public void closeChatDetail() {
+        if (binding == null) {
+            return;
+        }
+        if (binding.slidingPaneLayout.isSlideable()) {
+            binding.slidingPaneLayout.closePane();
+            if (twoPaneBackCallback != null) {
+                twoPaneBackCallback.setEnabled(false);
+            }
+        }
+    }
+
+    private void dismissMainMenuPopup() {
+        if (mainMenuPopup != null && mainMenuPopup.isShowing()) {
+            mainMenuPopup.dismiss();
+        }
+    }
+
+    @Override
+    public void onChatSelected(@NonNull ChatEntity chat) {
+        openChatDetail(chat.getChatId(), chat.getTitle());
     }
 
     // ── Auth Gate (Dev A) ────────────────────────────────────────────────────
@@ -214,8 +376,16 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     protected void onDestroy() {
+        if (mainMenuPopup != null && mainMenuPopup.isShowing()) {
+            mainMenuPopup.dismiss();
+        }
+        mainMenuPopup = null;
         if (mSessionManager != null) {
             mSessionManager.stopListening();
+        }
+        if (chatsSyncRegistration != null) {
+            chatsSyncRegistration.remove();
+            chatsSyncRegistration = null;
         }
         super.onDestroy();
         binding = null;
@@ -240,16 +410,22 @@ public class MainActivity extends AppCompatActivity
             implements SlidingPaneLayout.PanelSlideListener {
 
         private final SlidingPaneLayout slidingPaneLayout;
+        private final Runnable onPaneStateChanged;
 
-        TwoPaneOnBackPressedCallback(@NonNull SlidingPaneLayout slidingPaneLayout) {
+        TwoPaneOnBackPressedCallback(
+                @NonNull SlidingPaneLayout slidingPaneLayout,
+                @NonNull Runnable onPaneStateChanged
+        ) {
             super(slidingPaneLayout.isSlideable() && slidingPaneLayout.isOpen());
             this.slidingPaneLayout = slidingPaneLayout;
+            this.onPaneStateChanged = onPaneStateChanged;
             slidingPaneLayout.addPanelSlideListener(this);
         }
 
         @Override
         public void handleOnBackPressed() {
             slidingPaneLayout.closePane();
+            setEnabled(false);
         }
 
         @Override
@@ -260,11 +436,13 @@ public class MainActivity extends AppCompatActivity
         @Override
         public void onPanelOpened(@NonNull View panel) {
             setEnabled(slidingPaneLayout.isSlideable());
+            onPaneStateChanged.run();
         }
 
         @Override
         public void onPanelClosed(@NonNull View panel) {
             setEnabled(false);
+            onPaneStateChanged.run();
         }
     }
 }

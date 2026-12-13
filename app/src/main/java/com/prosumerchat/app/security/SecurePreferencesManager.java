@@ -31,9 +31,21 @@ public final class SecurePreferencesManager {
     private static final String KEY_CLEAR_DATA_ON_LOGOUT = "clear_data_on_logout";
     private static final String KEY_PREFERRED_LANGUAGE = "preferred_language";
     private static final String KEY_FCM_TOKEN = "fcm_token";
+    private static final String KEY_NOTIFICATIONS_ENABLED = "notifications_enabled";
+    private static final String KEY_NOTIFICATION_SOUND = "notification_sound_enabled";
+    private static final String KEY_NOTIFICATION_VIBRATION = "notification_vibration_enabled";
+    private static final String KEY_CHAT_FONT_SIZE = "chat_font_size";
+    private static final String KEY_THEME_MODE = "app_theme_mode";
+    private static final String KEY_AUTO_DOWNLOAD_MEDIA = "auto_download_media";
 
     public static final int DEFAULT_BIOMETRIC_TIMEOUT_SECONDS = 60;
     public static final String DEFAULT_LANGUAGE = "vi";
+    public static final String FONT_SIZE_SMALL = "SMALL";
+    public static final String FONT_SIZE_MEDIUM = "MEDIUM";
+    public static final String FONT_SIZE_LARGE = "LARGE";
+    public static final String THEME_SYSTEM = "SYSTEM";
+    public static final String THEME_LIGHT = "LIGHT";
+    public static final String THEME_DARK = "DARK";
 
     private static volatile SecurePreferencesManager sInstance;
 
@@ -153,6 +165,58 @@ public final class SecurePreferencesManager {
 
     public void setPreferredLanguage(@NonNull String languageTag) {
         putEncryptedString(KEY_PREFERRED_LANGUAGE, languageTag);
+    }
+
+    public boolean isNotificationsEnabled() {
+        return getEncryptedBoolean(KEY_NOTIFICATIONS_ENABLED, true);
+    }
+
+    public void setNotificationsEnabled(boolean enabled) {
+        putEncryptedBoolean(KEY_NOTIFICATIONS_ENABLED, enabled);
+    }
+
+    public boolean isNotificationSoundEnabled() {
+        return getEncryptedBoolean(KEY_NOTIFICATION_SOUND, true);
+    }
+
+    public void setNotificationSoundEnabled(boolean enabled) {
+        putEncryptedBoolean(KEY_NOTIFICATION_SOUND, enabled);
+    }
+
+    public boolean isNotificationVibrationEnabled() {
+        return getEncryptedBoolean(KEY_NOTIFICATION_VIBRATION, true);
+    }
+
+    public void setNotificationVibrationEnabled(boolean enabled) {
+        putEncryptedBoolean(KEY_NOTIFICATION_VIBRATION, enabled);
+    }
+
+    @NonNull
+    public String getChatFontSize() {
+        String value = getEncryptedString(KEY_CHAT_FONT_SIZE, FONT_SIZE_MEDIUM);
+        return (value != null && !value.isEmpty()) ? value : FONT_SIZE_MEDIUM;
+    }
+
+    public void setChatFontSize(@NonNull String fontSize) {
+        putEncryptedString(KEY_CHAT_FONT_SIZE, fontSize);
+    }
+
+    @NonNull
+    public String getThemeMode() {
+        String value = getEncryptedString(KEY_THEME_MODE, THEME_SYSTEM);
+        return (value != null && !value.isEmpty()) ? value : THEME_SYSTEM;
+    }
+
+    public void setThemeMode(@NonNull String themeMode) {
+        putEncryptedString(KEY_THEME_MODE, themeMode);
+    }
+
+    public boolean isAutoDownloadMedia() {
+        return getEncryptedBoolean(KEY_AUTO_DOWNLOAD_MEDIA, true);
+    }
+
+    public void setAutoDownloadMedia(boolean enabled) {
+        putEncryptedBoolean(KEY_AUTO_DOWNLOAD_MEDIA, enabled);
     }
 
     /**

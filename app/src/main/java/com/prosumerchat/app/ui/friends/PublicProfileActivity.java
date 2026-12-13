@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputFilter;
-import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.LinearLayout;
 
@@ -31,7 +30,9 @@ import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.databinding.ActivityPublicProfileBinding;
 import com.prosumerchat.app.ui.chat.ImageViewerActivity;
+import com.prosumerchat.app.ui.main.MainActivity;
 import com.prosumerchat.app.ui.sharedmedia.SharedMediaActivity;
+import com.prosumerchat.app.util.PresenceUiFormatter;
 import com.prosumerchat.app.viewmodel.PublicProfileViewModel;
 
 import java.util.List;
@@ -65,6 +66,8 @@ public class PublicProfileActivity extends AppCompatActivity {
     private PublicProfileModel latestProfile;
     @Nullable
     private PresenceModel latestPresence;
+    @NonNull
+    private String myLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
 
     @NonNull
     public static Intent createIntent(
@@ -193,6 +196,24 @@ public class PublicProfileActivity extends AppCompatActivity {
             }
         });
 
+        viewModel.getCurrentUserLastSeenPrivacy().observe(this, level -> {
+            myLastSeenPrivacy = PublicProfilePolicy.normalizePrivacyLevel(level);
+            if (latestProfile != null) {
+                renderPresence(latestProfile, latestPresence);
+            }
+        });
+
+        viewModel.getOpenChatEvent().observe(this, chat -> {
+            if (chat != null) {
+                viewModel.consumeOpenChatEvent();
+                startActivity(MainActivity.createOpenChatIntent(
+                        this,
+                        chat.getChatId(),
+                        chat.getTitle()
+                ));
+            }
+        });
+
         viewModel.getFeedbackMessage().observe(this, message -> {
             if (message != null) {
                 Snackbar.make(binding.getRoot(), message.resolve(this), Snackbar.LENGTH_SHORT).show();
@@ -316,7 +337,7 @@ public class PublicProfileActivity extends AppCompatActivity {
             return;
         }
         if (PublicProfileModel.RELATION_ACCEPTED.equals(relation)) {
-            Snackbar.make(binding.getRoot(), R.string.friends_chat_not_ready, Snackbar.LENGTH_SHORT).show();
+            viewModel.openDirectChat();
             return;
         }
         if (PublicProfileModel.RELATION_PENDING_IN.equals(relation)) {
@@ -332,7 +353,11 @@ public class PublicProfileActivity extends AppCompatActivity {
 
     private void renderPresence(@NonNull PublicProfileModel profile, @Nullable PresenceModel presence) {
         boolean canShowPresence = !profile.isBlocked()
-                && PublicProfilePolicy.canViewByPrivacy(profile.getLastSeenVisibility(), profile.isFriend());
+                && PublicProfilePolicy.canViewPresence(
+                        myLastSeenPrivacy,
+                        profile.getLastSeenVisibility(),
+                        profile.isFriend()
+                );
 
         if (!canShowPresence || presence == null) {
             binding.viewProfileOnlineDot.setVisibility(View.GONE);
@@ -340,21 +365,16 @@ public class PublicProfileActivity extends AppCompatActivity {
             return;
         }
 
+        String formatted = PresenceUiFormatter.formatPresenceText(this, presence);
         if (presence.isOnline()) {
             binding.viewProfileOnlineDot.setVisibility(View.VISIBLE);
-            binding.tvProfilePresence.setText(R.string.presence_online);
+            binding.tvProfilePresence.setText(formatted);
             binding.tvProfilePresence.setTextColor(ContextCompat.getColor(this, R.color.status_online));
             binding.tvProfilePresence.setVisibility(View.VISIBLE);
         } else {
             binding.viewProfileOnlineDot.setVisibility(View.GONE);
-            if (presence.getLastSeen() > 0L) {
-                CharSequence relativeTime = DateUtils.getRelativeTimeSpanString(
-                        presence.getLastSeen(),
-                        System.currentTimeMillis(),
-                        DateUtils.MINUTE_IN_MILLIS,
-                        DateUtils.FORMAT_ABBREV_RELATIVE
-                );
-                binding.tvProfilePresence.setText(getString(R.string.presence_last_seen, relativeTime));
+            if (formatted != null) {
+                binding.tvProfilePresence.setText(formatted);
                 binding.tvProfilePresence.setTextColor(
                         MaterialColors.getColor(binding.tvProfilePresence, com.google.android.material.R.attr.colorOnSurfaceVariant)
                 );

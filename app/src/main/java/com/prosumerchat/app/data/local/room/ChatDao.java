@@ -1,11 +1,13 @@
 package com.prosumerchat.app.data.local.room;
 
+import androidx.annotation.NonNull;
 import androidx.lifecycle.LiveData;
 import androidx.room.Dao;
 import androidx.room.Delete;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Transaction;
 import androidx.room.Update;
 
 import java.util.List;
@@ -50,6 +52,9 @@ public interface ChatDao {
      */
     @Query("SELECT * FROM chats WHERE chatId = :chatId LIMIT 1")
     LiveData<ChatEntity> getChatById(String chatId);
+    
+    @Query("UPDATE chats SET isSecureMode = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
+    void updateSecureMode(String chatId, boolean enabled, long updatedAt);
 
     /**
      * Lấy đồng bộ một cuộc hội thoại theo ID (dùng cho worker hoặc background task).
@@ -66,6 +71,19 @@ public interface ChatDao {
     @Update
     void update(ChatEntity chat);
 
+    /**
+     * Upsert an toàn không kích hoạt SQLite REPLACE (= DELETE + INSERT),
+     * tránh làm ForeignKey ON DELETE CASCADE trên bảng messages xóa sạch tin nhắn của chatId.
+     */
+    @Transaction
+    default void upsertPreservingMessages(@NonNull ChatEntity chat) {
+        if (getChatByIdSync(chat.getChatId()) != null) {
+            update(chat);
+        } else {
+            insert(chat);
+        }
+    }
+
     @Delete
     void delete(ChatEntity chat);
 
@@ -80,6 +98,24 @@ public interface ChatDao {
      */
     @Query("UPDATE chats SET isMuted = :isMuted WHERE chatId = :chatId")
     void updateMuteStatus(String chatId, boolean isMuted);
+
+    /**
+     * Bật / tắt thông báo kèm mốc thời gian hết hạn (mutedUntil = 0 nghĩa là tắt vô thời hạn).
+     */
+    @Query("UPDATE chats SET isMuted = :isMuted, mutedUntil = :mutedUntil WHERE chatId = :chatId")
+    void updateMuteWithExpiry(String chatId, boolean isMuted, long mutedUntil);
+
+    /**
+     * Tự động bật lại thông báo cho các hội thoại đã hết thời hạn tắt thông báo.
+     */
+    @Query("UPDATE chats SET isMuted = 0, mutedUntil = 0 WHERE isMuted = 1 AND mutedUntil > 0 AND mutedUntil <= :nowMs")
+    int unmuteExpiredChats(long nowMs);
+
+    /**
+     * Xóa hội thoại cục bộ theo chatId.
+     */
+    @Query("DELETE FROM chats WHERE chatId = :chatId")
+    void deleteById(String chatId);
 
     /**
      * Hành động lưu trữ / bỏ lưu trữ (Archive/Unarchive).

@@ -11,7 +11,9 @@ import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
+import com.prosumerchat.app.data.local.room.dao.MediaCacheDao;
 import com.prosumerchat.app.data.local.room.dao.UserDao;
+import com.prosumerchat.app.data.local.room.entity.MediaCacheEntity;
 import com.prosumerchat.app.data.local.room.entity.UserEntity;
 import com.prosumerchat.app.security.TinkKeysetManager;
 import com.prosumerchat.app.util.AppExecutors;
@@ -50,11 +52,13 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
                 UserEntity.class,
                 FriendEntity.class,
                 ChatMemberEntity.class,
-                PinnedMessageEntity.class
-                // TODO Dev D: Thêm MediaCacheEntity.class
+                PinnedMessageEntity.class,
+                MediaCacheEntity.class,
+                ChatTagEntity.class,
+                ChatTagCrossRef.class
         },
-        version = 5,
-        exportSchema = false
+        version = 8,
+        exportSchema = true
 )
 public abstract class AppDatabase extends RoomDatabase {
 
@@ -75,6 +79,12 @@ public abstract class AppDatabase extends RoomDatabase {
     // ── Phân hệ 4: Group & Pin DAOs ──────────────────────────
     public abstract ChatMemberDao chatMemberDao();
     public abstract PinnedMessageDao pinnedMessageDao();
+
+    // ── Dev D: Media Cache DAO ───────────────────────────────
+    public abstract MediaCacheDao mediaCacheDao();
+
+    // ── Chat Tagging DAO (Many-to-Many chats ↔ chat_tags) ───
+    public abstract ChatTagDao chatTagDao();
 
     /**
      * Migration v1 → v2 (Dev C): bổ sung field Outbox trên messages + hoàn thiện bảng outbox.
@@ -209,6 +219,91 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /**
+     * Migration v5 → v6 (Hợp nhất schema Dev D):
+     * - Bổ sung 14 cột media/voice/reply/reaction/edit/recall & 2 index trên bảng "messages".
+     * - Bổ sung 6 cột media upload 2 giai đoạn trên bảng "outbox".
+     * - Tạo bảng "media_cache" (MediaCacheEntity) kèm 2 index.
+     */
+    public static final Migration MIGRATION_5_6 = new Migration(5, 6) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN type TEXT NOT NULL DEFAULT 'TEXT'");
+            db.execSQL("ALTER TABLE messages ADD COLUMN mediaId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN mediaUrl TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN thumbnailBase64 TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN localCachePath TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN fileName TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN fileSize INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN mimeType TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN voiceDurationMs INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN waveformData TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN replyToMessageId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN reactionsJson TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN isEdited INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN isRecalled INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_mediaId` ON `messages` (`mediaId`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_messages_chatId_timestamp` ON `messages` (`chatId`, `timestamp`)");
+
+            db.execSQL("ALTER TABLE outbox ADD COLUMN mediaId TEXT");
+            db.execSQL("ALTER TABLE outbox ADD COLUMN mediaUrl TEXT");
+            db.execSQL("ALTER TABLE outbox ADD COLUMN localFilePath TEXT");
+            db.execSQL("ALTER TABLE outbox ADD COLUMN mimeType TEXT");
+            db.execSQL("ALTER TABLE outbox ADD COLUMN resourceType TEXT");
+            db.execSQL("ALTER TABLE outbox ADD COLUMN isHdImage INTEGER NOT NULL DEFAULT 0");
+
+            db.execSQL("CREATE TABLE IF NOT EXISTS `media_cache` ("
+                    + "`cacheKey` TEXT NOT NULL, "
+                    + "`mediaId` TEXT, "
+                    + "`chatId` TEXT NOT NULL, "
+                    + "`mediaType` TEXT NOT NULL, "
+                    + "`localPath` TEXT NOT NULL, "
+                    + "`fileSize` INTEGER NOT NULL, "
+                    + "`lastAccessedAt` INTEGER NOT NULL, "
+                    + "`isPinnedOffline` INTEGER NOT NULL, "
+                    + "PRIMARY KEY(`cacheKey`))");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_cache_chatId` ON `media_cache` (`chatId`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_media_cache_isPinnedOffline_lastAccessedAt` ON `media_cache` (`isPinnedOffline`, `lastAccessedAt`)");
+        }
+    };
+
+    /**
+     * Migration v6 → v7: tạo bảng nhãn hội thoại "chat_tags" và bảng liên kết nhiều-nhiều "chat_tag_cross_ref".
+     */
+    public static final Migration MIGRATION_6_7 = new Migration(6, 7) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_tags` ("
+                            + "`tagId` TEXT NOT NULL, "
+                            + "`name` TEXT NOT NULL, "
+                            + "`colorInt` INTEGER NOT NULL, "
+                            + "`createdAt` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`tagId`))"
+            );
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `chat_tag_cross_ref` ("
+                            + "`chatId` TEXT NOT NULL, "
+                            + "`tagId` TEXT NOT NULL, "
+                            + "PRIMARY KEY(`chatId`, `tagId`), "
+                            + "FOREIGN KEY(`chatId`) REFERENCES `chats`(`chatId`) ON UPDATE NO ACTION ON DELETE CASCADE, "
+                            + "FOREIGN KEY(`tagId`) REFERENCES `chat_tags`(`tagId`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            );
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_tag_cross_ref_chatId` ON `chat_tag_cross_ref` (`chatId`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_chat_tag_cross_ref_tagId` ON `chat_tag_cross_ref` (`tagId`)");
+        }
+    };
+
+    /**
+     * Migration v7 → v8: bổ sung cột mutedUntil (thời điểm hết hạn tắt thông báo) trên bảng chats.
+     */
+    public static final Migration MIGRATION_7_8 = new Migration(7, 8) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE chats ADD COLUMN mutedUntil INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
     // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
@@ -262,7 +357,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

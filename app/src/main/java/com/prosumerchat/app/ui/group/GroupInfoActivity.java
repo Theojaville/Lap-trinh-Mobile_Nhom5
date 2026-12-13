@@ -6,6 +6,9 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -15,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
@@ -49,6 +53,16 @@ public class GroupInfoActivity extends AppCompatActivity {
     private List<ChatMemberEntity> currentMembers = Collections.emptyList();
     private List<FriendEntity> acceptedFriends = Collections.emptyList();
     private boolean updatingAnnouncementSwitch = false;
+
+    private final ActivityResultLauncher<PickVisualMediaRequest> pickGroupAvatarLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.PickVisualMedia(),
+                    uri -> {
+                        if (uri != null && viewModel != null) {
+                            viewModel.updateGroupAvatar(uri);
+                        }
+                    }
+            );
 
     @NonNull
     public static Intent createIntent(@NonNull Context context, @NonNull String chatId) {
@@ -114,6 +128,11 @@ public class GroupInfoActivity extends AppCompatActivity {
 
     private void setupActions() {
         binding.btnRenameGroup.setOnClickListener(v -> showRenameDialog());
+        binding.btnChangeGroupAvatar.setOnClickListener(v -> pickGroupAvatarLauncher.launch(
+                new PickVisualMediaRequest.Builder()
+                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                        .build()
+        ));
         binding.btnAddMembers.setOnClickListener(v -> showAddMembersDialog());
         binding.switchAnnouncementMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!updatingAnnouncementSwitch && buttonView.isPressed()) {
@@ -121,6 +140,7 @@ public class GroupInfoActivity extends AppCompatActivity {
             }
         });
         binding.btnLeaveGroup.setOnClickListener(v -> confirmLeaveOrDisband());
+        binding.btnDisbandGroup.setOnClickListener(v -> confirmDisbandByOwner());
     }
 
     private void observeViewModel() {
@@ -134,6 +154,17 @@ public class GroupInfoActivity extends AppCompatActivity {
             }
             currentTitle = chat.getTitle() != null ? chat.getTitle() : chat.getChatId();
             binding.tvGroupTitle.setText(currentTitle);
+            if (chat.getAvatarUrl() != null && !chat.getAvatarUrl().trim().isEmpty()) {
+                Glide.with(this)
+                        .load(chat.getAvatarUrl())
+                        .placeholder(R.drawable.ic_person_placeholder)
+                        .error(R.drawable.ic_person_placeholder)
+                        .circleCrop()
+                        .into(binding.ivGroupInfoAvatar);
+            } else {
+                Glide.with(this).clear(binding.ivGroupInfoAvatar);
+                binding.ivGroupInfoAvatar.setImageResource(R.drawable.ic_person_placeholder);
+            }
             updatingAnnouncementSwitch = true;
             binding.switchAnnouncementMode.setChecked(chat.isAnnouncementOnly());
             updatingAnnouncementSwitch = false;
@@ -186,9 +217,9 @@ public class GroupInfoActivity extends AppCompatActivity {
                 getString(R.string.group_members_count_header, currentMembers.size())
         );
 
-        binding.btnRenameGroup.setVisibility(
-                GroupRbacPolicy.canEditGroupInfo(currentUserRole) ? View.VISIBLE : View.GONE
-        );
+        boolean canEdit = GroupRbacPolicy.canEditGroupInfo(currentUserRole);
+        binding.btnRenameGroup.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        binding.btnChangeGroupAvatar.setVisibility(canEdit ? View.VISIBLE : View.GONE);
         binding.btnAddMembers.setVisibility(
                 GroupRbacPolicy.canAddMembers(currentUserRole) ? View.VISIBLE : View.GONE
         );
@@ -196,8 +227,13 @@ public class GroupInfoActivity extends AppCompatActivity {
                 GroupRbacPolicy.canToggleAnnouncementMode(currentUserRole)
         );
 
-        boolean disband = GroupRbacPolicy.isOwner(currentUserRole) && currentMembers.size() <= 1;
-        binding.btnLeaveGroup.setText(disband ? R.string.group_action_disband : R.string.group_action_leave);
+        boolean soleMemberDisband = GroupRbacPolicy.isOwner(currentUserRole) && currentMembers.size() <= 1;
+        binding.btnLeaveGroup.setText(soleMemberDisband ? R.string.group_action_disband : R.string.group_action_leave);
+        binding.btnDisbandGroup.setVisibility(
+                GroupRbacPolicy.canDisbandGroup(currentUserRole) && currentMembers.size() > 1
+                        ? View.VISIBLE
+                        : View.GONE
+        );
     }
 
     private void showRenameDialog() {
@@ -295,6 +331,15 @@ public class GroupInfoActivity extends AppCompatActivity {
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(disband ? R.string.group_action_disband : R.string.group_action_leave,
                         (d, w) -> viewModel.leaveOrDisbandGroup())
+                .show();
+    }
+
+    private void confirmDisbandByOwner() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.group_action_disband)
+                .setMessage(R.string.group_confirm_disband_owner_message)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.group_action_disband, (d, w) -> viewModel.disbandGroup())
                 .show();
     }
 

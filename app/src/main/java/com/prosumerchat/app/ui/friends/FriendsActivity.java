@@ -1,9 +1,15 @@
 package com.prosumerchat.app.ui.friends;
 
+import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -22,10 +28,9 @@ import com.prosumerchat.app.ui.search.SearchActivity;
 import com.prosumerchat.app.viewmodel.FriendViewModel;
 
 /**
- * FriendsActivity — Màn hình điều phối Bạn bè & Lời mời kết bạn với TabLayout Material 3
- * (hiển thị BadgeDrawable đếm số lời mời đang chờ duyệt) và điều hướng sang SearchActivity.
- *
- * Phụ trách: Dev B (Friends & Search).
+ * FriendsActivity — Màn hình điều phối Bạn bè & Lời mời kết bạn với TabLayout Material 3:
+ * - Góc trên phải: icon kính lúp mở ô tìm kiếm thu gọn ngay trong AppBar để lọc live bạn bè hiện có.
+ * - Góc dưới phải: FAB Thêm bạn mới điều hướng sang SearchActivity.
  */
 public class FriendsActivity extends AppCompatActivity {
 
@@ -39,6 +44,15 @@ public class FriendsActivity extends AppCompatActivity {
     private ActivityFriendsBinding binding;
     private FriendViewModel viewModel;
     private int currentTab = TAB_FRIENDS;
+    private int baseFabBottomMargin = 0;
+    private boolean isSearchBarOpen = false;
+
+    private final OnBackPressedCallback closeSearchBackCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            closeFriendsSearchBar();
+        }
+    };
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -47,6 +61,10 @@ public class FriendsActivity extends AppCompatActivity {
         setContentView(binding.getRoot());
 
         viewModel = new ViewModelProvider(this).get(FriendViewModel.class);
+        getOnBackPressedDispatcher().addCallback(this, closeSearchBackCallback);
+
+        ViewGroup.MarginLayoutParams fabLp = (ViewGroup.MarginLayoutParams) binding.fabAddFriend.getLayoutParams();
+        baseFabBottomMargin = fabLp.bottomMargin;
 
         applyWindowInsets();
         setupToolbarAndFab();
@@ -88,6 +106,9 @@ public class FriendsActivity extends AppCompatActivity {
                     systemBars.right,
                     systemBars.bottom
             );
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) binding.fabAddFriend.getLayoutParams();
+            lp.bottomMargin = baseFabBottomMargin + systemBars.bottom;
+            binding.fabAddFriend.setLayoutParams(lp);
             return insets;
         });
     }
@@ -95,12 +116,74 @@ public class FriendsActivity extends AppCompatActivity {
     private void setupToolbarAndFab() {
         binding.toolbarFriends.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         binding.toolbarFriends.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_search_users) {
-                openSearchScreen();
+            if (item.getItemId() == R.id.action_filter_friends) {
+                openFriendsSearchBar();
                 return true;
             }
             return false;
         });
+
+        binding.btnCloseFriendsSearch.setOnClickListener(v -> closeFriendsSearchBar());
+        binding.btnClearFriendsSearch.setOnClickListener(v -> binding.etFriendsSearch.setText(""));
+        binding.etFriendsSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                // Không xử lý
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String query = s != null ? s.toString().trim() : "";
+                viewModel.setOfflineFilterQuery(query);
+                if (binding != null) {
+                    binding.btnClearFriendsSearch.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                // Không xử lý
+            }
+        });
+
+        binding.fabAddFriend.setOnClickListener(v -> openSearchScreen());
+    }
+
+    private void openFriendsSearchBar() {
+        if (binding == null) {
+            return;
+        }
+        if (currentTab != TAB_FRIENDS) {
+            TabLayout.Tab friendsTab = binding.tabLayoutFriends.getTabAt(TAB_FRIENDS);
+            if (friendsTab != null) {
+                friendsTab.select();
+            }
+        }
+        isSearchBarOpen = true;
+        closeSearchBackCallback.setEnabled(true);
+        binding.toolbarFriends.setVisibility(View.GONE);
+        binding.layoutFriendsSearchBar.setVisibility(View.VISIBLE);
+        binding.etFriendsSearch.requestFocus();
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(binding.etFriendsSearch, InputMethodManager.SHOW_IMPLICIT);
+        }
+    }
+
+    private void closeFriendsSearchBar() {
+        if (binding == null) {
+            return;
+        }
+        isSearchBarOpen = false;
+        closeSearchBackCallback.setEnabled(false);
+        binding.etFriendsSearch.setText("");
+        viewModel.setOfflineFilterQuery("");
+        binding.layoutFriendsSearchBar.setVisibility(View.GONE);
+        binding.toolbarFriends.setVisibility(View.VISIBLE);
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(binding.etFriendsSearch.getWindowToken(), 0);
+        }
     }
 
     private void setupTabs(boolean attachInitialFragment) {
@@ -121,6 +204,9 @@ public class FriendsActivity extends AppCompatActivity {
                 int position = tab.getPosition();
                 if (position != currentTab) {
                     currentTab = position;
+                    if (position != TAB_FRIENDS && isSearchBarOpen) {
+                        closeFriendsSearchBar();
+                    }
                     switchToTabFragment(position);
                 }
             }
@@ -139,6 +225,7 @@ public class FriendsActivity extends AppCompatActivity {
         if (attachInitialFragment) {
             switchToTabFragment(currentTab);
         }
+        updateFabVisibility(currentTab);
     }
 
     private void switchToTabFragment(int tabPosition) {
@@ -155,6 +242,18 @@ public class FriendsActivity extends AppCompatActivity {
                 .beginTransaction()
                 .replace(R.id.friends_fragment_container, fragment)
                 .commit();
+        updateFabVisibility(tabPosition);
+    }
+
+    private void updateFabVisibility(int tabPosition) {
+        if (binding == null) {
+            return;
+        }
+        if (tabPosition == TAB_BLOCKED) {
+            binding.fabAddFriend.hide();
+        } else {
+            binding.fabAddFriend.show();
+        }
     }
 
     private void observeViewModel() {

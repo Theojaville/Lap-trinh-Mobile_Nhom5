@@ -5,7 +5,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/chat_background">
 
     <!-- Empty state khi chưa chọn cuộc trò chuyện (màn hình Tablet/Foldable khi mới mở) -->
     <LinearLayout
@@ -23,7 +23,7 @@
             android:layout_height="wrap_content"
             android:text="@string/chat_detail_empty_title"
             android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorOnSurface" />
+            android:textColor="@color/chat_input_text" />
 
         <TextView
             android:id="@+id/tv_placeholder_subtitle"
@@ -33,7 +33,7 @@
             android:gravity="center"
             android:text="@string/chat_detail_empty_subtitle"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            android:textColor="@color/chat_timestamp_text" />
 
     </LinearLayout>
 
@@ -42,6 +42,7 @@
         android:id="@+id/layout_chat_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@color/chat_background"
         android:visibility="gone"
         tools:visibility="visible">
 
@@ -49,28 +50,100 @@
             android:id="@+id/toolbar_chat_detail"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
+            android:background="@color/chat_background"
             android:minHeight="?attr/actionBarSize"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
+            app:menu="@menu/menu_chat_detail_toolbar"
             app:navigationContentDescription="@string/chat_detail_back"
             app:navigationIcon="@drawable/ic_arrow_back"
-            app:navigationIconTint="?attr/colorOnSurface"
+            app:navigationIconTint="@color/chat_icon_tint"
             app:subtitleTextAppearance="?attr/textAppearanceLabelSmall"
-            app:subtitleTextColor="?attr/colorOnSurfaceVariant"
+            app:subtitleTextColor="@color/chat_timestamp_text"
             app:titleTextAppearance="?attr/textAppearanceTitleMedium"
-            app:titleTextColor="?attr/colorOnSurface"
+            app:titleTextColor="@color/chat_input_text"
             tools:title="Nhóm Dự án" />
 
         <View
             android:id="@+id/divider_top"
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:background="?attr/colorSurfaceVariant"
+            android:background="@color/chat_divider"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/toolbar_chat_detail" />
+
+        <!-- Thanh tìm kiếm trong lịch sử cuộc trò chuyện (mở từ menu header "...") -->
+        <LinearLayout
+            android:id="@+id/layout_chat_search_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/chat_input_bar_background"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/divider_top"
+            tools:visibility="visible">
+
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/et_chat_search"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input_field_rounded"
+                android:hint="@string/chat_search_hint"
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/chat_input_text"
+                android:textColorHint="@color/chat_input_hint"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_search_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:minWidth="32dp"
+                android:gravity="center"
+                android:textColor="@color/chat_timestamp_text"
+                android:textSize="12sp"
+                tools:text="1/3" />
+
+            <ImageButton
+                android:id="@+id/btn_search_prev"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_prev_cd"
+                android:src="@drawable/ic_keyboard_arrow_up"
+                app:tint="@color/chat_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/btn_search_next"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_next_cd"
+                android:src="@drawable/ic_keyboard_arrow_down"
+                app:tint="@color/chat_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/btn_search_close"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_close_cd"
+                android:src="@drawable/ic_close"
+                app:tint="@color/chat_icon_tint" />
+        </LinearLayout>
 
         <!-- Sticky Banner ghim tin nhắn (FR-04.02, tối đa 5 tin) -->
         <LinearLayout
@@ -87,7 +160,7 @@
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/divider_top"
+            app:layout_constraintTop_toBottomOf="@id/layout_chat_search_bar"
             tools:visibility="visible">
 
             <ImageView
@@ -109,12 +182,23 @@
                 android:textColor="?attr/colorOnSecondaryContainer"
                 tools:text="Ghim (2): Họp nhóm lúc 19h tối nay" />
 
+            <ImageButton
+                android:id="@+id/btn_pinned_more"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_more_options"
+                android:src="@drawable/ic_more_vert"
+                app:tint="?attr/colorOnSecondaryContainer" />
+
         </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_messages"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:background="@color/chat_background"
             android:clipToPadding="false"
             android:paddingHorizontal="12dp"
             android:paddingVertical="8dp"
@@ -132,23 +216,24 @@
             android:padding="24dp"
             android:text="@string/chat_detail_no_messages"
             android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textColor="@color/chat_timestamp_text"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/rv_messages"
             app:layout_constraintEnd_toEndOf="@id/rv_messages"
             app:layout_constraintStart_toStartOf="@id/rv_messages"
             app:layout_constraintTop_toTopOf="@id/rv_messages" />
 
-        <!-- Typing Indicator hook (FR-03.05 — Dev B sẽ kết nối RTDB /typing/{chatId}/{uid}) -->
+        <!-- Typing Indicator hook (FR-03.05) -->
         <TextView
             android:id="@+id/tv_typing_indicator"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:background="@color/chat_background"
             android:paddingHorizontal="16dp"
             android:paddingVertical="4dp"
             android:text="@string/chat_detail_typing_indicator"
             android:textAppearance="?attr/textAppearanceLabelMedium"
-            android:textColor="?attr/colorPrimary"
+            android:textColor="@color/chat_bubble_sent"
             android:visibility="gone"
             app:layout_constraintBottom_toTopOf="@id/divider_bottom"
             app:layout_constraintEnd_toEndOf="parent"
@@ -159,52 +244,19 @@
             android:id="@+id/divider_bottom"
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:background="?attr/colorSurfaceVariant"
-            app:layout_constraintBottom_toTopOf="@id/layout_input_bar"
+            android:background="@color/chat_divider"
+            app:layout_constraintBottom_toTopOf="@id/include_input_bar"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
 
-        <LinearLayout
-            android:id="@+id/layout_input_bar"
+        <include
+            android:id="@+id/include_input_bar"
+            layout="@layout/view_chat_input_bar"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <EditText
-                android:id="@+id/et_message_input"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_bubble_received"
-                android:backgroundTint="?attr/colorSurfaceVariant"
-                android:hint="@string/chat_detail_input_hint"
-                android:importantForAutofill="no"
-                android:inputType="textMultiLine|textCapSentences"
-                android:maxLines="4"
-                android:minHeight="44dp"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_send"
-                style="@style/Widget.Material3.Button.IconButton.Filled"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:contentDescription="@string/chat_detail_send"
-                app:icon="@drawable/ic_send" />
-
-        </LinearLayout>
+            app:layout_constraintStart_toStartOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

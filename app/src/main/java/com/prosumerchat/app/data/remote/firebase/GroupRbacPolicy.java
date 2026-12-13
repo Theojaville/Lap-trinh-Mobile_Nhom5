@@ -128,6 +128,27 @@ public final class GroupRbacPolicy {
     }
 
     /**
+     * Chỉ OWNER được giải tán nhóm (FR-04.01).
+     */
+    public static boolean canDisbandGroup(@Nullable String actorRole) {
+        return isOwner(actorRole);
+    }
+
+    /**
+     * OWNER và MODERATOR được xóa/thu hồi tin nhắn vi phạm trong nhóm (FR-04.01).
+     */
+    public static boolean canDeleteViolatingMessage(@Nullable String actorRole) {
+        return isOwnerOrModerator(actorRole);
+    }
+
+    /**
+     * FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE Phase 2).
+     */
+    public static boolean isEncryptionAllowed(@Nullable String chatType) {
+        return chatType == null || !"GROUP".equalsIgnoreCase(chatType.trim());
+    }
+
+    /**
      * Chỉ OWNER được chuyển quyền Trưởng nhóm cho thành viên khác.
      */
     public static boolean canTransferOwnership(@Nullable String actorRole, boolean isSameUser) {

@@ -11,8 +11,8 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.remote.CloudinaryUploadService;
 import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.OutboxNetworkMonitor;
 import com.prosumerchat.app.data.repository.PresenceRepository;
-import com.prosumerchat.app.outbox.NetworkMonitor;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.TinkKeysetManager;
 import com.prosumerchat.app.util.AppExecutors;
@@ -36,10 +36,10 @@ public class ChatApplication extends Application {
         super.onCreate();
         Log.i(TAG, "ChatApplication starting initialization...");
 
-        // 1. Khởi tạo Firebase App (Bên trái) + Cloudinary & NetworkMonitor (Bên phải - Dev D)
+        // 1. Khởi tạo Firebase App + Cloudinary & OutboxNetworkMonitor
         FirebaseApp.initializeApp(this);
         CloudinaryUploadService.ensureInitialized(this);
-        NetworkMonitor.register(this);
+        OutboxNetworkMonitor.register(this);
 
         // 1b. Khởi tạo Presence RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B)
         PresenceRepository.getInstance().initialize();
@@ -56,7 +56,6 @@ public class ChatApplication extends Application {
                 // Pre-warm AppDatabase để load SQLCipher native library và mở connection sẵn
                 AppDatabase db = AppDatabase.getInstance(getApplicationContext());
                 FriendRepository.getInstance().attachDao(db.friendDao());
-                com.prosumerchat.app.data.local.AppDatabase.getInstance(getApplicationContext());
                 long elapsed = System.currentTimeMillis() - startTime;
                 Log.i(TAG, "Security & AppDatabase pre-warmed successfully in " + elapsed + "ms");
             } catch (Exception e) {
@@ -64,8 +63,26 @@ public class ChatApplication extends Application {
             }
         });
 
-        // 4. Áp dụng ngôn ngữ ưa thích đã lưu
+        // 4. Áp dụng ngôn ngữ và giao diện đã lưu
         applySavedLanguage();
+        applySavedTheme();
+    }
+
+    private void applySavedTheme() {
+        try {
+            String themeMode = SecurePreferencesManager.getInstance(this).getThemeMode();
+            int nightMode;
+            if (SecurePreferencesManager.THEME_LIGHT.equals(themeMode)) {
+                nightMode = AppCompatDelegate.MODE_NIGHT_NO;
+            } else if (SecurePreferencesManager.THEME_DARK.equals(themeMode)) {
+                nightMode = AppCompatDelegate.MODE_NIGHT_YES;
+            } else {
+                nightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+            }
+            AppCompatDelegate.setDefaultNightMode(nightMode);
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to apply preferred theme during app startup", e);
+        }
     }
 
     private void applySavedLanguage() {

@@ -6,13 +6,16 @@ import androidx.annotation.Nullable;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FieldPath;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.QueryDocumentSnapshot;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SetOptions;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -129,9 +132,7 @@ public class PublicProfileDataSource {
                             avatarVisibility = PublicProfilePolicy.normalizePrivacyLevel(
                                     readStringFromMap(privacyMap, "avatarVisibility", "avatar")
                             );
-                            lastSeenVisibility = PublicProfilePolicy.normalizePrivacyLevel(
-                                    readStringFromMap(privacyMap, "lastSeenVisibility", "lastSeen")
-                            );
+                            lastSeenVisibility = PublicProfilePolicy.extractLastSeenPrivacy(privacyMap);
                         }
                     }
 
@@ -267,6 +268,86 @@ public class PublicProfileDataSource {
                 .add(report)
                 .addOnSuccessListener(docRef -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
+    }
+
+    /**
+     * Lắng nghe realtime trường privacy.lastSeen / privacy.lastSeenVisibility tại /users/{uid}.
+     */
+    @Nullable
+    public ListenerRegistration listenUserLastSeenPrivacy(
+            @NonNull String uid,
+            @NonNull FriendDataSource.ResultCallback<String> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null || uid.trim().isEmpty()) {
+            callback.onSuccess(PublicProfileModel.PRIVACY_EVERYONE);
+            return null;
+        }
+        return db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(uid.trim())
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null) {
+                        callback.onError(error);
+                        return;
+                    }
+                    callback.onSuccess(extractLastSeenPrivacyFromDoc(snapshot));
+                });
+    }
+
+    /**
+     * Tải hàng loạt trường privacy.lastSeen / privacy.lastSeenVisibility cho danh sách UID
+     * (chia batch 10 phần tử để tuân thủ giới hạn whereIn của Firestore).
+     */
+    public void fetchUsersLastSeenPrivacy(
+            @NonNull Collection<String> uids,
+            @NonNull FriendDataSource.ResultCallback<Map<String, String>> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        List<String> uniqueUids = new ArrayList<>();
+        for (String uid : uids) {
+            if (uid != null && !uid.trim().isEmpty() && !uniqueUids.contains(uid.trim())) {
+                uniqueUids.add(uid.trim());
+            }
+        }
+        if (db == null || uniqueUids.isEmpty()) {
+            callback.onSuccess(new HashMap<>());
+            return;
+        }
+
+        List<Task<QuerySnapshot>> batchTasks = new ArrayList<>();
+        for (int i = 0; i < uniqueUids.size(); i += 10) {
+            List<String> chunk = uniqueUids.subList(i, Math.min(i + 10, uniqueUids.size()));
+            batchTasks.add(
+                    db.collection(FriendshipMapper.COLLECTION_USERS)
+                            .whereIn(FieldPath.documentId(), chunk)
+                            .get()
+            );
+        }
+
+        Tasks.whenAllComplete(batchTasks)
+                .addOnCompleteListener(all -> {
+                    Map<String, String> result = new HashMap<>();
+                    for (Task<QuerySnapshot> task : batchTasks) {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            for (DocumentSnapshot doc : task.getResult().getDocuments()) {
+                                result.put(doc.getId(), extractLastSeenPrivacyFromDoc(doc));
+                            }
+                        }
+                    }
+                    callback.onSuccess(result);
+                });
+    }
+
+    @NonNull
+    private String extractLastSeenPrivacyFromDoc(@Nullable DocumentSnapshot doc) {
+        if (doc == null || !doc.exists()) {
+            return PublicProfileModel.PRIVACY_EVERYONE;
+        }
+        Object rawPrivacy = doc.get(FIELD_PRIVACY);
+        if (rawPrivacy instanceof Map) {
+            return PublicProfilePolicy.extractLastSeenPrivacy((Map<?, ?>) rawPrivacy);
+        }
+        return PublicProfileModel.PRIVACY_EVERYONE;
     }
 
     @Nullable

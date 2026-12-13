@@ -16,7 +16,7 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.load.resource.bitmap.RoundedCorners;
 import com.prosumerchat.app.R;
-import com.prosumerchat.app.data.local.entity.MessageEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.databinding.ItemMessageFileBinding;
 import com.prosumerchat.app.databinding.ItemMessageImageBinding;
 import com.prosumerchat.app.databinding.ItemMessageTextBinding;
@@ -88,10 +88,11 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
     @Override
     public int getItemViewType(int position) {
         MessageEntity item = getItem(position);
-        if (item.isRecalled) {
+        if (item.isRecalled()) {
             return TYPE_TEXT;
         }
-        switch (item.type) {
+        String type = item.getType() != null ? item.getType() : "TEXT";
+        switch (type) {
             case "IMAGE":
                 return TYPE_IMAGE;
             case "FILE":
@@ -135,9 +136,10 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
     @NonNull
     private String formatStatusText(@NonNull Context ctx, @NonNull MessageEntity msg) {
-        switch (msg.status) {
+        String status = msg.getStatus() != null ? msg.getStatus() : "";
+        switch (status) {
             case "UPLOADING":
-                Integer pct = uploadProgressMap.get(msg.id);
+                Integer pct = uploadProgressMap.get(msg.getMessageId());
                 return ctx.getString(R.string.msg_status_uploading, pct != null ? pct : 0);
             case "PENDING":
                 return ctx.getString(R.string.msg_status_pending);
@@ -158,10 +160,10 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
         void bind(@NonNull MessageEntity msg) {
             Context ctx = b.getRoot().getContext();
-            b.tvContent.setText(msg.isRecalled ? ctx.getString(R.string.msg_recalled) : msg.content);
-            b.tvStatus.setText(msg.isRecalled ? "" : formatStatusText(ctx, msg));
+            b.tvContent.setText(msg.isRecalled() ? ctx.getString(R.string.msg_recalled) : msg.getContent());
+            b.tvStatus.setText(msg.isRecalled() ? "" : formatStatusText(ctx, msg));
             b.getRoot().setOnClickListener(v -> {
-                if ("FAILED".equals(msg.status)) listener.onRetryClicked(msg);
+                if ("FAILED".equals(msg.getStatus())) listener.onRetryClicked(msg);
             });
             b.getRoot().setOnLongClickListener(v -> {
                 listener.onMessageLongClicked(msg);
@@ -180,14 +182,14 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
         void bind(@NonNull MessageEntity msg) {
             Context ctx = b.getRoot().getContext();
-            Bitmap microThumb = ImageCompressor.decodeMicroThumbnail(msg.thumbnailBase64);
+            Bitmap microThumb = ImageCompressor.decodeMicroThumbnail(msg.getThumbnailBase64());
             BitmapDrawable placeholder = microThumb != null ? new BitmapDrawable(ctx.getResources(), microThumb) : null;
 
             Object model = null;
-            if (msg.localCachePath != null && new File(msg.localCachePath).exists()) {
-                model = new File(msg.localCachePath);
-            } else if (msg.mediaUrl != null) {
-                model = msg.mediaUrl;
+            if (msg.getLocalCachePath() != null && new File(msg.getLocalCachePath()).exists()) {
+                model = new File(msg.getLocalCachePath());
+            } else if (msg.getMediaUrl() != null) {
+                model = msg.getMediaUrl();
             }
 
             if (model != null) {
@@ -201,8 +203,9 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
                 b.ivMessageImage.setImageDrawable(placeholder);
             }
 
-            if ("UPLOADING".equals(msg.status)) {
-                int pct = uploadProgressMap.get(msg.id) != null ? uploadProgressMap.get(msg.id) : 0;
+            if ("UPLOADING".equals(msg.getStatus())) {
+                Integer progress = uploadProgressMap.get(msg.getMessageId());
+                int pct = progress != null ? progress : 0;
                 b.progressImageUpload.setVisibility(View.VISIBLE);
                 b.progressImageUpload.setProgressCompat(pct, true);
                 b.tvUploadPercent.setVisibility(View.VISIBLE);
@@ -214,7 +217,7 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
             b.tvStatus.setText(formatStatusText(ctx, msg));
             b.getRoot().setOnClickListener(v -> {
-                if ("FAILED".equals(msg.status)) {
+                if ("FAILED".equals(msg.getStatus())) {
                     listener.onRetryClicked(msg);
                 } else {
                     listener.onImageClicked(msg);
@@ -237,11 +240,12 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
         void bind(@NonNull MessageEntity msg) {
             Context ctx = b.getRoot().getContext();
-            b.tvFileName.setText(msg.fileName != null ? msg.fileName : "document");
-            b.tvFileMeta.setText(MediaCachePolicy.formatBytesReadable(msg.fileSize));
+            b.tvFileName.setText(msg.getFileName() != null ? msg.getFileName() : "document");
+            b.tvFileMeta.setText(MediaCachePolicy.formatBytesReadable(msg.getFileSize()));
 
-            if ("UPLOADING".equals(msg.status)) {
-                int pct = uploadProgressMap.get(msg.id) != null ? uploadProgressMap.get(msg.id) : 0;
+            if ("UPLOADING".equals(msg.getStatus())) {
+                Integer progress = uploadProgressMap.get(msg.getMessageId());
+                int pct = progress != null ? progress : 0;
                 b.progressFileUpload.setVisibility(View.VISIBLE);
                 b.progressFileUpload.setProgressCompat(pct, true);
             } else {
@@ -250,7 +254,7 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
             b.tvStatus.setText(formatStatusText(ctx, msg));
             b.getRoot().setOnClickListener(v -> {
-                if ("FAILED".equals(msg.status)) {
+                if ("FAILED".equals(msg.getStatus())) {
                     listener.onRetryClicked(msg);
                 } else {
                     listener.onFileClicked(msg);
@@ -273,14 +277,15 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
 
         void bind(@NonNull MessageEntity msg) {
             Context ctx = b.getRoot().getContext();
-            b.waveformView.setBars(WaveformCodec.decode(msg.waveformData));
+            b.waveformView.setBars(WaveformCodec.decode(msg.getWaveformData()));
 
-            boolean isCurrent = msg.id.equals(activeVoiceMsgId);
+            String msgId = msg.getMessageId();
+            boolean isCurrent = msgId.equals(activeVoiceMsgId);
             boolean isPlaying = isCurrent && activeVoicePlaying;
             b.btnPlayPauseVoice.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
             b.btnSpeedToggle.setText(String.format(java.util.Locale.US, "%.1fx", currentSpeed));
 
-            long totalMs = (isCurrent && activeVoiceDurationMs > 0) ? activeVoiceDurationMs : msg.voiceDurationMs;
+            long totalMs = (isCurrent && activeVoiceDurationMs > 0) ? activeVoiceDurationMs : msg.getVoiceDurationMs();
             if (isCurrent && totalMs > 0) {
                 b.waveformView.setProgressFraction((float) activeVoicePosMs / (float) totalMs);
                 b.tvVoiceDuration.setText(
@@ -292,16 +297,16 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
             }
 
             b.btnPlayPauseVoice.setOnClickListener(v -> {
-                String source = (msg.localCachePath != null && new File(msg.localCachePath).exists())
-                        ? msg.localCachePath
-                        : msg.mediaUrl;
+                String source = (msg.getLocalCachePath() != null && new File(msg.getLocalCachePath()).exists())
+                        ? msg.getLocalCachePath()
+                        : msg.getMediaUrl();
                 if (source != null) {
-                    voicePlayer.togglePlayPause(msg.id, source);
+                    voicePlayer.togglePlayPause(msgId, source);
                 }
             });
 
             b.btnSpeedToggle.setOnClickListener(v -> voicePlayer.cycleSpeed());
-            b.waveformView.setOnSeekListener(fraction -> voicePlayer.seekToFraction(msg.id, fraction));
+            b.waveformView.setOnSeekListener(fraction -> voicePlayer.seekToFraction(msgId, fraction));
 
             b.tvStatus.setText(formatStatusText(ctx, msg));
             b.getRoot().setOnLongClickListener(v -> {
@@ -315,16 +320,16 @@ public class MediaChatAdapter extends ListAdapter<MessageEntity, RecyclerView.Vi
             new DiffUtil.ItemCallback<MessageEntity>() {
                 @Override
                 public boolean areItemsTheSame(@NonNull MessageEntity oldItem, @NonNull MessageEntity newItem) {
-                    return oldItem.id.equals(newItem.id);
+                    return oldItem.getMessageId().equals(newItem.getMessageId());
                 }
 
                 @Override
                 public boolean areContentsTheSame(@NonNull MessageEntity oldItem, @NonNull MessageEntity newItem) {
-                    return Objects.equals(oldItem.status, newItem.status)
-                            && Objects.equals(oldItem.mediaUrl, newItem.mediaUrl)
-                            && Objects.equals(oldItem.localCachePath, newItem.localCachePath)
-                            && oldItem.isRecalled == newItem.isRecalled
-                            && Objects.equals(oldItem.content, newItem.content);
+                    return Objects.equals(oldItem.getStatus(), newItem.getStatus())
+                            && Objects.equals(oldItem.getMediaUrl(), newItem.getMediaUrl())
+                            && Objects.equals(oldItem.getLocalCachePath(), newItem.getLocalCachePath())
+                            && oldItem.isRecalled() == newItem.isRecalled()
+                            && Objects.equals(oldItem.getContent(), newItem.getContent());
                 }
             };
 }

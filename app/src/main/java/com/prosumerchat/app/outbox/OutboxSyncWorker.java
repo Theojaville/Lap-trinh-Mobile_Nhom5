@@ -12,11 +12,14 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
-import com.prosumerchat.app.data.local.AppDatabase;
-import com.prosumerchat.app.data.local.entity.OutboxEntity;
+import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.security.TinkKeysetManager;
 import com.prosumerchat.app.security.TinkPreferencesManager;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -55,25 +58,33 @@ public class OutboxSyncWorker extends Worker {
             return Result.retry();
         }
 
+        TinkKeysetManager.initialize(appContext);
         AppDatabase db = AppDatabase.getInstance(appContext);
-        List<OutboxEntity> pending = db.outboxDao().getPendingOutboxSequential();
-        if (pending.isEmpty()) {
+        List<OutboxEntity> pending = db.outboxDao().getRunnableItemsOrderedSync();
+        if (pending == null || pending.isEmpty()) {
             return Result.success();
         }
 
         OutboxUploadCoordinator coordinator = new OutboxUploadCoordinator(appContext);
         boolean allDone = true;
-        String blockedChatId = null;
+        Set<String> blockedChatIds = new HashSet<>();
 
         for (OutboxEntity item : pending) {
+            String chatId = item.getChatId();
             // Đảm bảo tuần tự theo localSeq trong cùng 1 hội thoại (FR-03.03)
-            if (blockedChatId != null && blockedChatId.equals(item.chatId)) {
+            if (blockedChatIds.contains(chatId)) {
+                continue;
+            }
+            long now = System.currentTimeMillis();
+            if ("RETRY".equals(item.getStatus()) && item.getNextRetryAt() > now) {
+                allDone = false;
+                blockedChatIds.add(chatId);
                 continue;
             }
             boolean ok = coordinator.processOutboxItem(item, false);
             if (!ok) {
                 allDone = false;
-                blockedChatId = item.chatId;
+                blockedChatIds.add(chatId);
             }
         }
 

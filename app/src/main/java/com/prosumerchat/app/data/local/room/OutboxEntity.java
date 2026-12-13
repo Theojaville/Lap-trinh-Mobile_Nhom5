@@ -1,6 +1,7 @@
 package com.prosumerchat.app.data.local.room;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.room.Entity;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
@@ -41,6 +42,19 @@ public class OutboxEntity {
     private int retryCount;
     private long lastAttemptTimestamp;
     private long nextRetryAt;
+
+    // ── Dev D: Media upload 2-phase Outbox fields ───────────────
+    @Nullable
+    private String mediaId;
+    @Nullable
+    private String mediaUrl;
+    @Nullable
+    private String localFilePath;
+    @Nullable
+    private String mimeType;
+    @Nullable
+    private String resourceType; // image | raw | video
+    private boolean isHdImage;
 
     public OutboxEntity() {
         this.clientTempId = "";
@@ -147,5 +161,58 @@ public class OutboxEntity {
 
     public void setNextRetryAt(long nextRetryAt) {
         this.nextRetryAt = nextRetryAt;
+    }
+
+    @Nullable
+    public String getMediaId() {
+        return mediaId;
+    }
+
+    public void setMediaId(@Nullable String mediaId) {
+        this.mediaId = mediaId;
+    }
+
+    @Nullable
+    public String getMediaUrl() {
+        return mediaUrl;
+    }
+
+    public void setMediaUrl(@Nullable String mediaUrl) {
+        this.mediaUrl = mediaUrl;
+    }
+
+    @Nullable
+    public String getLocalFilePath() {
+        return localFilePath;
+    }
+
+    public void setLocalFilePath(@Nullable String localFilePath) {
+        this.localFilePath = localFilePath;
+    }
+
+    @Nullable
+    public String getMimeType() {
+        return mimeType;
+    }
+
+    public void setMimeType(@Nullable String mimeType) {
+        this.mimeType = mimeType;
+    }
+
+    @Nullable
+    public String getResourceType() {
+        return resourceType;
+    }
+
+    public void setResourceType(@Nullable String resourceType) {
+        this.resourceType = resourceType;
+    }
+
+    public boolean isHdImage() {
+        return isHdImage;
+    }
+
+    public void setHdImage(boolean hdImage) {
+        isHdImage = hdImage;
     }
 }

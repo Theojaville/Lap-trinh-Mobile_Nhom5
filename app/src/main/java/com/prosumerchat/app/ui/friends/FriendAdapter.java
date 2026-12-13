@@ -1,7 +1,6 @@
 package com.prosumerchat.app.ui.friends;
 
 import android.content.Context;
-import android.text.format.DateUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,8 +18,10 @@ import com.google.android.material.color.MaterialColors;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
+import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.databinding.ItemFriendBinding;
+import com.prosumerchat.app.util.PresenceUiFormatter;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -45,10 +46,39 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
     private final OnFriendActionListener listener;
     private Map<String, PresenceModel> presenceMap = Collections.emptyMap();
     private Map<String, String> nicknameMap = Collections.emptyMap();
+    @NonNull
+    private String viewerLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
+    private Map<String, String> targetLastSeenPrivacyMap = Collections.emptyMap();
 
     public FriendAdapter(@NonNull OnFriendActionListener listener) {
         super(DIFF_CALLBACK);
         this.listener = listener;
+    }
+
+    /**
+     * Cập nhật cài đặt quyền riêng tư privacy.lastSeen (FR-07.04) của người xem và các bạn bè,
+     * chỉ refresh các hàng có trạng thái được phép xem thay đổi.
+     */
+    public void setPrivacyState(
+            @Nullable String newViewerLastSeenPrivacy,
+            @NonNull Map<String, String> newTargetPrivacyMap
+    ) {
+        String normalizedViewer = PublicProfilePolicy.normalizePrivacyLevel(newViewerLastSeenPrivacy);
+        String oldViewer = this.viewerLastSeenPrivacy;
+        Map<String, String> oldTargets = this.targetLastSeenPrivacyMap;
+
+        this.viewerLastSeenPrivacy = normalizedViewer;
+        this.targetLastSeenPrivacyMap = new HashMap<>(newTargetPrivacyMap);
+
+        int count = getItemCount();
+        for (int i = 0; i < count; i++) {
+            String uid = getItem(i).getFriendUserId();
+            boolean oldCanView = PublicProfilePolicy.canViewPresence(oldViewer, oldTargets.get(uid), true);
+            boolean newCanView = PublicProfilePolicy.canViewPresence(normalizedViewer, this.targetLastSeenPrivacyMap.get(uid), true);
+            if (oldCanView != newCanView) {
+                notifyItemChanged(i);
+            }
+        }
     }
 
     /**
@@ -98,8 +128,14 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
     @Override
     public void onBindViewHolder(@NonNull FriendViewHolder holder, int position) {
         FriendEntity friend = getItem(position);
-        PresenceModel presence = presenceMap.get(friend.getFriendUserId());
-        String nickname = nicknameMap.get(friend.getFriendUserId());
+        String uid = friend.getFriendUserId();
+        boolean canViewPresence = PublicProfilePolicy.canViewPresence(
+                viewerLastSeenPrivacy,
+                targetLastSeenPrivacyMap.get(uid),
+                true
+        );
+        PresenceModel presence = canViewPresence ? presenceMap.get(uid) : null;
+        String nickname = nicknameMap.get(uid);
         holder.bind(friend, presence, nickname, listener);
     }
 
@@ -136,18 +172,13 @@ public class FriendAdapter extends ListAdapter<FriendEntity, FriendAdapter.Frien
                     0
             );
 
-            if (isOnline) {
-                binding.tvFriendSubtitle.setText(R.string.presence_online);
+            String presenceText = PresenceUiFormatter.formatPresenceText(context, presence);
+            if (isOnline && presenceText != null) {
+                binding.tvFriendSubtitle.setText(presenceText);
                 binding.tvFriendSubtitle.setTextColor(ContextCompat.getColor(context, R.color.status_online));
                 binding.tvFriendSubtitle.setVisibility(View.VISIBLE);
-            } else if (presence != null && presence.getLastSeen() > 0L) {
-                CharSequence relative = DateUtils.getRelativeTimeSpanString(
-                        presence.getLastSeen(),
-                        System.currentTimeMillis(),
-                        DateUtils.MINUTE_IN_MILLIS,
-                        DateUtils.FORMAT_ABBREV_RELATIVE
-                );
-                binding.tvFriendSubtitle.setText(context.getString(R.string.presence_last_seen, relative));
+            } else if (presenceText != null) {
+                binding.tvFriendSubtitle.setText(presenceText);
                 binding.tvFriendSubtitle.setTextColor(defaultSubtitleColor);
                 binding.tvFriendSubtitle.setVisibility(View.VISIBLE);
             } else {

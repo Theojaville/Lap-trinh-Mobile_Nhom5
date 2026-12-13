@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    fragment_chat_list.xml — Giao diện danh sách cuộc trò chuyện (FR-03.01).
-    Focus Tabs theo SRS FR-03.01 gồm 2 tab: [Tất cả] và [Công việc].
+    fragment_chat_list.xml — Danh sách cuộc trò chuyện:
+    - Toolbar chính có icon Chọn nhiều (checklist) + icon Lọc tag (phễu).
+    - Thanh hành động Multi-Select thay thế Toolbar khi đang chọn nhiều:
+      [X] [Số lượng] [Chọn tất cả] [Gắn tag] [Ghim] [Tắt thông báo] [Đọc/Chưa đọc] [Ẩn] [Xóa].
+    - Mục "Cuộc trò chuyện đã ẩn (n)" ở cuối danh sách chính (hoặc quay lại khi đang xem danh sách đã ẩn).
 -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -18,85 +21,282 @@
         android:background="?attr/colorSurface"
         app:elevation="0dp">
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/toolbar_chat_list"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:title="@string/label_chats"
-            app:titleTextAppearance="?attr/textAppearanceTitleLarge" />
+            android:layout_height="wrap_content">
 
-        <!-- Focus Tabs theo FR-03.01: [Tất cả] và [Công việc] -->
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tab_layout_focus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
-            app:tabIndicatorAnimationMode="elastic"
-            app:tabIndicatorColor="?attr/colorPrimary"
-            app:tabMode="fixed"
-            app:tabSelectedTextColor="?attr/colorPrimary"
-            app:tabTextColor="?attr/colorOnSurfaceVariant">
+            <!-- Toolbar bình thường -->
+            <com.google.android.material.appbar.MaterialToolbar
+                android:id="@+id/toolbar_chat_list"
+                android:layout_width="match_parent"
+                android:layout_height="?attr/actionBarSize"
+                app:menu="@menu/menu_chat_list_toolbar"
+                app:title="@string/label_chats"
+                app:titleTextAppearance="?attr/textAppearanceTitleLarge"
+                app:titleTextColor="?attr/colorOnSurface" />
 
-            <com.google.android.material.tabs.TabItem
-                android:layout_width="wrap_content"
+            <!-- Thanh hành động hàng loạt khi bật chế độ Chọn nhiều (Multi-Select) -->
+            <LinearLayout
+                android:id="@+id/layout_multi_select_bar"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/tab_all_chats" />
+                android:background="?attr/colorSurfaceContainer"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <com.google.android.material.tabs.TabItem
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/tab_work_chats" />
+                <!-- Hàng 1: [X] [Đã chọn N] [Chọn tất cả] -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp">
 
-        </com.google.android.material.tabs.TabLayout>
+                    <ImageButton
+                        android:id="@+id/btn_multi_close"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_multi_exit_cd"
+                        android:src="@drawable/ic_close"
+                        app:tint="?attr/colorOnSurface" />
 
-    </com.google.android.material.appbar.AppBarLayout>
+                    <TextView
+                        android:id="@+id/tv_multi_count"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textAppearance="?attr/textAppearanceTitleMedium"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textStyle="bold"
+                        tools:text="Đã chọn 2" />
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_multi_select_all"
+                        style="@style/Widget.ProsumerChat.Button.Text"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:minHeight="36dp"
+                        android:text="@string/chat_multi_select_all"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="13sp"
+                        app:icon="@drawable/ic_select_all"
+                        app:iconSize="18dp"
+                        app:iconTint="?attr/colorPrimary" />
+                </LinearLayout>
 
-        <!-- RecyclerView danh sách hội thoại -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_chat_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="16dp"
-            tools:listitem="@layout/item_chat" />
+                <!-- Hàng 2: 6 icon hành động hàng loạt (outline 1 màu, Xóa màu đỏ) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="8dp"
+                    android:paddingBottom="4dp">
 
-        <!-- Empty state khi không có hội thoại -->
+                    <ImageButton
+                        android:id="@+id/btn_bulk_tag"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_tag_assign_action"
+                        android:src="@drawable/ic_label_outline"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btn_bulk_pin"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_menu_pin"
+                        android:src="@drawable/ic_pin_outline"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btn_bulk_mute"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_menu_mute"
+                        android:src="@drawable/ic_notifications_off_outline"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btn_bulk_read"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_menu_mark_read"
+                        android:src="@drawable/ic_mark_chat_read_outline"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btn_bulk_hide"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_menu_hide"
+                        android:src="@drawable/ic_visibility_off_outline"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btn_bulk_delete"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_menu_delete"
+                        android:src="@drawable/ic_delete_outline"
+                        app:tint="?attr/colorError" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Thanh chip hiển thị các nhãn đang lọc (chỉ hiện khi có >= 1 tag đang lọc) -->
         <LinearLayout
-            android:id="@+id/layout_empty_state"
-            android:layout_width="wrap_content"
+            android:id="@+id/layout_active_tag_filter"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="32dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingBottom="8dp"
             android:visibility="gone"
             tools:visibility="visible">
 
-            <TextView
-                android:id="@+id/tv_empty_title"
-                android:layout_width="wrap_content"
+            <HorizontalScrollView
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/empty_chats_title"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
-                android:textColor="?attr/colorOnSurface" />
+                android:layout_weight="1"
+                android:scrollbars="none">
 
-            <TextView
-                android:id="@+id/tv_empty_message"
+                <LinearLayout
+                    android:id="@+id/container_active_filter_chips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_clear_tag_filter"
+                style="@style/Widget.ProsumerChat.Button.Text"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center"
-                android:text="@string/empty_chats_message"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
-
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingHorizontal="8dp"
+                android:text="@string/chat_tag_clear_filter"
+                android:textSize="12sp" />
         </LinearLayout>
 
-    </FrameLayout>
+    </com.google.android.material.appbar.AppBarLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <!-- RecyclerView danh sách hội thoại -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_chat_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingBottom="8dp"
+                tools:listitem="@layout/item_chat" />
+
+            <!-- Empty state khi không có hội thoại -->
+            <LinearLayout
+                android:id="@+id/layout_empty_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="32dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/tv_empty_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/empty_chats_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <TextView
+                    android:id="@+id/tv_empty_message"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center"
+                    android:text="@string/empty_chats_message"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Mục "Cuộc trò chuyện đã ẩn (n)" ở cuối danh sách chính (hiện khi có >= 1 chat ẩn) -->
+        <LinearLayout
+            android:id="@+id/layout_hidden_chats_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:alpha="0.35"
+                android:background="?attr/colorOutlineVariant" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_visibility_off_outline"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <TextView
+                    android:id="@+id/tv_hidden_chats_count"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    tools:text="Cuộc trò chuyện đã ẩn (2)" />
+            </LinearLayout>
+        </LinearLayout>
+
+    </LinearLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

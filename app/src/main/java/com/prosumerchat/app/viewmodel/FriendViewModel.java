@@ -1,5 +1,7 @@
 package com.prosumerchat.app.viewmodel;
 
+import android.content.Context;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
@@ -8,10 +10,12 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.ViewModel;
 
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.FriendshipMapper;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
+import com.prosumerchat.app.data.repository.ChatRepository;
 import com.prosumerchat.app.data.repository.FriendRepository;
 import com.prosumerchat.app.data.repository.PresenceRepository;
 
@@ -40,6 +44,7 @@ public class FriendViewModel extends ViewModel {
     private final MutableLiveData<Set<String>> pendingActionIds =
             new MutableLiveData<>(Collections.emptySet());
     private final MutableLiveData<UiMessage> feedbackMessage = new MutableLiveData<>(null);
+    private final MutableLiveData<ChatEntity> openChatEvent = new MutableLiveData<>(null);
 
     @Nullable
     private LiveData<List<FriendEntity>> acceptedFriendsSource;
@@ -113,7 +118,7 @@ public class FriendViewModel extends ViewModel {
                 ? acceptedFriendsSource.getValue()
                 : Collections.emptyList();
         if (allAccepted == null || allAccepted.isEmpty()) {
-            presenceRepository.setWatchedUserIds(Collections.emptyList());
+            presenceRepository.setWatchedUserIds(PresenceRepository.SCOPE_FRIENDS, Collections.emptyList());
             filteredFriends.setValue(Collections.emptyList());
             return;
         }
@@ -122,7 +127,7 @@ public class FriendViewModel extends ViewModel {
         for (FriendEntity item : allAccepted) {
             friendUids.add(item.getFriendUserId());
         }
-        presenceRepository.setWatchedUserIds(friendUids);
+        presenceRepository.setWatchedUserIds(PresenceRepository.SCOPE_FRIENDS, friendUids);
 
         String normalized = FriendshipMapper.normalizePrefixQuery(offlineFilterQuery.getValue());
         if (normalized.isEmpty()) {
@@ -226,7 +231,57 @@ public class FriendViewModel extends ViewModel {
         feedbackMessage.setValue(null);
     }
 
+    public LiveData<ChatEntity> getOpenChatEvent() {
+        return openChatEvent;
+    }
+
+    public void consumeOpenChatEvent() {
+        openChatEvent.setValue(null);
+    }
+
+    /**
+     * FR-02.02 / FR-02.03: Kiểm tra trạng thái bạn bè và tạo/mở phòng chat 1-1 thật (/chats/{minUid_maxUid}).
+     */
+    public void openDirectChat(
+            @NonNull Context context,
+            @NonNull FriendEntity friend,
+            @Nullable String resolvedDisplayName
+    ) {
+        String key = "chat_" + friend.getFriendUserId();
+        if (isActionPending(key)) {
+            return;
+        }
+        markActionPending(key, true);
+        String peerName = (resolvedDisplayName != null && !resolvedDisplayName.trim().isEmpty())
+                ? resolvedDisplayName.trim()
+                : friend.getFriendDisplayName();
+        ChatRepository.getInstance(context).openOrCreateDirectChat(
+                friend.getFriendUserId(),
+                peerName,
+                friend.getFriendAvatarUrl(),
+                new FriendDataSource.ResultCallback<ChatEntity>() {
+                    @Override
+                    public void onSuccess(@Nullable ChatEntity chat) {
+                        markActionPending(key, false);
+                        if (chat != null) {
+                            openChatEvent.postValue(chat);
+                        }
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception error) {
+                        markActionPending(key, false);
+                        feedbackMessage.postValue(UiMessage.fromError(error, R.string.error_generic));
+                    }
+                }
+        );
+    }
+
     // ── Bộ lọc tìm kiếm cục bộ (Offline Search) ─────────────────────────
+
+    public LiveData<String> getOfflineFilterQuery() {
+        return offlineFilterQuery;
+    }
 
     public void setOfflineFilterQuery(@Nullable String query) {
         offlineFilterQuery.setValue(query != null ? query : "");
@@ -391,6 +446,6 @@ public class FriendViewModel extends ViewModel {
     @Override
     protected void onCleared() {
         super.onCleared();
-        presenceRepository.setWatchedUserIds(Collections.emptyList());
+        presenceRepository.clearWatchedUserIds(PresenceRepository.SCOPE_FRIENDS);
     }
 }

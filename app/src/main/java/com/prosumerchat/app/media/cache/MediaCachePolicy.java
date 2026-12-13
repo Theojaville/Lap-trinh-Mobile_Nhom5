@@ -2,7 +2,7 @@ package com.prosumerchat.app.media.cache;
 
 import androidx.annotation.NonNull;
 
-import com.prosumerchat.app.data.local.entity.MediaCacheEntity;
+import com.prosumerchat.app.data.local.room.entity.MediaCacheEntity;
 
 import java.util.ArrayList;
 import java.util.Comparator;

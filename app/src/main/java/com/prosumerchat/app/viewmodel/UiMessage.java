@@ -8,6 +8,7 @@ import androidx.annotation.StringRes;
 
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
+import com.prosumerchat.app.data.remote.firebase.GroupDataSource;
 
 /**
  * UiMessage — Đối tượng gói thông báo UI (Snackbar / lỗi) hỗ trợ đa ngôn ngữ VI/EN
@@ -64,6 +65,10 @@ public final class UiMessage {
                     return of(R.string.friends_error_not_authorized);
                 case FriendDataSource.ERR_EMAIL_NOT_VERIFIED:
                     return of(R.string.friends_error_email_not_verified);
+                case FriendDataSource.ERR_NOT_FRIENDS:
+                    return of(R.string.public_profile_message_friends_only);
+                case GroupDataSource.ERR_PIN_LIMIT_REACHED:
+                    return of(R.string.group_error_pin_limit);
                 default:
                     break;
             }

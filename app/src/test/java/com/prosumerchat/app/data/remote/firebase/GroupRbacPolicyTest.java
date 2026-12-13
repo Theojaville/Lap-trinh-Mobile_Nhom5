@@ -58,5 +58,18 @@ public class GroupRbacPolicyTest {
         assertFalse(GroupRbacPolicy.canPinMessages(member));
         assertTrue(GroupRbacPolicy.canPinMore(4));
         assertFalse(GroupRbacPolicy.canPinMore(5));
+
+        // Giải tán nhóm: chỉ OWNER; Xóa tin vi phạm: OWNER và MODERATOR
+        assertTrue(GroupRbacPolicy.canDisbandGroup(owner));
+        assertFalse(GroupRbacPolicy.canDisbandGroup(mod));
+        assertFalse(GroupRbacPolicy.canDisbandGroup(member));
+
+        assertTrue(GroupRbacPolicy.canDeleteViolatingMessage(owner));
+        assertTrue(GroupRbacPolicy.canDeleteViolatingMessage(mod));
+        assertFalse(GroupRbacPolicy.canDeleteViolatingMessage(member));
+
+        // FR-04.02: Nhóm chat luôn văn bản thường (không áp dụng E2EE Phase 2)
+        assertFalse(GroupRbacPolicy.isEncryptionAllowed("GROUP"));
+        assertTrue(GroupRbacPolicy.isEncryptionAllowed("DIRECT"));
     }
 }

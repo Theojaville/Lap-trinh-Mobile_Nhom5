@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ── Main Toolbar Custom Dropdown Card PopupWindow (Dark theme) ── -->
+    <color name="popup_menu_background">#1D2024</color>
+    <color name="popup_menu_text">#FFFFFF</color>
+    <color name="popup_menu_divider">#3A3D45</color>
+
+    <!-- ── Chat screen Instagram-style palette (Dark theme) ── -->
+    <color name="chat_background">#000000</color>
+    <color name="chat_bubble_sent">#3897F0</color>
+    <color name="chat_bubble_sent_text">#FFFFFF</color>
+    <color name="chat_bubble_received">#262626</color>
+    <color name="chat_bubble_received_text">#FFFFFF</color>
+    <color name="chat_input_bar_background">#000000</color>
+    <color name="chat_input_field_background">#1C1C1E</color>
+    <color name="chat_input_text">#FFFFFF</color>
+    <color name="chat_input_hint">#8A8A8A</color>
+    <color name="chat_icon_tint">#FFFFFF</color>
+    <color name="chat_attach_popup_background">#2B2B30</color>
+    <color name="chat_attach_icon_circle_bg">#3A3A3E</color>
+    <color name="chat_attach_popup_text">#FFFFFF</color>
+    <color name="chat_popup_stroke">#3A3D45</color>
+    <color name="chat_timestamp_text">#8A8A8A</color>
+    <color name="chat_sent_meta_text">#CCFFFFFF</color>
+    <color name="chat_divider">#262626</color>
+</resources>

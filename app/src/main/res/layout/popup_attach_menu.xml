@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="@dimen/chat_attach_popup_width"
+    android:layout_height="wrap_content"
+    app:cardBackgroundColor="@color/chat_attach_popup_background"
+    app:cardCornerRadius="24dp"
+    app:cardElevation="8dp"
+    app:strokeColor="@color/chat_popup_stroke"
+    app:strokeWidth="1dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <include
+            android:id="@+id/optFile"
+            layout="@layout/item_attach_option" />
+
+        <include
+            android:id="@+id/optCamera"
+            layout="@layout/item_attach_option" />
+
+        <include
+            android:id="@+id/optGallery"
+            layout="@layout/item_attach_option" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

@@ -30,6 +30,11 @@ import java.util.Set;
  */
 public class PresenceRepository {
 
+    public static final int MAX_WATCHED_USERS_PER_SCOPE = 80;
+    public static final String SCOPE_DEFAULT = "default";
+    public static final String SCOPE_FRIENDS = "friends";
+    public static final String SCOPE_CHAT_LIST = "chat_list";
+
     private static volatile PresenceRepository INSTANCE;
 
     private final PresenceDataSource dataSource;
@@ -43,6 +48,7 @@ public class PresenceRepository {
     @Nullable
     private PresenceDataSource.Registration localPresenceRegistration;
 
+    private final Map<String, Set<String>> scopedWatchedUids = new HashMap<>();
     private final Map<String, PresenceDataSource.Registration> watchedRegistrations = new HashMap<>();
     private final Map<String, PresenceModel> presenceCache = new HashMap<>();
     private final MutableLiveData<Map<String, PresenceModel>> presenceMapLiveData =
@@ -172,51 +178,88 @@ public class PresenceRepository {
     }
 
     /**
-     * Cập nhật tập UID bạn bè cần theo dõi realtime (chỉ thêm listener mới và gỡ listener thừa).
+     * Cập nhật tập UID bạn bè cần theo dõi realtime (giữ tương thích ngược, dùng scope mặc định).
      */
     public void setWatchedUserIds(@Nullable Collection<String> targetUids) {
-        Set<String> desired = new HashSet<>();
+        setWatchedUserIds(SCOPE_DEFAULT, targetUids);
+    }
+
+    /**
+     * Cập nhật tập UID cần theo dõi realtime theo scope (ví dụ SCOPE_FRIENDS, SCOPE_CHAT_LIST)
+     * để nhiều màn hình cùng quan sát mà không ghi đè listener của nhau.
+     * Giới hạn tối đa {@link #MAX_WATCHED_USERS_PER_SCOPE} UID mỗi scope theo NFR.
+     */
+    public void setWatchedUserIds(@NonNull String scopeKey, @Nullable Collection<String> targetUids) {
+        Set<String> scopeDesired = new HashSet<>();
         if (targetUids != null) {
             for (String uid : targetUids) {
+                if (scopeDesired.size() >= MAX_WATCHED_USERS_PER_SCOPE) {
+                    break;
+                }
                 if (uid != null && !uid.trim().isEmpty()) {
-                    desired.add(uid.trim());
+                    scopeDesired.add(uid.trim());
                 }
             }
         }
 
         synchronized (stateLock) {
-            // Gỡ listener cho các UID không còn trong danh sách
-            Iterator<Map.Entry<String, PresenceDataSource.Registration>> it =
-                    watchedRegistrations.entrySet().iterator();
-            boolean changed = false;
-            while (it.hasNext()) {
-                Map.Entry<String, PresenceDataSource.Registration> entry = it.next();
-                if (!desired.contains(entry.getKey())) {
-                    if (entry.getValue() != null) {
-                        entry.getValue().remove();
+            if (scopeDesired.isEmpty()) {
+                scopedWatchedUids.remove(scopeKey);
+            } else {
+                scopedWatchedUids.put(scopeKey, scopeDesired);
+            }
+            reconcileWatchedRegistrationsLocked();
+        }
+    }
+
+    /**
+     * Hủy toàn bộ đăng ký theo dõi thuộc một scope (gọi trong onStop / onDestroyView / onCleared).
+     */
+    public void clearWatchedUserIds(@NonNull String scopeKey) {
+        synchronized (stateLock) {
+            if (scopedWatchedUids.remove(scopeKey) != null) {
+                reconcileWatchedRegistrationsLocked();
+            }
+        }
+    }
+
+    private void reconcileWatchedRegistrationsLocked() {
+        Set<String> desired = new HashSet<>();
+        for (Set<String> scopeSet : scopedWatchedUids.values()) {
+            desired.addAll(scopeSet);
+        }
+
+        // Gỡ listener cho các UID không còn trong bất kỳ scope nào
+        Iterator<Map.Entry<String, PresenceDataSource.Registration>> it =
+                watchedRegistrations.entrySet().iterator();
+        boolean changed = false;
+        while (it.hasNext()) {
+            Map.Entry<String, PresenceDataSource.Registration> entry = it.next();
+            if (!desired.contains(entry.getKey())) {
+                if (entry.getValue() != null) {
+                    entry.getValue().remove();
+                }
+                it.remove();
+                presenceCache.remove(entry.getKey());
+                changed = true;
+            }
+        }
+
+        // Gắn listener mới cho các UID chưa được theo dõi
+        for (String uid : desired) {
+            if (!watchedRegistrations.containsKey(uid)) {
+                PresenceDataSource.Registration reg = dataSource.observeUserPresence(uid, presence -> {
+                    synchronized (stateLock) {
+                        presenceCache.put(presence.getUid(), presence);
+                        presenceMapLiveData.postValue(new HashMap<>(presenceCache));
                     }
-                    it.remove();
-                    presenceCache.remove(entry.getKey());
-                    changed = true;
-                }
+                });
+                watchedRegistrations.put(uid, reg);
             }
+        }
 
-            // Gắn listener mới cho các UID chưa được theo dõi
-            for (String uid : desired) {
-                if (!watchedRegistrations.containsKey(uid)) {
-                    PresenceDataSource.Registration reg = dataSource.observeUserPresence(uid, presence -> {
-                        synchronized (stateLock) {
-                            presenceCache.put(presence.getUid(), presence);
-                            presenceMapLiveData.postValue(new HashMap<>(presenceCache));
-                        }
-                    });
-                    watchedRegistrations.put(uid, reg);
-                }
-            }
-
-            if (changed) {
-                presenceMapLiveData.postValue(new HashMap<>(presenceCache));
-            }
+        if (changed) {
+            presenceMapLiveData.postValue(new HashMap<>(presenceCache));
         }
     }
 

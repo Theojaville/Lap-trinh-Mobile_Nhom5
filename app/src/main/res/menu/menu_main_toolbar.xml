@@ -2,18 +2,8 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/action_create_group"
-        android:icon="@drawable/ic_group_empty"
-        android:title="@string/group_create_title"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/action_open_search"
-        android:icon="@drawable/ic_search"
-        android:title="@string/cd_search_users"
-        app:showAsAction="always" />
-    <item
-        android:id="@+id/action_open_friends"
-        android:icon="@drawable/ic_person_add"
-        android:title="@string/label_friends"
+        android:id="@+id/action_main_more"
+        android:icon="@drawable/ic_more_vert"
+        android:title="@string/cd_more_options"
         app:showAsAction="always" />
 </menu>

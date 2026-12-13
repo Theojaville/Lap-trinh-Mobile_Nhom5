@@ -2,8 +2,6 @@ package com.prosumerchat.app.ui.friends;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,15 +13,17 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.FriendEntity;
+import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.data.repository.PublicProfileRepository;
 import com.prosumerchat.app.databinding.FragmentFriendListBinding;
+import com.prosumerchat.app.ui.main.MainActivity;
 import com.prosumerchat.app.ui.search.SearchActivity;
 import com.prosumerchat.app.viewmodel.FriendViewModel;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +41,9 @@ public class FriendListFragment extends Fragment {
     private FriendAdapter adapter;
     private PublicProfileRepository publicProfileRepository;
     private Map<String, String> currentNicknames = Collections.emptyMap();
+    @NonNull
+    private String myLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
+    private Map<String, String> usersLastSeenPrivacy = Collections.emptyMap();
     private String currentFilterQuery = "";
 
     @Nullable
@@ -62,7 +65,6 @@ public class FriendListFragment extends Fragment {
         publicProfileRepository = PublicProfileRepository.getInstance(requireContext());
 
         setupRecyclerView();
-        setupOfflineFilter();
         setupEmptyAction();
         observeViewModel();
         publicProfileRepository.syncAllContactNicknames();
@@ -77,7 +79,7 @@ public class FriendListFragment extends Fragment {
 
             @Override
             public void onChatClick(@NonNull FriendEntity friend) {
-                openChatPlaceholder(friend);
+                viewModel.openDirectChat(requireContext(), friend, resolveDisplayTitle(friend));
             }
 
             @Override
@@ -95,35 +97,27 @@ public class FriendListFragment extends Fragment {
         binding.rvFriends.setAdapter(adapter);
     }
 
-    private void setupOfflineFilter() {
-        binding.etFilterFriends.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                // Không xử lý
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                currentFilterQuery = s != null ? s.toString().trim() : "";
-                viewModel.setOfflineFilterQuery(currentFilterQuery);
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                // Không xử lý
-            }
-        });
-    }
-
     private void setupEmptyAction() {
         binding.btnEmptyFriendsSearch.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), SearchActivity.class)));
     }
 
     private void observeViewModel() {
+        viewModel.getOfflineFilterQuery().observe(getViewLifecycleOwner(), query -> {
+            currentFilterQuery = query != null ? query.trim() : "";
+        });
+
         viewModel.getAcceptedFriends().observe(getViewLifecycleOwner(), friends -> {
             List<FriendEntity> safeList = friends != null ? friends : Collections.emptyList();
             adapter.submitList(safeList);
+
+            if (!safeList.isEmpty()) {
+                List<String> uids = new ArrayList<>(safeList.size());
+                for (FriendEntity f : safeList) {
+                    uids.add(f.getFriendUserId());
+                }
+                publicProfileRepository.refreshUsersLastSeenPrivacy(uids);
+            }
 
             boolean isEmpty = safeList.isEmpty();
             binding.rvFriends.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
@@ -147,11 +141,32 @@ public class FriendListFragment extends Fragment {
             }
         });
 
+        publicProfileRepository.observeCurrentUserLastSeenPrivacy().observe(getViewLifecycleOwner(), level -> {
+            myLastSeenPrivacy = PublicProfilePolicy.normalizePrivacyLevel(level);
+            adapter.setPrivacyState(myLastSeenPrivacy, usersLastSeenPrivacy);
+        });
+
+        publicProfileRepository.getUsersLastSeenPrivacyMap().observe(getViewLifecycleOwner(), privacyMap -> {
+            usersLastSeenPrivacy = privacyMap != null ? privacyMap : Collections.emptyMap();
+            adapter.setPrivacyState(myLastSeenPrivacy, usersLastSeenPrivacy);
+        });
+
         publicProfileRepository.getNicknamesMap().observe(getViewLifecycleOwner(), nicknameMap -> {
             Map<String, String> safeMap = nicknameMap != null ? nicknameMap : Collections.emptyMap();
             currentNicknames = safeMap;
             adapter.setNicknameMap(safeMap);
             viewModel.setNicknameMap(safeMap);
+        });
+
+        viewModel.getOpenChatEvent().observe(getViewLifecycleOwner(), chat -> {
+            if (chat != null) {
+                viewModel.consumeOpenChatEvent();
+                startActivity(MainActivity.createOpenChatIntent(
+                        requireContext(),
+                        chat.getChatId(),
+                        chat.getTitle()
+                ));
+            }
         });
     }
 
@@ -165,12 +180,6 @@ public class FriendListFragment extends Fragment {
                 null
         );
         startActivity(intent);
-    }
-
-    private void openChatPlaceholder(@NonNull FriendEntity friend) {
-        if (binding != null) {
-            Snackbar.make(binding.getRoot(), R.string.friends_chat_not_ready, Snackbar.LENGTH_SHORT).show();
-        }
     }
 
     private void confirmUnfriend(@NonNull FriendEntity friend) {

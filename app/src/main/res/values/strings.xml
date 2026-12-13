@@ -123,7 +123,7 @@
     <string name="warning_email_not_verified">Email chưa xác minh. Một số tính năng bị hạn chế.</string>
 
     <!-- ── Language & Settings ──────────────────────────────────── -->
-    <string name="settings_language">Ngôn ngữ</string>
+    <string name="settings_language">Ngôn ngữ ứng dụng</string>
     <string name="language_vietnamese">Tiếng Việt</string>
     <string name="language_english">English</string>
     <string name="settings_security">Bảo mật</string>
@@ -167,7 +167,6 @@
     <string name="friends_confirm_unfriend_message">Bạn có chắc muốn xóa %1$s khỏi danh sách bạn bè không?</string>
     <string name="friends_confirm_block_title">Chặn người dùng?</string>
     <string name="friends_confirm_block_message">Bạn sẽ không thể nhận lời mời hay tương tác với %1$s sau khi chặn.</string>
-    <string name="friends_chat_not_ready">Tính năng mở phòng chat sẽ được kết nối với mô-đun Chat (Dev C).</string>
     <string name="friends_not_signed_in">Bạn chưa đăng nhập. Vui lòng đăng nhập để đồng bộ danh sách bạn bè.</string>
     <string name="friends_feedback_request_sent">Đã gửi lời mời kết bạn tới %1$s</string>
     <string name="friends_feedback_now_friends">Đã trở thành bạn bè với %1$s</string>
@@ -302,6 +301,23 @@
     <string name="group_feedback_demoted">Đã bãi nhiệm Phó nhóm.</string>
     <string name="group_feedback_ownership_transferred">Đã chuyển quyền Trưởng nhóm.</string>
     <string name="group_feedback_unpinned">Đã bỏ ghim tin nhắn.</string>
+    <string name="group_feedback_pinned">Đã ghim tin nhắn.</string>
+    <string name="group_error_pin_limit">Chỉ được ghim tối đa 5 tin nhắn trong một nhóm.</string>
+    <string name="group_action_pick_avatar">Chọn ảnh nhóm (tùy chọn)</string>
+    <string name="group_action_change_avatar">Đổi ảnh nhóm</string>
+    <string name="group_feedback_avatar_updated">Đã cập nhật ảnh đại diện nhóm.</string>
+    <string name="group_error_avatar_upload">Không thể tải lên ảnh đại diện nhóm.</string>
+    <string name="group_confirm_disband_owner_message">Giải tán nhóm sẽ xóa nhóm này khỏi hệ thống. Bạn có chắc muốn tiếp tục?</string>
+    <string name="group_action_pin_message">Ghim tin nhắn</string>
+    <string name="group_action_unpin_message">Bỏ ghim tin nhắn</string>
+    <string name="group_action_jump_to_message">Đi tới tin nhắn</string>
+    <string name="group_action_delete_violating_message">Xóa tin vi phạm</string>
+    <string name="group_confirm_delete_violating_message">Xóa tin nhắn vi phạm này khỏi hội thoại nhóm?</string>
+    <string name="group_message_deleted_by_admin">Tin nhắn đã bị quản trị viên xóa</string>
+    <string name="group_feedback_message_deleted">Đã xóa tin nhắn vi phạm.</string>
+    <string name="group_pinned_message_loading">Đang tải tin nhắn gốc…</string>
+    <string name="group_pinned_message_not_found">Không tìm thấy tin nhắn gốc trong lịch sử đã tải.</string>
+    <string name="group_error_announcement_locked">Nhóm đang bật Chế độ thông báo — chỉ Trưởng nhóm/Phó nhóm được gửi tin.</string>
 
     <!-- ── Media & Cloud Storage — Dev D ────────────────────────── -->
     <string name="hub_title">Dev D: Đa phương tiện &amp; Lưu trữ Cloud</string>
@@ -368,4 +384,181 @@
     <string name="storage_clear_btn">Dọn dẹp bộ nhớ đệm (Về 0 MB)</string>
     <string name="storage_clear_note">Dữ liệu gốc trên Cloudinary &amp; tệp Ghim ngoại tuyến (Lớp 1) vẫn an toàn 100%.</string>
     <string name="storage_cleared_toast">Đã dọn bộ nhớ đệm Lớp 2 về 0 MB</string>
+    <!-- Settings Screen -->
+    <string name="action_settings">Cài đặt</string>
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_language_dialog_title">Chọn ngôn ngữ ứng dụng</string>
+    <string name="settings_secure_mode">Chế độ bảo mật màn hình</string>
+    <string name="settings_secure_mode_desc">Chặn chụp ảnh và quay màn hình (FLAG_SECURE)</string>
+    <string name="settings_storage_management">Quản lý dung lượng &amp; bộ nhớ đệm</string>
+    <string name="settings_storage_management_desc">Xem phân bổ bộ nhớ đệm LRU và dọn dẹp</string>
+    <string name="hub_open_settings_title">5. Cài đặt ứng dụng</string>
+    <string name="hub_open_settings_desc">Ngôn ngữ, tài khoản, cài đặt chat, thông báo &amp; đăng xuất</string>
+
+    <!-- Chat Attachments -->
+    <string name="chat_detail_attach">Đính kèm tệp hoặc ảnh</string>
+    <string name="chat_attach_sheet_title">Đính kèm nội dung</string>
+    <string name="chat_attach_camera">Chụp ảnh</string>
+    <string name="chat_attach_gallery">Chọn ảnh / video từ thư viện</string>
+    <string name="chat_attach_document">Chọn tệp khác</string>
+    <string name="chat_attach_permission_camera_denied">Cần quyền Camera để chụp ảnh</string>
+    <string name="chat_attach_permission_media_denied">Cần quyền truy cập thư viện ảnh/video</string>
+
+    <!-- Settings New Items -->
+    <string name="settings_account">Tài khoản</string>
+    <string name="settings_account_desc">Xem và chỉnh sửa hồ sơ, email, số điện thoại</string>
+    <string name="settings_chat">Cài đặt chat</string>
+    <string name="settings_chat_desc">Cỡ chữ, giao diện, tự động tải media, bộ nhớ đệm</string>
+    <string name="settings_notifications">Thông báo</string>
+    <string name="settings_notifications_desc">Bật/tắt thông báo đẩy, âm thanh và rung</string>
+    <string name="settings_logout">Đăng xuất</string>
+    <string name="settings_logout_desc">Thoát tài khoản và xóa dữ liệu phiên cục bộ</string>
+    <string name="settings_logout_confirm_title">Đăng xuất?</string>
+    <string name="settings_logout_confirm_message">Bạn có chắc chắn muốn đăng xuất và xóa bộ nhớ đệm cục bộ trên thiết bị này không?</string>
+
+    <!-- Account Settings -->
+    <string name="account_uid_label">Mã người dùng (UID)</string>
+    <string name="account_email_label">Email</string>
+    <string name="account_display_name_label">Tên hiển thị</string>
+    <string name="account_phone_label">Số điện thoại</string>
+    <string name="account_bio_label">Giới thiệu</string>
+    <string name="account_change_avatar">Đổi ảnh đại diện</string>
+    <string name="account_save_btn">Lưu thay đổi</string>
+    <string name="account_saved_success">Đã cập nhật thông tin tài khoản</string>
+    <string name="account_name_invalid">Tên hiển thị cần từ 2 đến 50 ký tự</string>
+
+    <!-- Chat Settings -->
+    <string name="chat_settings_font_size">Cỡ chữ tin nhắn</string>
+    <string name="chat_settings_font_small">Nhỏ</string>
+    <string name="chat_settings_font_medium">Trung bình</string>
+    <string name="chat_settings_font_large">Lớn</string>
+    <string name="chat_settings_theme">Giao diện</string>
+    <string name="chat_settings_theme_system">Theo hệ thống</string>
+    <string name="chat_settings_theme_light">Sáng</string>
+    <string name="chat_settings_theme_dark">Tối</string>
+    <string name="chat_settings_auto_download">Tự động tải media</string>
+    <string name="chat_settings_auto_download_desc">Tự động tải ảnh và tệp khi xem cuộc trò chuyện</string>
+    <string name="chat_settings_clear_cache">Xóa bộ nhớ đệm cục bộ</string>
+    <string name="chat_settings_clear_cache_desc">Giải phóng tệp media tạm lưu trong thiết bị</string>
+    <string name="chat_settings_clear_cache_confirm">Xóa toàn bộ tệp đệm LRU cục bộ? Dữ liệu tin nhắn gốc trên máy chủ vẫn được giữ nguyên.</string>
+    <string name="chat_settings_cache_cleared">Đã xóa bộ nhớ đệm cục bộ</string>
+
+    <!-- Notification Settings -->
+    <string name="notif_enable_title">Nhận thông báo</string>
+    <string name="notif_enable_desc">Bật hoặc tắt thông báo đẩy (FCM) cho ứng dụng</string>
+    <string name="notif_sound_title">Âm thanh thông báo</string>
+    <string name="notif_sound_desc">Phát âm thanh khi có tin nhắn mới</string>
+    <string name="notif_vibration_title">Rung</string>
+    <string name="notif_vibration_desc">Rung thiết bị khi nhận thông báo tin nhắn</string>
+
+    <!-- Settings Unified List & Privacy/Security -->
+    <string name="settings_account_subtitle">Thông tin cá nhân, email, số điện thoại</string>
+    <string name="settings_chat_subtitle">Cỡ chữ, giao diện, tự động tải media</string>
+    <string name="settings_privacy_security">Riêng tư &amp; Bảo mật</string>
+    <string name="settings_privacy_security_subtitle">Bảo mật màn hình, khóa sinh trắc học, xóa dữ liệu khi đăng xuất</string>
+    <string name="settings_language_current_format">Hiện tại: %1$s</string>
+    <string name="settings_biometric_lock_desc">Yêu cầu vân tay hoặc khuôn mặt khi mở lại ứng dụng</string>
+    <string name="settings_clear_data_on_logout_desc">Tự động dọn sạch dữ liệu Room cục bộ khi thoát tài khoản</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_title">Hồ sơ cá nhân</string>
+    <string name="profile_quick_menu_cd">Mã QR và thao tác nhanh</string>
+    <string name="profile_more_options_cd">Tùy chọn khác</string>
+    <string name="profile_action_set_photo">Đặt ảnh</string>
+    <string name="profile_action_edit_info">Sửa thông tin</string>
+    <string name="profile_action_settings">Cài đặt</string>
+    <string name="profile_contact_mobile">Di động</string>
+    <string name="profile_contact_email">Email</string>
+    <string name="profile_contact_username">Tên người dùng</string>
+    <string name="profile_contact_not_set">Chưa cập nhật</string>
+    <string name="profile_tab_posts">Bài đăng</string>
+    <string name="profile_tab_archived">Bài đã lưu trữ</string>
+    <string name="profile_empty_posts_title">Chưa có gì hết...</string>
+    <string name="profile_empty_posts_subtitle">Hình và video đã đăng sẽ hiện ở đây</string>
+    <string name="profile_empty_archived_title">Chưa có bài lưu trữ</string>
+    <string name="profile_empty_archived_subtitle">Các tin và bài đăng đã lưu trữ sẽ hiện ở đây</string>
+    <string name="profile_add_story">Thêm tin</string>
+    <string name="profile_story_placeholder_toast">Tính năng đăng tin (Story) đang được phát triển</string>
+    <string name="profile_menu_share">Chia sẻ hồ sơ</string>
+    <string name="profile_menu_copy_uid">Sao chép UID</string>
+    <string name="profile_menu_report">Báo cáo sự cố</string>
+    <string name="profile_menu_block_list">Danh sách đã chặn</string>
+    <string name="profile_qr_dialog_title">Thẻ hồ sơ nhanh</string>
+    <string name="profile_uid_copied">Đã sao chép UID vào bộ nhớ tạm</string>
+    <string name="profile_share_text_format">Kết nối với %1$s trên ProsumerChat (UID: %2$s)</string>
+    <string name="profile_avatar_updated">Đã cập nhật ảnh đại diện</string>
+    <string name="profile_report_placeholder_toast">Cảm ơn bạn — mục báo cáo sự cố sẽ sớm được mở rộng</string>
+
+    <!-- Chat Instagram-style Redesign & Popups -->
+    <string name="chat_input_hint_short">Tin nhắn</string>
+    <string name="chat_mic_cd">Ghi âm giọng nói</string>
+    <string name="chat_attach_file">Tệp</string>
+    <string name="chat_attach_opt_camera">Camera</string>
+    <string name="chat_attach_opt_gallery">Ảnh</string>
+    <string name="chat_voice_coming_soon">Tính năng tin nhắn thoại trong khung chat sẽ sớm ra mắt</string>
+    <string name="chat_header_video">Video</string>
+    <string name="chat_header_call">Gọi</string>
+    <string name="chat_header_info">Thông tin cuộc trò chuyện</string>
+    <string name="chat_header_search">Tìm kiếm</string>
+    <string name="chat_search_hint">Tìm trong cuộc trò chuyện…</string>
+    <string name="chat_search_no_results">0/0</string>
+    <string name="chat_search_counter_format">%1$d/%2$d</string>
+    <string name="chat_search_prev_cd">Kết quả trước</string>
+    <string name="chat_search_next_cd">Kết quả tiếp theo</string>
+    <string name="chat_search_close_cd">Đóng tìm kiếm</string>
+
+    <!-- Chat Tagging & Filter (Zalo-style) -->
+    <string name="chat_tag_default_work">Công việc</string>
+    <string name="chat_tag_default_family">Gia đình</string>
+    <string name="chat_tag_default_friends">Bạn bè</string>
+    <string name="chat_tag_filter_title">Lọc theo nhãn</string>
+    <string name="chat_tag_manage">Quản lý nhãn</string>
+    <string name="chat_tag_clear_filter">Bỏ lọc</string>
+    <string name="chat_tag_assign_action">Gắn nhãn</string>
+    <string name="chat_tag_assign_title">Gắn nhãn cho cuộc trò chuyện</string>
+    <string name="chat_tag_create_new">Tạo nhãn mới</string>
+    <string name="chat_tag_edit_title">Chỉnh sửa nhãn</string>
+    <string name="chat_tag_delete_title">Xóa nhãn</string>
+    <string name="chat_tag_delete_action">Xóa</string>
+    <string name="chat_tag_delete_confirm">Bạn có chắc muốn xóa nhãn \"%1$s\"? Nhãn này sẽ được gỡ khỏi tất cả cuộc trò chuyện đang gắn.</string>
+    <string name="chat_tag_name_hint">Tên nhãn (vd: Khách hàng, VIP…)</string>
+    <string name="chat_tag_pick_color">Chọn màu nhãn</string>
+    <string name="chat_tag_empty_manage">Chưa có nhãn nào. Nhấn \"Tạo nhãn mới\" để thêm.</string>
+    <string name="chat_tag_empty_filter_title">Không có cuộc trò chuyện phù hợp</string>
+    <string name="chat_tag_empty_filter_message">Chưa có cuộc trò chuyện nào được gắn các nhãn đang lọc. Nhấn giữ một cuộc trò chuyện để gắn nhãn.</string>
+
+    <!-- Settings Flat Section Headers -->
+    <string name="settings_section_account_security">Tài khoản &amp; Bảo mật</string>
+    <string name="settings_section_chat_notifications">Trò chuyện &amp; Thông báo</string>
+    <string name="settings_section_other">Khác</string>
+
+    <!-- Chat Row "..." Dropdown, Mute Duration, Hidden Chats & Multi-Select -->
+    <string name="chat_tag_create_new_inline">+ Tạo tag mới</string>
+    <string name="chat_menu_tag">Gắn tag</string>
+    <string name="chat_menu_pin">Ghim</string>
+    <string name="chat_menu_unpin">Bỏ ghim</string>
+    <string name="chat_menu_mute">Tắt thông báo</string>
+    <string name="chat_menu_unmute">Bật lại thông báo</string>
+    <string name="chat_menu_mark_read">Đánh dấu đã đọc</string>
+    <string name="chat_menu_mark_unread">Đánh dấu chưa đọc</string>
+    <string name="chat_menu_hide">Ẩn cuộc trò chuyện</string>
+    <string name="chat_menu_unhide">Bỏ ẩn cuộc trò chuyện</string>
+    <string name="chat_menu_delete">Xóa cuộc trò chuyện</string>
+    <string name="chat_mute_duration_title">Tắt thông báo trong</string>
+    <string name="chat_mute_1_hour">1 giờ</string>
+    <string name="chat_mute_8_hours">8 giờ</string>
+    <string name="chat_mute_until_enabled">Cho đến khi tôi bật lại</string>
+    <string name="chat_delete_confirm_title">Xóa cuộc trò chuyện?</string>
+    <string name="chat_delete_confirm_single">Xóa cuộc trò chuyện với \"%1$s\" khỏi thiết bị này? Hành động này không thể hoàn tác.</string>
+    <string name="chat_delete_confirm_multi">Xóa %1$d cuộc trò chuyện đã chọn khỏi thiết bị này? Hành động này không thể hoàn tác.</string>
+    <string name="chat_delete_action">Xóa</string>
+    <string name="chat_hidden_footer_format">Cuộc trò chuyện đã ẩn (%1$d)</string>
+    <string name="chat_hidden_title">Cuộc trò chuyện đã ẩn</string>
+    <string name="chat_hidden_empty_title">Chưa có cuộc trò chuyện đã ẩn</string>
+    <string name="chat_hidden_empty_message">Các cuộc trò chuyện bạn ẩn sẽ xuất hiện tại đây.</string>
+    <string name="chat_multi_select_action">Chọn nhiều</string>
+    <string name="chat_multi_exit_cd">Thoát chế độ chọn</string>
+    <string name="chat_multi_count_format">Đã chọn %1$d</string>
+    <string name="chat_multi_select_all">Chọn tất cả</string>
+    <string name="chat_multi_deselect_all">Bỏ chọn</string>
 </resources>

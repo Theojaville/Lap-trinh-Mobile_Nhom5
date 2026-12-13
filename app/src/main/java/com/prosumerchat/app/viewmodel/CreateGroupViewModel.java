@@ -1,6 +1,7 @@
 package com.prosumerchat.app.viewmodel;
 
 import android.app.Application;
+import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -63,6 +64,14 @@ public class CreateGroupViewModel extends AndroidViewModel {
     }
 
     public void createGroup(@Nullable String rawTitle, @NonNull List<String> selectedUids) {
+        createGroup(rawTitle, null, selectedUids);
+    }
+
+    public void createGroup(
+            @Nullable String rawTitle,
+            @Nullable Uri avatarUri,
+            @NonNull List<String> selectedUids
+    ) {
         if (!GroupRbacPolicy.isValidGroupTitle(rawTitle)) {
             feedbackMessage.setValue(UiMessage.of(R.string.group_error_empty_title));
             return;
@@ -75,7 +84,10 @@ public class CreateGroupViewModel extends AndroidViewModel {
             return;
         }
         loading.setValue(true);
-        groupRepository.createGroupChat(rawTitle != null ? rawTitle : "", selectedUids,
+        groupRepository.createGroupChat(
+                rawTitle != null ? rawTitle : "",
+                avatarUri,
+                selectedUids,
                 new FriendDataSource.ResultCallback<ChatEntity>() {
                     @Override
                     public void onSuccess(@Nullable ChatEntity data) {

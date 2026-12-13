@@ -2,8 +2,9 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/action_search_users"
-        android:icon="@drawable/ic_person_add"
-        android:title="@string/cd_search_users"
+        android:id="@+id/action_filter_friends"
+        android:icon="@drawable/ic_search"
+        android:title="@string/friends_filter_hint"
+        app:iconTint="?attr/colorOnSurface"
         app:showAsAction="always" />
 </menu>

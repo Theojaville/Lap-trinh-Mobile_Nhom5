@@ -8,7 +8,7 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.firestore.WriteBatch;
-import com.prosumerchat.app.data.local.entity.MessageEntity;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,41 +33,42 @@ public final class FirestoreMediaMessageService {
     }
 
     public void sendMessageBatchBlocking(@NonNull MessageEntity message) throws Exception {
-        DocumentReference chatRef = firestore.collection("chats").document(message.chatId);
-        DocumentReference msgRef = chatRef.collection("messages").document(message.id);
+        DocumentReference chatRef = firestore.collection("chats").document(message.getChatId());
+        DocumentReference msgRef = chatRef.collection("messages").document(message.getMessageId());
 
         Map<String, Object> msgData = new HashMap<>();
-        msgData.put("messageId", message.id);
-        msgData.put("clientTempId", message.id);
-        msgData.put("chatId", message.chatId);
-        msgData.put("senderId", message.senderId);
-        msgData.put("senderName", message.senderName);
-        msgData.put("type", message.type);
-        msgData.put("content", message.content != null ? message.content : "");
-        msgData.put("mediaId", message.mediaId);
-        msgData.put("mediaUrl", message.mediaUrl);
-        msgData.put("thumbnailBase64", message.thumbnailBase64);
-        msgData.put("fileName", message.fileName);
-        msgData.put("fileSize", message.fileSize);
-        msgData.put("mimeType", message.mimeType);
-        msgData.put("voiceDurationMs", message.voiceDurationMs);
-        msgData.put("waveformData", message.waveformData);
-        msgData.put("replyToMessageId", message.replyToMessageId);
+        msgData.put("messageId", message.getMessageId());
+        msgData.put("clientTempId", message.getMessageId());
+        msgData.put("chatId", message.getChatId());
+        msgData.put("senderId", message.getSenderId());
+        msgData.put("senderName", message.getSenderName());
+        msgData.put("type", message.getType());
+        msgData.put("content", message.getContent() != null ? message.getContent() : "");
+        msgData.put("mediaId", message.getMediaId());
+        msgData.put("mediaUrl", message.getMediaUrl());
+        msgData.put("thumbnailBase64", message.getThumbnailBase64());
+        msgData.put("fileName", message.getFileName());
+        msgData.put("fileSize", message.getFileSize());
+        msgData.put("mimeType", message.getMimeType());
+        msgData.put("voiceDurationMs", message.getVoiceDurationMs());
+        msgData.put("waveformData", message.getWaveformData());
+        msgData.put("replyToMessageId", message.getReplyToMessageId());
         msgData.put("reactions", Collections.emptyMap());
         msgData.put("status", "SENT");
         msgData.put("deliveredTo", Collections.emptyList());
         msgData.put("seenBy", Collections.emptyList());
-        msgData.put("isEdited", message.isEdited);
-        msgData.put("isRecalled", message.isRecalled);
-        msgData.put("timestamp", message.timestamp);
+        msgData.put("isEdited", message.isEdited());
+        msgData.put("isRecalled", message.isRecalled());
+        msgData.put("timestamp", FieldValue.serverTimestamp());
 
         Map<String, Object> lastMsg = new HashMap<>();
-        lastMsg.put("messageId", message.id);
-        lastMsg.put("senderId", message.senderId);
-        lastMsg.put("senderName", message.senderName);
-        lastMsg.put("type", message.type);
+        lastMsg.put("messageId", message.getMessageId());
+        lastMsg.put("senderId", message.getSenderId());
+        lastMsg.put("senderName", message.getSenderName());
+        lastMsg.put("type", message.getType());
+        lastMsg.put("content", buildPreviewText(message));
         lastMsg.put("contentPreview", buildPreviewText(message));
-        lastMsg.put("timestamp", message.timestamp);
+        lastMsg.put("timestamp", FieldValue.serverTimestamp());
 
         Map<String, Object> chatUpdate = new HashMap<>();
         chatUpdate.put("lastMessage", lastMsg);
@@ -96,15 +97,15 @@ public final class FirestoreMediaMessageService {
 
     @NonNull
     private static String buildPreviewText(@NonNull MessageEntity message) {
-        switch (message.type) {
+        switch (message.getType()) {
             case "IMAGE":
                 return "[Hình ảnh]";
             case "FILE":
-                return "[Tệp] " + (message.fileName != null ? message.fileName : "Tài liệu");
+                return "[Tệp] " + (message.getFileName() != null ? message.getFileName() : "Tài liệu");
             case "VOICE":
                 return "[Tin nhắn thoại]";
             default:
-                return message.content != null ? message.content : "";
+                return message.getContent() != null ? message.getContent() : "";
         }
     }
 }

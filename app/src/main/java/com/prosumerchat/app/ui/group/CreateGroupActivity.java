@@ -1,9 +1,13 @@
 package com.prosumerchat.app.ui.group;
 
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -12,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.bumptech.glide.Glide;
 import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.remote.firebase.GroupRbacPolicy;
@@ -32,6 +37,23 @@ public class CreateGroupActivity extends AppCompatActivity {
     private ActivityCreateGroupBinding binding;
     private CreateGroupViewModel viewModel;
     private SelectGroupMemberAdapter adapter;
+    @Nullable
+    private Uri selectedAvatarUri;
+
+    private final ActivityResultLauncher<PickVisualMediaRequest> pickAvatarLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.PickVisualMedia(),
+                    uri -> {
+                        if (uri != null && binding != null) {
+                            selectedAvatarUri = uri;
+                            Glide.with(this)
+                                    .load(uri)
+                                    .placeholder(R.drawable.ic_person_placeholder)
+                                    .circleCrop()
+                                    .into(binding.ivGroupAvatar);
+                        }
+                    }
+            );
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -59,11 +81,19 @@ public class CreateGroupActivity extends AppCompatActivity {
         binding.rvSelectMembers.setAdapter(adapter);
         binding.btnCreateGroup.setEnabled(false);
 
+        View.OnClickListener pickAvatarClick = v -> pickAvatarLauncher.launch(
+                new PickVisualMediaRequest.Builder()
+                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                        .build()
+        );
+        binding.ivGroupAvatar.setOnClickListener(pickAvatarClick);
+        binding.btnPickGroupAvatar.setOnClickListener(pickAvatarClick);
+
         binding.btnCreateGroup.setOnClickListener(v -> {
             String title = binding.etGroupTitle.getText() != null
                     ? binding.etGroupTitle.getText().toString()
                     : "";
-            viewModel.createGroup(title, adapter.getSelectedUserIds());
+            viewModel.createGroup(title, selectedAvatarUri, adapter.getSelectedUserIds());
         });
 
         observeViewModel();

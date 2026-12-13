@@ -19,9 +19,8 @@ import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
 import com.prosumerchat.app.R;
-import com.prosumerchat.app.data.local.AppDatabase;
-import com.prosumerchat.app.data.local.entity.ChatEntity;
-import com.prosumerchat.app.data.local.entity.MessageEntity;
+import com.prosumerchat.app.data.local.room.AppDatabase;
+import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.remote.CloudinaryConfig;
 import com.prosumerchat.app.data.repository.MediaRepository;
 import com.prosumerchat.app.data.repository.MediaRepositoryImpl;
@@ -225,7 +224,7 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
             isWorkTabChat = isChecked;
             Executors.newSingleThreadExecutor().execute(() ->
                     AppDatabase.getInstance(this).chatDao()
-                            .updateWorkTab(chatId, isChecked, System.currentTimeMillis())
+                            .updateWorkTabStatus(chatId, isChecked)
             );
         });
 
@@ -358,11 +357,11 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
             }
         });
 
-        AppDatabase.getInstance(this).chatDao().observeChatById(chatId).observe(this, chat -> {
+        AppDatabase.getInstance(this).chatDao().getChatById(chatId).observe(this, chat -> {
             if (chat != null) {
-                isWorkTabChat = chat.isWorkTab;
-                if (binding.switchWorkTab.isChecked() != chat.isWorkTab) {
-                    binding.switchWorkTab.setChecked(chat.isWorkTab);
+                isWorkTabChat = chat.isWorkTab();
+                if (binding.switchWorkTab.isChecked() != chat.isWorkTab()) {
+                    binding.switchWorkTab.setChecked(chat.isWorkTab());
                 }
             }
         });
@@ -393,11 +392,11 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
     @Override
     public void onImageClicked(@NonNull MessageEntity message) {
         Intent intent = new Intent(this, ImageViewerActivity.class);
-        intent.putExtra(ImageViewerActivity.EXTRA_MESSAGE_ID, message.id);
-        intent.putExtra(ImageViewerActivity.EXTRA_CHAT_ID, message.chatId);
-        intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_ID, message.mediaId);
-        intent.putExtra(ImageViewerActivity.EXTRA_LOCAL_PATH, message.localCachePath);
-        intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_URL, message.mediaUrl);
+        intent.putExtra(ImageViewerActivity.EXTRA_MESSAGE_ID, message.getMessageId());
+        intent.putExtra(ImageViewerActivity.EXTRA_CHAT_ID, message.getChatId());
+        intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_ID, message.getMediaId());
+        intent.putExtra(ImageViewerActivity.EXTRA_LOCAL_PATH, message.getLocalCachePath());
+        intent.putExtra(ImageViewerActivity.EXTRA_MEDIA_URL, message.getMediaUrl());
         startActivity(intent);
     }
 
@@ -407,17 +406,17 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
                 File file = cacheManager.getOrDownloadBlocking(
-                        message.id,
-                        message.mediaId,
-                        message.chatId,
+                        message.getMessageId(),
+                        message.getMediaId(),
+                        message.getChatId(),
                         "FILE",
-                        message.fileName != null ? message.fileName : "document.pdf",
-                        message.localCachePath,
-                        message.mediaUrl,
+                        message.getFileName() != null ? message.getFileName() : "document.pdf",
+                        message.getLocalCachePath(),
+                        message.getMediaUrl(),
                         isWorkTabChat
                 );
-                AppDatabase.getInstance(this).messageDao().updateLocalCachePath(message.id, file.getAbsolutePath());
-                runOnUiThread(() -> openLocalFileWithSystemViewer(file, message.mimeType));
+                AppDatabase.getInstance(this).messageDao().updateLocalCachePath(message.getMessageId(), file.getAbsolutePath());
+                runOnUiThread(() -> openLocalFileWithSystemViewer(file, message.getMimeType()));
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(this, "Không thể mở tệp: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
@@ -438,13 +437,13 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
 
     @Override
     public void onRetryClicked(@NonNull MessageEntity message) {
-        mediaRepository.retryMessage(message.id);
+        mediaRepository.retryMessage(message.getMessageId());
         Toast.makeText(this, "Đang thử gửi lại qua Outbox...", Toast.LENGTH_SHORT).show();
     }
 
     @Override
     public void onMessageLongClicked(@NonNull MessageEntity message) {
-        if (message.isRecalled) {
+        if (message.isRecalled()) {
             return;
         }
         String[] options = new String[]{
@@ -456,7 +455,7 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
                     if (which == 0) {
                         Executors.newSingleThreadExecutor().execute(() -> {
                             try {
-                                boolean ok = cacheManager.setPinnedOffline(message.id, true);
+                                boolean ok = cacheManager.setPinnedOffline(message.getMessageId(), true);
                                 runOnUiThread(() -> Toast.makeText(
                                         this,
                                         ok ? "Đã ghim xem ngoại tuyến (Lớp 1)" : "Tin này chưa có cache cục bộ",
@@ -466,7 +465,7 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
                             }
                         });
                     } else if (which == 1) {
-                        mediaRepository.recallMediaMessage(message.id);
+                        mediaRepository.recallMediaMessage(message.getMessageId());
                     }
                 })
                 .show();

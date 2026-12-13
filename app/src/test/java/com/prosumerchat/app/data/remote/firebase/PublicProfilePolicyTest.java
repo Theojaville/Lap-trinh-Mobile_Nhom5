@@ -2,9 +2,13 @@ package com.prosumerchat.app.data.remote.firebase;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Unit test cho PublicProfilePolicy (FR-02.03 & FR-07.04):
@@ -77,5 +81,48 @@ public class PublicProfilePolicyTest {
                 PublicProfilePolicy.buildDirectChatId("uid_a", "uid_b"),
                 PublicProfilePolicy.buildDirectChatId("uid_b", "uid_a")
         );
+    }
+
+    @Test
+    public void normalizePrivacyLevel_supportsVietnameseAndEnglishLabels() {
+        assertEquals(PublicProfileModel.PRIVACY_EVERYONE, PublicProfilePolicy.normalizePrivacyLevel("Mọi người"));
+        assertEquals(PublicProfileModel.PRIVACY_FRIENDS, PublicProfilePolicy.normalizePrivacyLevel("Chỉ bạn bè"));
+        assertEquals(PublicProfileModel.PRIVACY_NOBODY, PublicProfilePolicy.normalizePrivacyLevel("Không ai cả"));
+        assertEquals(PublicProfileModel.PRIVACY_NOBODY, PublicProfilePolicy.normalizePrivacyLevel("NOBODY"));
+        assertEquals(PublicProfileModel.PRIVACY_FRIENDS, PublicProfilePolicy.normalizePrivacyLevel("FRIENDS"));
+        assertEquals(PublicProfileModel.PRIVACY_EVERYONE, PublicProfilePolicy.normalizePrivacyLevel(null));
+    }
+
+    @Test
+    public void canViewPresence_enforcesSymmetricPrivacyRule() {
+        // Người xem tắt lastSeen ("Không ai cả") -> không xem được của ai, kể cả bạn bè để "Mọi người"
+        assertFalse(PublicProfilePolicy.canViewPresence("Không ai cả", "Mọi người", true));
+        assertFalse(PublicProfilePolicy.canViewPresence("NOBODY", "EVERYONE", true));
+
+        // Người xem bật lastSeen -> áp dụng cài đặt của đối phương theo quan hệ bạn bè
+        assertTrue(PublicProfilePolicy.canViewPresence("Mọi người", "Chỉ bạn bè", true));
+        assertFalse(PublicProfilePolicy.canViewPresence("Mọi người", "Chỉ bạn bè", false));
+        assertFalse(PublicProfilePolicy.canViewPresence("Chỉ bạn bè", "Không ai cả", true));
+        assertTrue(PublicProfilePolicy.canViewPresence("Chỉ bạn bè", "Mọi người", false));
+    }
+
+    @Test
+    public void extractLastSeenPrivacy_readsLastSeenOrLastSeenVisibility() {
+        Map<String, Object> withLastSeen = new HashMap<>();
+        withLastSeen.put("lastSeen", "Chỉ bạn bè");
+        assertEquals(PublicProfileModel.PRIVACY_FRIENDS, PublicProfilePolicy.extractLastSeenPrivacy(withLastSeen));
+
+        Map<String, Object> withVisibility = new HashMap<>();
+        withVisibility.put("lastSeenVisibility", "NOBODY");
+        assertEquals(PublicProfileModel.PRIVACY_NOBODY, PublicProfilePolicy.extractLastSeenPrivacy(withVisibility));
+    }
+
+    @Test
+    public void extractDirectChatPeerUid_extractsCanonicalPeerAndRejectsInvalid() {
+        String chatId = PublicProfilePolicy.buildDirectChatId("uid_a", "uid_b");
+        assertEquals("uid_b", PublicProfilePolicy.extractDirectChatPeerUid(chatId, "uid_a"));
+        assertEquals("uid_a", PublicProfilePolicy.extractDirectChatPeerUid(chatId, "uid_b"));
+        assertNull(PublicProfilePolicy.extractDirectChatPeerUid("grp_1234567890abcdef", "uid_a"));
+        assertNull(PublicProfilePolicy.extractDirectChatPeerUid("saved_uid_a", "uid_a"));
     }
 }

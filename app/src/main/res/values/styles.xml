@@ -33,6 +33,8 @@
     <style name="Widget.ProsumerChat.Toolbar" parent="Widget.Material3.Toolbar.Surface">
         <item name="android:background">?attr/colorSurface</item>
         <item name="titleTextAppearance">?attr/textAppearanceTitleLarge</item>
+        <item name="titleTextColor">?attr/colorOnSurface</item>
+        <item name="navigationIconTint">?attr/colorOnSurface</item>
     </style>
 
     <!-- ── Outlined Card (M3) ──────────────────────────────────── -->
@@ -40,6 +42,23 @@
         <item name="cardCornerRadius">16dp</item>
         <item name="cardBackgroundColor">?attr/colorSurfaceContainerLow</item>
         <item name="strokeColor">?attr/colorOutlineVariant</item>
+    </style>
+
+    <!-- ── Settings Card (elevated surface container vs background) ── -->
+    <style name="Widget.ProsumerChat.SettingsCard" parent="Widget.Material3.CardView.Outlined">
+        <item name="cardCornerRadius">@dimen/settings_card_radius</item>
+        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
+        <item name="strokeColor">?attr/colorOutlineVariant</item>
+        <item name="strokeWidth">@dimen/settings_card_stroke_width</item>
+        <item name="cardElevation">0dp</item>
+        <item name="rippleColor">?attr/colorControlHighlight</item>
+    </style>
+
+    <!-- ── Switch (high-contrast OFF track/thumb in Dark & Light) ── -->
+    <style name="Widget.ProsumerChat.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="trackTint">@color/selector_switch_track</item>
+        <item name="trackDecorationTint">@color/selector_switch_track_decoration</item>
+        <item name="thumbTint">@color/selector_switch_thumb</item>
     </style>
 
     <!-- ── Section Header (Profile / Settings) ─────────────────── -->
@@ -51,5 +70,14 @@
     <style name="ShapeAppearance.ProsumerChat.Circle" parent="ShapeAppearance.Material3.Corner.Full">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">50%</item>
+    </style>
+
+    <!-- ── ShapeAppearance (Chat Header Popup: bo góc lớn ở góc dưới-trái) ── -->
+    <style name="ShapeAppearance.ProsumerChat.HeaderPopup" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">10dp</item>
+        <item name="cornerSizeBottomRight">20dp</item>
+        <item name="cornerSizeBottomLeft">28dp</item>
     </style>
 </resources>

@@ -37,7 +37,7 @@ public final class OutboxUploadDecision {
         if (!isMediaMessage) {
             return Action.PERFORM_SEND_ONLY;
         }
-        if (hasUploadedMedia || "SEND".equals(kind)) {
+        if (hasUploadedMedia || "SEND".equals(kind) || "SEND_TEXT".equals(kind)) {
             return Action.SKIP_TO_SEND;
         }
         return Action.PERFORM_UPLOAD_THEN_SEND;

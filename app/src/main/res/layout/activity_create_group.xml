@@ -25,6 +25,35 @@
         android:indeterminate="true"
         android:visibility="gone" />
 
+    <!-- Chọn ảnh đại diện nhóm (tùy chọn — upload Cloudinary) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/iv_group_avatar"
+            android:layout_width="60dp"
+            android:layout_height="60dp"
+            android:background="@drawable/bg_avatar_placeholder"
+            android:contentDescription="@string/cd_user_avatar"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_person_placeholder"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_pick_group_avatar"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/group_action_pick_avatar" />
+
+    </LinearLayout>
+
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/til_group_title"
         style="@style/Widget.Material3.TextInputLayout.OutlinedBox"

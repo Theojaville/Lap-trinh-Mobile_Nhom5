@@ -133,7 +133,7 @@
     <string name="action_back_to_login">Back to log in</string>
     <string name="desc_reset_email_sent">If that email address is in our system, you\'ll receive a password reset email in a few minutes.</string>
     <string name="warning_email_not_verified">Email not verified. Some features are restricted.</string>
-    <string name="settings_language">Language</string>
+    <string name="settings_language">App language</string>
     <string name="language_vietnamese">Tiếng Việt</string>
     <string name="language_english">English</string>
     <string name="settings_security">Security</string>
@@ -179,7 +179,6 @@
     <string name="friends_confirm_unfriend_message">Are you sure you want to remove %1$s from your friends list?</string>
     <string name="friends_confirm_block_title">Block user?</string>
     <string name="friends_confirm_block_message">You will no longer receive friend requests or interact with %1$s after blocking.</string>
-    <string name="friends_chat_not_ready">Opening a chat room will be wired once the Chat module (Dev C) is ready.</string>
     <string name="friends_not_signed_in">You are not signed in. Please log in to sync your friends list.</string>
     <string name="friends_feedback_request_sent">Friend request sent to %1$s</string>
     <string name="friends_feedback_now_friends">You are now friends with %1$s</string>
@@ -311,6 +310,23 @@
     <string name="group_feedback_demoted">Demoted to Member.</string>
     <string name="group_feedback_ownership_transferred">Ownership transferred.</string>
     <string name="group_feedback_unpinned">Message unpinned.</string>
+    <string name="group_feedback_pinned">Message pinned.</string>
+    <string name="group_error_pin_limit">You can pin at most 5 messages in a group.</string>
+    <string name="group_action_pick_avatar">Choose group photo (optional)</string>
+    <string name="group_action_change_avatar">Change group photo</string>
+    <string name="group_feedback_avatar_updated">Group photo updated.</string>
+    <string name="group_error_avatar_upload">Could not upload group photo.</string>
+    <string name="group_confirm_disband_owner_message">Disbanding will permanently delete this group. Are you sure you want to continue?</string>
+    <string name="group_action_pin_message">Pin message</string>
+    <string name="group_action_unpin_message">Unpin message</string>
+    <string name="group_action_jump_to_message">Jump to message</string>
+    <string name="group_action_delete_violating_message">Delete violating message</string>
+    <string name="group_confirm_delete_violating_message">Remove this violating message from the group chat?</string>
+    <string name="group_message_deleted_by_admin">Message was removed by an administrator</string>
+    <string name="group_feedback_message_deleted">Violating message removed.</string>
+    <string name="group_pinned_message_loading">Loading original message…</string>
+    <string name="group_pinned_message_not_found">Original message not found in loaded history.</string>
+    <string name="group_error_announcement_locked">Announcement Mode is enabled — only Owner/Moderators can send messages.</string>
 
     <string name="shared_media_title">Shared Media</string>
     <string name="tab_images">Images</string>
@@ -326,4 +342,181 @@
     <string name="storage_clear_btn">Clear Cache (Reset to 0 MB)</string>
     <string name="storage_clear_note">Original files on Cloudinary &amp; Layer 1 pinned files remain 100% safe.</string>
     <string name="storage_cleared_toast">Layer 2 cache cleared to 0 MB</string>
+    <!-- Settings Screen -->
+    <string name="action_settings">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_language_dialog_title">Choose app language</string>
+    <string name="settings_secure_mode">Screen security mode</string>
+    <string name="settings_secure_mode_desc">Block screenshots and screen recording (FLAG_SECURE)</string>
+    <string name="settings_storage_management">Storage &amp; cache management</string>
+    <string name="settings_storage_management_desc">Inspect LRU cache usage and clear storage</string>
+    <string name="hub_open_settings_title">5. App Settings</string>
+    <string name="hub_open_settings_desc">Language, account, chat settings, notifications &amp; logout</string>
+
+    <!-- Chat Attachments -->
+    <string name="chat_detail_attach">Attach file or media</string>
+    <string name="chat_attach_sheet_title">Attach content</string>
+    <string name="chat_attach_camera">Take photo</string>
+    <string name="chat_attach_gallery">Choose photo / video from gallery</string>
+    <string name="chat_attach_document">Choose other file</string>
+    <string name="chat_attach_permission_camera_denied">Camera permission is required to take a photo</string>
+    <string name="chat_attach_permission_media_denied">Media permission is required to access photos and videos</string>
+
+    <!-- Settings New Items -->
+    <string name="settings_account">Account</string>
+    <string name="settings_account_desc">View and edit profile, email, phone number</string>
+    <string name="settings_chat">Chat settings</string>
+    <string name="settings_chat_desc">Font size, theme, auto-download media, local cache</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_desc">Toggle push notifications, sound, and vibration</string>
+    <string name="settings_logout">Log out</string>
+    <string name="settings_logout_desc">Sign out and clear local session cache</string>
+    <string name="settings_logout_confirm_title">Log out?</string>
+    <string name="settings_logout_confirm_message">Are you sure you want to log out and clear local cached data on this device?</string>
+
+    <!-- Account Settings -->
+    <string name="account_uid_label">User ID (UID)</string>
+    <string name="account_email_label">Email</string>
+    <string name="account_display_name_label">Display name</string>
+    <string name="account_phone_label">Phone number</string>
+    <string name="account_bio_label">Bio</string>
+    <string name="account_change_avatar">Change avatar</string>
+    <string name="account_save_btn">Save changes</string>
+    <string name="account_saved_success">Account profile updated</string>
+    <string name="account_name_invalid">Display name must be between 2 and 50 characters</string>
+
+    <!-- Chat Settings -->
+    <string name="chat_settings_font_size">Message font size</string>
+    <string name="chat_settings_font_small">Small</string>
+    <string name="chat_settings_font_medium">Medium</string>
+    <string name="chat_settings_font_large">Large</string>
+    <string name="chat_settings_theme">Theme</string>
+    <string name="chat_settings_theme_system">System default</string>
+    <string name="chat_settings_theme_light">Light</string>
+    <string name="chat_settings_theme_dark">Dark</string>
+    <string name="chat_settings_auto_download">Auto-download media</string>
+    <string name="chat_settings_auto_download_desc">Automatically download images and files when viewing chats</string>
+    <string name="chat_settings_clear_cache">Clear local cache</string>
+    <string name="chat_settings_clear_cache_desc">Free up temporary media cache stored on this device</string>
+    <string name="chat_settings_clear_cache_confirm">Clear all local LRU cache files? Original server messages remain safe.</string>
+    <string name="chat_settings_cache_cleared">Local cache cleared</string>
+
+    <!-- Notification Settings -->
+    <string name="notif_enable_title">Enable notifications</string>
+    <string name="notif_enable_desc">Turn push notifications (FCM) on or off</string>
+    <string name="notif_sound_title">Notification sound</string>
+    <string name="notif_sound_desc">Play a sound when new messages arrive</string>
+    <string name="notif_vibration_title">Vibration</string>
+    <string name="notif_vibration_desc">Vibrate when receiving message notifications</string>
+
+    <!-- Settings Unified List & Privacy/Security -->
+    <string name="settings_account_subtitle">Personal info, email, phone number</string>
+    <string name="settings_chat_subtitle">Font size, theme, auto-download media</string>
+    <string name="settings_privacy_security">Privacy &amp; Security</string>
+    <string name="settings_privacy_security_subtitle">Screen security, biometric lock, clear data on logout</string>
+    <string name="settings_language_current_format">Current: %1$s</string>
+    <string name="settings_biometric_lock_desc">Require fingerprint or face unlock when reopening the app</string>
+    <string name="settings_clear_data_on_logout_desc">Automatically wipe local Room database when signing out</string>
+
+    <!-- Profile Screen -->
+    <string name="profile_title">Profile</string>
+    <string name="profile_quick_menu_cd">QR code and quick menu</string>
+    <string name="profile_more_options_cd">More options</string>
+    <string name="profile_action_set_photo">Set Photo</string>
+    <string name="profile_action_edit_info">Edit Info</string>
+    <string name="profile_action_settings">Settings</string>
+    <string name="profile_contact_mobile">Mobile</string>
+    <string name="profile_contact_email">Email</string>
+    <string name="profile_contact_username">Username</string>
+    <string name="profile_contact_not_set">Not set</string>
+    <string name="profile_tab_posts">Posts</string>
+    <string name="profile_tab_archived">Archived Posts</string>
+    <string name="profile_empty_posts_title">Nothing here yet...</string>
+    <string name="profile_empty_posts_subtitle">Posted photos and videos will appear here</string>
+    <string name="profile_empty_archived_title">No archived posts</string>
+    <string name="profile_empty_archived_subtitle">Archived stories and posts will appear here</string>
+    <string name="profile_add_story">Add Story</string>
+    <string name="profile_story_placeholder_toast">Story posting is coming soon</string>
+    <string name="profile_menu_share">Share profile</string>
+    <string name="profile_menu_copy_uid">Copy UID</string>
+    <string name="profile_menu_report">Report an issue</string>
+    <string name="profile_menu_block_list">Blocked users</string>
+    <string name="profile_qr_dialog_title">Quick Profile Card</string>
+    <string name="profile_uid_copied">UID copied to clipboard</string>
+    <string name="profile_share_text_format">Connect with %1$s on ProsumerChat (UID: %2$s)</string>
+    <string name="profile_avatar_updated">Profile photo updated</string>
+    <string name="profile_report_placeholder_toast">Thanks — issue reporting will be expanded soon</string>
+
+    <!-- Chat Instagram-style Redesign & Popups -->
+    <string name="chat_input_hint_short">Message</string>
+    <string name="chat_mic_cd">Record voice message</string>
+    <string name="chat_attach_file">File</string>
+    <string name="chat_attach_opt_camera">Camera</string>
+    <string name="chat_attach_opt_gallery">Photos</string>
+    <string name="chat_voice_coming_soon">Voice messaging in chat is coming soon</string>
+    <string name="chat_header_video">Video</string>
+    <string name="chat_header_call">Call</string>
+    <string name="chat_header_info">Chat info</string>
+    <string name="chat_header_search">Search</string>
+    <string name="chat_search_hint">Search in conversation…</string>
+    <string name="chat_search_no_results">0/0</string>
+    <string name="chat_search_counter_format">%1$d/%2$d</string>
+    <string name="chat_search_prev_cd">Previous result</string>
+    <string name="chat_search_next_cd">Next result</string>
+    <string name="chat_search_close_cd">Close search</string>
+
+    <!-- Chat Tagging & Filter (Zalo-style) -->
+    <string name="chat_tag_default_work">Work</string>
+    <string name="chat_tag_default_family">Family</string>
+    <string name="chat_tag_default_friends">Friends</string>
+    <string name="chat_tag_filter_title">Filter by tag</string>
+    <string name="chat_tag_manage">Manage tags</string>
+    <string name="chat_tag_clear_filter">Clear</string>
+    <string name="chat_tag_assign_action">Assign tags</string>
+    <string name="chat_tag_assign_title">Assign tags to conversation</string>
+    <string name="chat_tag_create_new">Create tag</string>
+    <string name="chat_tag_edit_title">Edit tag</string>
+    <string name="chat_tag_delete_title">Delete tag</string>
+    <string name="chat_tag_delete_action">Delete</string>
+    <string name="chat_tag_delete_confirm">Delete tag \"%1$s\"? It will be removed from all conversations.</string>
+    <string name="chat_tag_name_hint">Tag name (e.g., Clients, VIP…)</string>
+    <string name="chat_tag_pick_color">Pick tag color</string>
+    <string name="chat_tag_empty_manage">No tags yet. Tap \"Create tag\" to add one.</string>
+    <string name="chat_tag_empty_filter_title">No matching conversations</string>
+    <string name="chat_tag_empty_filter_message">No conversations have the selected tags. Long-press a conversation to assign tags.</string>
+
+    <!-- Settings Flat Section Headers -->
+    <string name="settings_section_account_security">Account &amp; Security</string>
+    <string name="settings_section_chat_notifications">Chats &amp; Notifications</string>
+    <string name="settings_section_other">Other</string>
+
+    <!-- Chat Row "..." Dropdown, Mute Duration, Hidden Chats & Multi-Select -->
+    <string name="chat_tag_create_new_inline">+ Create new tag</string>
+    <string name="chat_menu_tag">Assign tags</string>
+    <string name="chat_menu_pin">Pin</string>
+    <string name="chat_menu_unpin">Unpin</string>
+    <string name="chat_menu_mute">Mute notifications</string>
+    <string name="chat_menu_unmute">Unmute notifications</string>
+    <string name="chat_menu_mark_read">Mark as read</string>
+    <string name="chat_menu_mark_unread">Mark as unread</string>
+    <string name="chat_menu_hide">Hide conversation</string>
+    <string name="chat_menu_unhide">Unhide conversation</string>
+    <string name="chat_menu_delete">Delete conversation</string>
+    <string name="chat_mute_duration_title">Mute notifications for</string>
+    <string name="chat_mute_1_hour">1 hour</string>
+    <string name="chat_mute_8_hours">8 hours</string>
+    <string name="chat_mute_until_enabled">Until I turn it back on</string>
+    <string name="chat_delete_confirm_title">Delete conversation?</string>
+    <string name="chat_delete_confirm_single">Delete conversation with \"%1$s\" from this device? This action cannot be undone.</string>
+    <string name="chat_delete_confirm_multi">Delete %1$d selected conversations from this device? This action cannot be undone.</string>
+    <string name="chat_delete_action">Delete</string>
+    <string name="chat_hidden_footer_format">Hidden conversations (%1$d)</string>
+    <string name="chat_hidden_title">Hidden conversations</string>
+    <string name="chat_hidden_empty_title">No hidden conversations</string>
+    <string name="chat_hidden_empty_message">Conversations you hide will appear here.</string>
+    <string name="chat_multi_select_action">Select multiple</string>
+    <string name="chat_multi_exit_cd">Exit selection mode</string>
+    <string name="chat_multi_count_format">%1$d selected</string>
+    <string name="chat_multi_select_all">Select all</string>
+    <string name="chat_multi_deselect_all">Clear</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.prosumerchat.app.viewmodel;
 
 import android.app.Application;
+import android.net.Uri;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -112,6 +113,52 @@ public class GroupInfoViewModel extends AndroidViewModel {
         if (chatId == null) return;
         loading.setValue(true);
         groupRepository.updateGroupTitle(chatId, newTitle, simpleCallback(R.string.group_feedback_title_updated));
+    }
+
+    public void updateGroupAvatar(@NonNull Uri avatarUri) {
+        String chatId = chatIdLiveData.getValue();
+        if (chatId == null || !GroupRbacPolicy.canEditGroupInfo(currentUserRole.getValue())) return;
+        loading.setValue(true);
+        groupRepository.updateGroupAvatar(chatId, avatarUri, new FriendDataSource.ResultCallback<String>() {
+            @Override
+            public void onSuccess(@Nullable String data) {
+                loading.postValue(false);
+                feedbackMessage.postValue(UiMessage.of(R.string.group_feedback_avatar_updated));
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                loading.postValue(false);
+                feedbackMessage.postValue(UiMessage.fromError(error, R.string.group_error_avatar_upload));
+            }
+        });
+    }
+
+    /**
+     * FR-04.01: OWNER giải tán nhóm vĩnh viễn.
+     */
+    public void disbandGroup() {
+        String chatId = chatIdLiveData.getValue();
+        if (chatId == null) return;
+        String myRole = currentUserRole.getValue();
+        if (!GroupRbacPolicy.canDisbandGroup(myRole)) {
+            feedbackMessage.setValue(UiMessage.of(R.string.friends_error_not_authorized));
+            return;
+        }
+        loading.setValue(true);
+        groupRepository.leaveOrDisbandGroup(chatId, true, new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                loading.postValue(false);
+                leftGroupEvent.postValue(true);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                loading.postValue(false);
+                feedbackMessage.postValue(UiMessage.fromError(error, R.string.error_generic));
+            }
+        });
     }
 
     public void setAnnouncementOnly(boolean enabled) {

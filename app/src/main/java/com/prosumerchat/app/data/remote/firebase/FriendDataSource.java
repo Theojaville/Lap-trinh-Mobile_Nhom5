@@ -37,6 +37,7 @@ public class FriendDataSource {
     public static final String ERR_REQUEST_NOT_FOUND = "ERR_REQUEST_NOT_FOUND";
     public static final String ERR_NOT_AUTHORIZED = "ERR_NOT_AUTHORIZED";
     public static final String ERR_EMAIL_NOT_VERIFIED = "ERR_EMAIL_NOT_VERIFIED";
+    public static final String ERR_NOT_FRIENDS = "ERR_NOT_FRIENDS";
 
     /** Callback chung trả kết quả bất đồng bộ về Repository. */
     public interface ResultCallback<T> {
