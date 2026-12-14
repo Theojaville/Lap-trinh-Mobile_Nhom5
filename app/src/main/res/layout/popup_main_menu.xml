@@ -1,23 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="240dp"
+    android:layout_width="248dp"
     android:layout_height="wrap_content"
     app:cardBackgroundColor="@color/popup_menu_background"
-    app:cardCornerRadius="18dp"
-    app:cardElevation="8dp"
-    app:strokeColor="@color/popup_menu_divider"
-    app:strokeWidth="1dp">
+    app:cardCornerRadius="20dp"
+    app:cardElevation="6dp"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingVertical="8dp">
-
-        <include
-            android:id="@+id/rowProfile"
-            layout="@layout/item_popup_menu_row" />
+        android:padding="8dp">
 
         <include
             android:id="@+id/rowFriends"
@@ -27,6 +22,10 @@
             android:id="@+id/rowCreateGroup"
             layout="@layout/item_popup_menu_row" />
 
+        <include
+            android:id="@+id/rowFindFriends"
+            layout="@layout/item_popup_menu_row" />
+
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
@@ -34,7 +33,7 @@
             android:background="@color/popup_menu_divider" />
 
         <include
-            android:id="@+id/rowSettings"
+            android:id="@+id/rowProfile"
             layout="@layout/item_popup_menu_row" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

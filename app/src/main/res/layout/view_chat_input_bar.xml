@@ -7,16 +7,14 @@
     android:background="@color/chat_input_bar_background"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="10dp">
 
     <ImageButton
         android:id="@+id/btn_attach"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="@drawable/bg_circle_button"
+        style="@style/Widget.Otter.IconButton"
         android:contentDescription="@string/chat_detail_attach"
-        android:src="@drawable/ic_add"
-        app:tint="@color/chat_icon_tint" />
+        android:src="@drawable/ic_add" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -25,7 +23,7 @@
         android:layout_weight="1"
         android:background="@drawable/bg_input_field_rounded"
         android:gravity="center_vertical"
-        android:minHeight="44dp"
+        android:minHeight="42dp"
         android:orientation="horizontal"
         android:paddingStart="16dp"
         android:paddingEnd="8dp">
@@ -41,10 +39,10 @@
             android:importantForAutofill="no"
             android:inputType="text|textMultiLine|textCapSentences|textAutoCorrect"
             android:maxLines="5"
-            android:paddingVertical="10dp"
+            android:paddingVertical="9dp"
+            android:textAppearance="@style/TextAppearance.Otter.BodyMd"
             android:textColor="@color/chat_input_text"
-            android:textColorHint="@color/chat_input_hint"
-            android:textSize="15sp" />
+            android:textColorHint="@color/chat_input_hint" />
 
         <ImageButton
             android:id="@+id/btn_mic"
@@ -56,18 +54,20 @@
             android:scaleType="centerInside"
             android:src="@drawable/ic_mic"
             app:tint="@color/chat_icon_tint" />
-
-        <ImageButton
-            android:id="@+id/btn_send"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/bg_chat_send_circle"
-            android:contentDescription="@string/chat_detail_send"
-            android:padding="7dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_send"
-            android:visibility="gone"
-            app:tint="@color/chat_bubble_sent_text" />
     </LinearLayout>
+
+    <!-- Nút Gửi tròn 40dp màu Accent Blue (#219BF1) + mũi tên trắng hướng lên theo otter_chat_thread_* -->
+    <ImageButton
+        android:id="@+id/btn_send"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/bg_chat_send_circle"
+        android:contentDescription="@string/chat_detail_send"
+        android:foreground="?attr/selectableItemBackgroundBorderless"
+        android:padding="9dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_upward"
+        android:visibility="gone"
+        app:tint="@color/otter_pure_white" />
 </LinearLayout>

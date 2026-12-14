@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_cta_navy — Nút hành động chính Deep Navy (#082B5B) dạng pill cho Hồ sơ / Sửa hồ sơ. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/otter_btn_flat_bg" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/otter_cta_navy_bg" />
+        </shape>
+    </item>
+</selector>

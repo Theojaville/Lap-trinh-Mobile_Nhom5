@@ -13,24 +13,26 @@
     android:id="@+id/root_public_profile"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@color/otter_canvas"
     tools:context=".ui.friends.PublicProfileActivity">
 
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/app_bar_public_profile"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/colorSurface"
+        android:background="@color/otter_canvas"
         app:elevation="0dp">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar_public_profile"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="@drawable/ic_arrow_back"
+            android:layout_height="60dp"
+            app:navigationIcon="@drawable/ic_otter_btn_back"
+            app:navigationIconTint="@null"
             app:navigationContentDescription="@string/cd_navigate_back"
             app:title="@string/public_profile_title"
-            app:titleTextColor="?attr/colorOnSurface" />
+            app:titleTextAppearance="@style/TextAppearance.Otter.HeadlineLg"
+            app:titleTextColor="@color/otter_brand_title" />
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progress_public_profile"

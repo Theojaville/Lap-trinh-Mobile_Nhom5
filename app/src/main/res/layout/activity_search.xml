@@ -1,8 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    activity_search.xml — Màn hình tìm kiếm người dùng theo tiền tố Firestore (debounce 300ms).
-    Phụ trách: Dev B (Friends & Search).
--->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -10,43 +6,55 @@
     android:id="@+id/root_search"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@color/otter_canvas"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar_search"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
+        android:layout_height="60dp"
+        android:background="@color/otter_canvas"
         app:navigationContentDescription="@string/cd_navigate_back"
-        app:navigationIcon="@drawable/ic_arrow_back"
+        app:navigationIcon="@drawable/ic_otter_btn_back"
+        app:navigationIconTint="@null"
         app:title="@string/search_title"
-        app:titleTextColor="?attr/colorOnSurface" />
+        app:titleTextAppearance="@style/TextAppearance.Otter.HeadlineLg"
+        app:titleTextColor="@color/otter_brand_title" />
 
-    <!-- Ô nhập tiền tố tìm kiếm -->
+    <!-- Ô nhập tìm kiếm dạng pill phẳng OTTER -->
     <com.google.android.material.textfield.TextInputLayout
         android:id="@+id/til_search_users"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+        style="@style/Widget.Material3.TextInputLayout.FilledBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
         android:layout_marginTop="4dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="10dp"
         android:hint="@string/search_users_hint"
+        app:boxBackgroundColor="@color/otter_btn_flat_bg"
         app:boxCornerRadiusBottomEnd="28dp"
         app:boxCornerRadiusBottomStart="28dp"
         app:boxCornerRadiusTopEnd="28dp"
         app:boxCornerRadiusTopStart="28dp"
+        app:boxStrokeWidth="0dp"
+        app:boxStrokeWidthFocused="0dp"
         app:endIconMode="clear_text"
-        app:startIconDrawable="@drawable/ic_search">
+        app:hintEnabled="false"
+        app:startIconDrawable="@drawable/ic_search"
+        app:startIconTint="?attr/colorOnSurfaceVariant">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/et_search_users"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:hint="@string/search_users_hint"
             android:imeOptions="actionSearch"
             android:inputType="text"
             android:maxLines="1"
-            android:textColor="?attr/colorOnSurface" />
+            android:paddingVertical="12dp"
+            android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+            android:textColor="@color/otter_brand_title"
+            android:textColorHint="?attr/colorOnSurfaceVariant" />
 
     </com.google.android.material.textfield.TextInputLayout>
 
@@ -56,8 +64,8 @@
         android:layout_height="wrap_content"
         android:indeterminate="true"
         android:visibility="gone"
-        app:indicatorColor="?attr/colorPrimary"
-        app:trackThickness="3dp" />
+        app:indicatorColor="@color/otter_accent_blue"
+        app:trackThickness="2dp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -72,50 +80,73 @@
             android:paddingVertical="4dp"
             tools:listitem="@layout/item_user_search" />
 
-        <!-- Trạng thái gợi ý / không tìm thấy / lỗi -->
+        <!-- Trạng thái gợi ý / không tìm thấy / lỗi dạng thẻ nổi OTTER Flat -->
         <LinearLayout
             android:id="@+id/layout_search_state"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingHorizontal="32dp">
+            android:paddingHorizontal="16dp">
 
-            <ImageView
-                android:id="@+id/iv_search_state_icon"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_search" />
-
-            <TextView
-                android:id="@+id/tv_search_state_title"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_otter_flat_card"
                 android:gravity="center"
-                android:text="@string/search_idle_title"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
-                android:textColor="?attr/colorOnSurface" />
+                android:orientation="vertical"
+                android:paddingHorizontal="24dp"
+                android:paddingVertical="28dp">
 
-            <TextView
-                android:id="@+id/tv_search_state_subtitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:gravity="center"
-                android:text="@string/search_idle_subtitle"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                <FrameLayout
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:background="@drawable/bg_otter_flat_inner_pill">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_search_retry"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/common_retry"
-                android:visibility="gone" />
+                    <ImageView
+                        android:id="@+id/iv_search_state_icon"
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tv_search_state_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:text="@string/search_idle_title"
+                    android:textAppearance="@style/TextAppearance.Otter.TitleMd"
+                    android:textColor="@color/otter_brand_title" />
+
+                <TextView
+                    android:id="@+id/tv_search_state_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:maxWidth="280dp"
+                    android:text="@string/search_idle_subtitle"
+                    android:textAppearance="@style/TextAppearance.Otter.BodySm"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_search_retry"
+                    style="@style/Widget.ProsumerChat.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="20dp"
+                    android:minHeight="44dp"
+                    android:text="@string/common_retry"
+                    android:textColor="@color/otter_pure_white"
+                    android:visibility="gone"
+                    app:backgroundTint="@color/otter_accent_blue"
+                    app:cornerRadius="999dp" />
+            </LinearLayout>
 
         </LinearLayout>
 

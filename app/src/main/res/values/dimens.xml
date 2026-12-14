@@ -4,7 +4,7 @@
     <dimen name="settings_screen_padding">16dp</dimen>
     <dimen name="settings_card_spacing">10dp</dimen>
     <dimen name="settings_card_padding">16dp</dimen>
-    <dimen name="settings_card_radius">16dp</dimen>
+    <dimen name="settings_card_radius">20dp</dimen>
     <dimen name="settings_card_stroke_width">1dp</dimen>
     <dimen name="settings_item_padding_horizontal">16dp</dimen>
     <dimen name="settings_item_padding_vertical">14dp</dimen>

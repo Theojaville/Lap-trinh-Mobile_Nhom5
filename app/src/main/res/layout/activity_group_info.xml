@@ -6,23 +6,25 @@
     android:id="@+id/root_group_info"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/otter_canvas">
 
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/app_bar_group_info"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/colorSurface"
+        android:background="@color/otter_canvas"
         app:elevation="0dp">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar_group_info"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            app:navigationIcon="@drawable/ic_arrow_back"
+            android:layout_height="60dp"
+            app:navigationIcon="@drawable/ic_otter_btn_back"
+            app:navigationIconTint="@null"
             app:navigationContentDescription="@string/cd_navigate_back"
             app:title="@string/group_info_title"
-            app:titleTextColor="?attr/colorOnSurface" />
+            app:titleTextAppearance="@style/TextAppearance.Otter.HeadlineLg"
+            app:titleTextColor="@color/otter_brand_title" />
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progress_group_info"
@@ -45,7 +47,7 @@
             android:padding="16dp">
 
             <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.Material3.CardView.Outlined"
+                style="@style/Widget.ProsumerChat.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
@@ -126,13 +128,22 @@
 
                     </LinearLayout>
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_shared_media"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/shared_media_title"
+                        app:icon="@drawable/ic_photo_library" />
+
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_announcement_mode"
-                style="@style/Widget.Material3.CardView.Outlined"
+                style="@style/Widget.ProsumerChat.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp">

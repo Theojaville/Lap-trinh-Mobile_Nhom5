@@ -69,12 +69,16 @@ public class CreateGroupActivity extends AppCompatActivity {
             return insets;
         });
 
-        binding.toolbarCreateGroup.setNavigationOnClickListener(
+        binding.btnBackCreateGroup.setOnClickListener(
                 v -> getOnBackPressedDispatcher().onBackPressed()
         );
 
         adapter = new SelectGroupMemberAdapter(count -> {
-            binding.tvSelectedCount.setText(getString(R.string.group_selected_count, count));
+            if (count <= 0) {
+                binding.tvSelectedCount.setText(R.string.group_select_members_hint);
+            } else {
+                binding.tvSelectedCount.setText(getString(R.string.group_selected_count, count));
+            }
             binding.btnCreateGroup.setEnabled(count >= GroupRbacPolicy.MIN_OTHER_MEMBERS_FOR_CREATE);
         });
         binding.rvSelectMembers.setLayoutManager(new LinearLayoutManager(this));

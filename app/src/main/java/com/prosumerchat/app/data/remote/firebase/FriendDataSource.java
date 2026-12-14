@@ -122,6 +122,20 @@ public class FriendDataSource {
         String usernamePrefix = FriendshipMapper.normalizeUsernamePrefix(rawQuery);
 
         List<Task<QuerySnapshot>> queryTasks = new ArrayList<>();
+        String phoneKey = FriendshipMapper.toPhoneSearchKey(rawQuery);
+
+        if (phoneKey != null) {
+            // FR: Tìm bạn bằng SĐT — khớp chính xác và tôn trọng cờ privacy.allowFindByPhone
+            db.collection(FriendshipMapper.COLLECTION_USERS)
+                    .whereEqualTo(FriendshipMapper.FIELD_PHONE_NUMBER, phoneKey)
+                    .whereEqualTo(FriendshipMapper.FIELD_ALLOW_FIND_BY_PHONE, true)
+                    .get()
+                    .addOnSuccessListener(snapshot -> callback.onSuccess(
+                            FriendshipMapper.mergeSearchResultBatches(
+                                    Collections.singletonList(parseUserSnapshots(snapshot)), excludeUid)))
+                    .addOnFailureListener(callback::onError);
+            return;
+        }
 
         if (trimmed.startsWith("@")) {
             // Tìm trực tiếp theo @username (trường username của Dev A luôn viết thường)

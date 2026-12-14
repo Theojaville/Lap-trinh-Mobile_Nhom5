@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_outline_card — Dòng chat phẳng không viền theo otter_inbox_* (bo góc 16dp nhẹ khi bấm). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="16dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

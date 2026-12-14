@@ -3,6 +3,7 @@ package com.prosumerchat.app.ui.chatdetail;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
@@ -29,6 +30,7 @@ import com.prosumerchat.app.databinding.ItemMessageReceivedBinding;
 import com.prosumerchat.app.databinding.ItemMessageSentBinding;
 import com.prosumerchat.app.media.cache.MediaCachePolicy;
 import com.prosumerchat.app.media.image.ImageCompressor;
+import com.prosumerchat.app.media.voice.WaveformCodec;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -140,6 +142,17 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 }
             };
 
+    /**
+     * Đọc tin nhắn tại vị trí mà không kích hoạt tải trang Paging (dùng cho ItemDecoration nhãn ngày).
+     */
+    @androidx.annotation.Nullable
+    public MessageEntity peekMessage(int position) {
+        if (position < 0 || position >= getItemCount()) {
+            return null;
+        }
+        return peek(position);
+    }
+
     @Override
     public int getItemViewType(int position) {
         MessageEntity item = getItem(position);
@@ -201,7 +214,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
         private final ItemMessageSentBinding binding;
         private final ColorStateList defaultTintList;
+        private final ColorStateList mediaDefaultTintList;
         private final ColorStateList seenTintList;
+        private final ColorStateList mediaSeenTintList;
         private final ColorStateList errorTintList;
         private final Date reusableDate = new Date();
 
@@ -209,8 +224,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             super(binding.getRoot());
             this.binding = binding;
             Context ctx = binding.getRoot().getContext();
-            this.defaultTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_sent_meta_text));
-            this.seenTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_bubble_sent_text));
+            this.defaultTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_timestamp_text));
+            this.mediaDefaultTintList = ColorStateList.valueOf(Color.WHITE);
+            this.seenTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_read_receipt));
+            this.mediaSeenTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.otter_bright_cyan));
             this.errorTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.md_theme_dark_error));
         }
 
@@ -222,17 +239,17 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             boolean visualMedia = isVisualMedia(message);
 
             if (visualMedia) {
-                binding.layoutBubble.setVisibility(View.GONE);
+                binding.layoutBubbleContainer.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
-                bindStatus(binding.ivMediaStatus, message.getStatus());
+                bindStatus(binding.ivMediaStatus, message.getStatus(), true);
                 attachInteractions(binding.cardMediaBubble, message, true, retryListener, longClickListener, mediaClickListener);
                 binding.layoutBubble.setOnClickListener(null);
                 binding.layoutBubble.setOnLongClickListener(null);
             } else {
                 binding.cardMediaBubble.setVisibility(View.GONE);
-                binding.layoutBubble.setVisibility(View.VISIBLE);
+                binding.layoutBubbleContainer.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         binding.layoutAttachment,
@@ -242,7 +259,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.tvMessageContent
                 );
                 binding.tvMessageTime.setText(formattedTime);
-                bindStatus(binding.ivMessageStatus, message.getStatus());
+                bindStatus(binding.ivMessageStatus, message.getStatus(), false);
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, retryListener, longClickListener, mediaClickListener);
                 binding.cardMediaBubble.setOnClickListener(null);
                 binding.cardMediaBubble.setOnLongClickListener(null);
@@ -274,19 +291,21 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             }
         }
 
-        private void bindStatus(@NonNull ImageView statusIcon, String status) {
+        private void bindStatus(@NonNull ImageView statusIcon, String status, boolean onMediaScrim) {
             Context context = binding.getRoot().getContext();
+            ColorStateList normalTint = onMediaScrim ? mediaDefaultTintList : defaultTintList;
+            ColorStateList readTint = onMediaScrim ? mediaSeenTintList : seenTintList;
             if ("PENDING".equals(status) || "SENDING".equals(status) || "UPLOADING".equals(status)) {
                 statusIcon.setImageResource(R.drawable.ic_msg_sending);
-                ImageViewCompat.setImageTintList(statusIcon, defaultTintList);
+                ImageViewCompat.setImageTintList(statusIcon, normalTint);
                 statusIcon.setContentDescription(context.getString(R.string.msg_status_sending));
             } else if ("DELIVERED".equals(status)) {
                 statusIcon.setImageResource(R.drawable.ic_msg_delivered);
-                ImageViewCompat.setImageTintList(statusIcon, defaultTintList);
+                ImageViewCompat.setImageTintList(statusIcon, normalTint);
                 statusIcon.setContentDescription(context.getString(R.string.msg_status_delivered));
             } else if ("SEEN".equals(status)) {
                 statusIcon.setImageResource(R.drawable.ic_msg_delivered);
-                ImageViewCompat.setImageTintList(statusIcon, seenTintList);
+                ImageViewCompat.setImageTintList(statusIcon, readTint);
                 statusIcon.setContentDescription(context.getString(R.string.msg_status_seen));
             } else if ("FAILED".equals(status)) {
                 statusIcon.setImageResource(R.drawable.ic_msg_failed);
@@ -294,7 +313,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 statusIcon.setContentDescription(context.getString(R.string.msg_status_failed));
             } else {
                 statusIcon.setImageResource(R.drawable.ic_msg_sent);
-                ImageViewCompat.setImageTintList(statusIcon, defaultTintList);
+                ImageViewCompat.setImageTintList(statusIcon, normalTint);
                 statusIcon.setContentDescription(context.getString(R.string.msg_status_sent));
             }
         }
@@ -319,7 +338,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             boolean visualMedia = isVisualMedia(message);
 
             if (visualMedia) {
-                binding.layoutBubble.setVisibility(View.GONE);
+                binding.layoutBubbleContainer.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
@@ -328,7 +347,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.layoutBubble.setOnLongClickListener(null);
             } else {
                 binding.cardMediaBubble.setVisibility(View.GONE);
-                binding.layoutBubble.setVisibility(View.VISIBLE);
+                binding.layoutBubbleContainer.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         binding.layoutAttachment,
@@ -424,6 +443,18 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             return false;
         }
         String type = message.getType();
+        if ("VOICE".equals(type)) {
+            layoutAttachment.setVisibility(View.VISIBLE);
+            tvContent.setVisibility(View.GONE);
+            ivAttachmentIcon.setImageResource(R.drawable.ic_play);
+            tvAttachmentName.setText(R.string.chat_voice_message);
+            String meta = WaveformCodec.formatDuration(message.getVoiceDurationMs());
+            if ("UPLOADING".equals(message.getStatus())) {
+                meta = meta + " • " + ctx.getString(R.string.msg_status_sending);
+            }
+            tvAttachmentMeta.setText(meta);
+            return true;
+        }
         if ("FILE".equals(type)) {
             layoutAttachment.setVisibility(View.VISIBLE);
             tvContent.setVisibility(View.GONE);

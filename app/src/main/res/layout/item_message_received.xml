@@ -5,105 +5,110 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingVertical="3dp">
+    android:paddingVertical="4dp">
 
-    <!-- Tên người gửi trong chat nhóm (nằm gọn phía trên bubble hoặc khung ảnh) -->
+    <!-- Tên người gửi trong chat nhóm -->
     <TextView
         android:id="@+id/tv_sender_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:layout_marginBottom="3dp"
-        android:textAppearance="?attr/textAppearanceLabelMedium"
-        android:textColor="@color/chat_bubble_sent"
-        android:textStyle="bold"
+        android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+        android:textColor="@color/otter_accent_blue"
         android:visibility="gone"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         tools:text="Nguyễn Văn A"
         tools:visibility="visible" />
 
-    <!-- 1. Bubble có nền xám/trắng cho tin nhắn Text / File / Thu hồi -->
+    <!-- 1. Bong bóng tin nhận (#E9E9EB Light / #262626 Dark) + giờ bên dưới theo otter_chat_thread_* -->
     <LinearLayout
-        android:id="@+id/layout_bubble"
+        android:id="@+id/layout_bubble_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:background="@drawable/bg_bubble_received"
+        android:gravity="start"
         android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="9dp"
         app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tv_sender_name"
-        app:layout_constraintWidth_max="280dp">
+        app:layout_constraintWidth_max="288dp">
 
         <LinearLayout
-            android:id="@+id/layout_attachment"
+            android:id="@+id/layout_bubble"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="4dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/iv_attachment_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_description"
-                app:tint="@color/chat_icon_tint" />
+            android:background="@drawable/bg_bubble_received"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp">
 
             <LinearLayout
+                android:id="@+id/layout_attachment"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:orientation="vertical">
+                android:layout_marginBottom="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
 
-                <TextView
-                    android:id="@+id/tv_attachment_name"
+                <ImageView
+                    android:id="@+id/iv_attachment_icon"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_description"
+                    app:tint="@color/chat_icon_tint" />
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                    android:textColor="@color/chat_bubble_received_text"
-                    android:textStyle="bold" />
+                    android:layout_marginStart="8dp"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tv_attachment_meta"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                    android:textColor="@color/chat_timestamp_text" />
+                    <TextView
+                        android:id="@+id/tv_attachment_name"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+                        android:textColor="@color/chat_bubble_received_text"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_attachment_meta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="@color/chat_timestamp_text" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
 
-        <TextView
-            android:id="@+id/tv_message_content"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="@color/chat_bubble_received_text"
-            android:textSize="15sp"
-            tools:text="Ok bạn, mình đã nhận được rồi." />
+            <TextView
+                android:id="@+id/tv_message_content"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+                android:textColor="@color/chat_bubble_received_text"
+                tools:text="Ok bạn, mình đã nhận được rồi." />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tv_message_time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginTop="4dp"
-            android:textAppearance="?attr/textAppearanceLabelSmall"
+            android:layout_marginTop="3dp"
+            android:paddingHorizontal="4dp"
+            android:textAppearance="@style/TextAppearance.Otter.MonoSm"
             android:textColor="@color/chat_timestamp_text"
             tools:text="14:26" />
-
     </LinearLayout>
 
-    <!-- 2. Khung ảnh / video KHÔNG nền màu, KHÔNG viền — chỉ bo góc 18dp + scrim mờ cho timestamp -->
+    <!-- 2. Khung ảnh / video bo góc 18dp + scrim mờ cho timestamp -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_media_bubble"
         android:layout_width="228dp"
@@ -130,7 +135,6 @@
                 android:contentDescription="@string/tab_images"
                 android:scaleType="centerCrop" />
 
-            <!-- Nút Play giữa khung cho tin nhắn Video -->
             <FrameLayout
                 android:id="@+id/layout_video_play_badge"
                 android:layout_width="48dp"
@@ -148,7 +152,6 @@
                     app:tint="@android:color/white" />
             </FrameLayout>
 
-            <!-- Lớp gradient mờ đen ở đáy ảnh giúp timestamp dễ đọc trên nền ảnh sáng -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
@@ -162,7 +165,7 @@
                 android:layout_gravity="bottom|end"
                 android:paddingEnd="10dp"
                 android:paddingBottom="8dp"
-                android:textAppearance="?attr/textAppearanceLabelSmall"
+                android:textAppearance="@style/TextAppearance.Otter.MonoSm"
                 android:textColor="@android:color/white"
                 tools:text="14:26" />
         </FrameLayout>

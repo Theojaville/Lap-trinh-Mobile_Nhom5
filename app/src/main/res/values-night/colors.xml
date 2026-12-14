@@ -1,26 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    colors.xml (night) — Bảng màu OTTER Flat Dark (interface/otter_*_dark_flat & otter_inbox_dark_*, otter_chat_thread_dark_*):
+    - Nền tối (Canvas): #0D0D0D, Thẻ nổi / Sheet: #161618, Nút/Menu phẳng: #1C1C1E, Ô nhập trong thẻ: #262626
+    - Màu nhấn chính (Accent Blue): #219BF1
+-->
 <resources>
-    <!-- ── Main Toolbar Custom Dropdown Card PopupWindow (Dark theme) ── -->
-    <color name="popup_menu_background">#1D2024</color>
-    <color name="popup_menu_text">#FFFFFF</color>
-    <color name="popup_menu_divider">#3A3D45</color>
+    <!-- Token bề mặt phẳng Dark -->
+    <color name="otter_canvas">#0D0D0D</color>
+    <color name="otter_surface_card">#161618</color>
+    <color name="otter_btn_flat_bg">#1C1C1E</color>
+    <color name="otter_btn_flat_inner_bg">#262626</color>
+    <color name="otter_btn_flat_text">#E5E5E5</color>
+    <color name="otter_btn_flat_disabled_text">#66FFFFFF</color>
+    <color name="otter_active_tint_bg">#26219BF1</color>
+    <color name="otter_hairline">#1AFFFFFF</color>
+    <color name="otter_cta_navy_bg">#082B5B</color>
+    <color name="otter_cta_navy_text">#FFFFFF</color>
 
-    <!-- ── Chat screen Instagram-style palette (Dark theme) ── -->
-    <color name="chat_background">#000000</color>
-    <color name="chat_bubble_sent">#3897F0</color>
+    <!-- ── Dropdown Card PopupWindow (Dark Flat: #1C1C1E) ─────────── -->
+    <color name="popup_menu_background">#1C1C1E</color>
+    <color name="popup_menu_text">#FFFFFF</color>
+    <color name="popup_menu_divider">#1AFFFFFF</color>
+
+    <!-- ── Chat screen OTTER Flat palette (Dark theme) ────────────── -->
+    <color name="chat_background">#0D0D0D</color>
+    <color name="chat_bubble_sent">#219BF1</color>
     <color name="chat_bubble_sent_text">#FFFFFF</color>
     <color name="chat_bubble_received">#262626</color>
-    <color name="chat_bubble_received_text">#FFFFFF</color>
-    <color name="chat_input_bar_background">#000000</color>
+    <color name="chat_bubble_received_text">#E5E5E5</color>
+    <color name="chat_input_bar_background">#0D0D0D</color>
     <color name="chat_input_field_background">#1C1C1E</color>
     <color name="chat_input_text">#FFFFFF</color>
-    <color name="chat_input_hint">#8A8A8A</color>
-    <color name="chat_icon_tint">#FFFFFF</color>
-    <color name="chat_attach_popup_background">#2B2B30</color>
-    <color name="chat_attach_icon_circle_bg">#3A3A3E</color>
+    <color name="chat_input_hint">#80FFFFFF</color>
+    <color name="chat_icon_tint">#E5E5E5</color>
+    <color name="chat_attach_popup_background">#1C1C1E</color>
+    <color name="chat_attach_icon_circle_bg">#262626</color>
     <color name="chat_attach_popup_text">#FFFFFF</color>
-    <color name="chat_popup_stroke">#3A3D45</color>
-    <color name="chat_timestamp_text">#8A8A8A</color>
+    <color name="chat_popup_stroke">#1AFFFFFF</color>
+    <color name="chat_timestamp_text">#99FFFFFF</color>
     <color name="chat_sent_meta_text">#CCFFFFFF</color>
-    <color name="chat_divider">#262626</color>
+    <color name="chat_divider">#1AFFFFFF</color>
+    <color name="chat_read_receipt">#219BF1</color>
+
+    <!-- ── Token OTTER trên nền tối ───────────────────────────────── -->
+    <color name="otter_outline_start">#1C1C1E</color>
+    <color name="otter_outline_center">#1C1C1E</color>
+    <color name="otter_outline_end">#1C1C1E</color>
+    <color name="otter_outline_fill">#1C1C1E</color>
+    <color name="otter_outline_fill_active">#219BF1</color>
+    <color name="otter_unread_badge_bg">#219BF1</color>
+    <color name="otter_unread_badge_text">#0D0D0D</color>
+    <color name="otter_nav_active">#219BF1</color>
+    <color name="otter_nav_inactive">#99FFFFFF</color>
+    <color name="otter_brand_title">#FFFFFF</color>
+
+    <!-- Dev D media colors trên nền tối -->
+    <color name="md_theme_primaryContainer">#14324A</color>
+    <color name="md_theme_onPrimaryContainer">#E8F4FE</color>
+    <color name="md_theme_surfaceVariant">#1C1C1E</color>
+    <color name="md_theme_onSurface">#F5F5F7</color>
+    <color name="md_theme_onSurfaceVariant">#98989F</color>
+    <color name="bubble_outgoing">#219BF1</color>
+    <color name="bubble_incoming">#262626</color>
 </resources>

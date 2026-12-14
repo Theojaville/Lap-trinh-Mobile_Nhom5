@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="@color/chat_bubble_sent" />
-</shape>
+<!-- Nút Gửi — nền Deep Navy, viền Cyan (button-icon-blue-gradient-primary). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_otter_send_primary" />
+</layer-list>

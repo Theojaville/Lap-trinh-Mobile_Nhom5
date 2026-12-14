@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_unread_badge — Badge số tin chưa đọc OTTER (Light Cyan + chữ Deep Navy). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/otter_unread_badge_bg" />
+    <corners android:radius="999dp" />
+</shape>

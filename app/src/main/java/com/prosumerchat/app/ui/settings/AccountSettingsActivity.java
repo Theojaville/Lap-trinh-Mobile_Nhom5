@@ -4,7 +4,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -35,16 +37,22 @@ import com.prosumerchat.app.util.AppExecutors;
 
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * Màn hình thông tin Tài khoản:
- * - Đọc thông tin từ Firebase Authentication (UID, email, SĐT, displayName, photoUrl)
- *   kết hợp profile Firestore (/users/{uid}).
- * - Cho phép chỉnh sửa tên hiển thị, SĐT, tiểu sử, ảnh đại diện và đồng bộ lên
- *   Firestore + FirebaseAuth.currentUser.updateProfile + Room UserDao.
+ * AccountSettingsActivity — Màn hình Chỉnh sửa Hồ sơ OTTER Flat
+ * (interface/otter_edit_profile_light_flat & interface/otter_edit_profile_dark_flat):
+ * - Header phẳng: Back tròn 40dp + "Chỉnh sửa hồ sơ" + Nút pill Deep Navy "Lưu".
+ * - Thẻ Ảnh đại diện: Avatar 80dp + badge máy ảnh Accent Blue + nút pill "Đổi ảnh đại diện".
+ * - Thẻ Chi tiết: Tên hiển thị, @username, Số điện thoại, Giới thiệu (Bio kèm bộ đếm X / 120).
+ * - Thanh đáy 2 cột: Hủy / Lưu thay đổi.
  */
 public class AccountSettingsActivity extends AppCompatActivity {
+
+    private static final int MAX_BIO_LENGTH = 120;
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-z0-9_]{4,30}$");
 
     private ActivityAccountSettingsBinding binding;
     private AvatarUploadManager avatarUploadManager;
@@ -72,17 +80,66 @@ public class AccountSettingsActivity extends AppCompatActivity {
         });
 
         avatarUploadManager = new AvatarUploadManager(this);
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
 
-        binding.btnChangeAvatar.setOnClickListener(v ->
+        binding.btnBackEditProfile.setOnClickListener(v -> finish());
+        binding.btnCancelEditProfile.setOnClickListener(v -> finish());
+
+        View.OnClickListener pickAvatarClick = v ->
                 pickAvatarLauncher.launch(new PickVisualMediaRequest.Builder()
                         .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
-                        .build())
-        );
+                        .build());
+        binding.btnChangeAvatar.setOnClickListener(pickAvatarClick);
+        binding.btnAvatarCameraBadge.setOnClickListener(pickAvatarClick);
+        binding.containerEditAvatar.setOnClickListener(pickAvatarClick);
 
-        binding.btnSaveAccount.setOnClickListener(v -> saveAccountProfile());
+        View.OnClickListener saveClick = v -> saveAccountProfile();
+        binding.btnTopSave.setOnClickListener(saveClick);
+        binding.btnSaveAccount.setOnClickListener(saveClick);
 
+        setupLiveWatchers();
+        updateBioCounter(0);
         loadAccountProfile();
+    }
+
+    private void setupLiveWatchers() {
+        binding.etAccountBio.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateBioCounter(s != null ? s.length() : 0);
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+
+        binding.etAccountDisplayName.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                if (binding != null) {
+                    binding.tvEditAvatarInitials.setText(extractInitials(s != null ? s.toString() : ""));
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+    }
+
+    private void updateBioCounter(int length) {
+        if (binding != null) {
+            int clamped = Math.max(0, Math.min(MAX_BIO_LENGTH, length));
+            binding.tvBioCounter.setText(getString(R.string.account_bio_counter_format, clamped));
+        }
     }
 
     private void loadAccountProfile() {
@@ -92,10 +149,11 @@ public class AccountSettingsActivity extends AppCompatActivity {
             return;
         }
 
-        binding.etAccountUid.setText(user.getUid());
-        binding.etAccountEmail.setText(user.getEmail() != null ? user.getEmail() : "");
         if (!TextUtils.isEmpty(user.getDisplayName())) {
             binding.etAccountDisplayName.setText(user.getDisplayName());
+            binding.tvEditAvatarInitials.setText(extractInitials(user.getDisplayName()));
+        } else {
+            binding.tvEditAvatarInitials.setText(extractInitials(user.getEmail()));
         }
         if (!TextUtils.isEmpty(user.getPhoneNumber())) {
             binding.etAccountPhone.setText(user.getPhoneNumber());
@@ -117,22 +175,28 @@ public class AccountSettingsActivity extends AppCompatActivity {
                     setLoading(false);
                     if (doc != null && doc.exists()) {
                         String name = doc.getString("displayName");
+                        String username = doc.getString("username");
                         String phone = doc.getString("phoneNumber");
                         String bio = doc.getString("bio");
                         String avatarUrl = doc.getString("avatarUrl");
-                        String email = doc.getString("email");
 
                         if (!TextUtils.isEmpty(name)) {
                             binding.etAccountDisplayName.setText(name);
+                            binding.tvEditAvatarInitials.setText(extractInitials(name));
+                        }
+                        if (!TextUtils.isEmpty(username)) {
+                            String cleanHandle = username.startsWith("@") ? username.substring(1) : username;
+                            binding.etAccountUsername.setText(cleanHandle);
                         }
                         if (!TextUtils.isEmpty(phone)) {
                             binding.etAccountPhone.setText(phone);
                         }
                         if (bio != null) {
-                            binding.etAccountBio.setText(bio);
-                        }
-                        if (!TextUtils.isEmpty(email)) {
-                            binding.etAccountEmail.setText(email);
+                            String trimmedBio = bio.length() > MAX_BIO_LENGTH
+                                    ? bio.substring(0, MAX_BIO_LENGTH)
+                                    : bio;
+                            binding.etAccountBio.setText(trimmedBio);
+                            updateBioCounter(trimmedBio.length());
                         }
                         if (!TextUtils.isEmpty(avatarUrl)) {
                             currentAvatarUrl = avatarUrl;
@@ -175,7 +239,6 @@ public class AccountSettingsActivity extends AppCompatActivity {
                 avatarUploadManager.uploadCroppedAvatar(user.getUid(), square, new AvatarUploadManager.AvatarUploadCallback() {
                     @Override
                     public void onProgress(int percent) {
-                        // Indeterminate bar hiển thị tiến trình
                     }
 
                     @Override
@@ -220,6 +283,12 @@ public class AccountSettingsActivity extends AppCompatActivity {
         String displayName = binding.etAccountDisplayName.getText() != null
                 ? binding.etAccountDisplayName.getText().toString().trim()
                 : "";
+        String rawUsername = binding.etAccountUsername.getText() != null
+                ? binding.etAccountUsername.getText().toString().trim().toLowerCase(Locale.ROOT)
+                : "";
+        if (rawUsername.startsWith("@")) {
+            rawUsername = rawUsername.substring(1);
+        }
         String phone = binding.etAccountPhone.getText() != null
                 ? binding.etAccountPhone.getText().toString().trim()
                 : "";
@@ -232,10 +301,22 @@ public class AccountSettingsActivity extends AppCompatActivity {
             return;
         }
         binding.etAccountDisplayName.setError(null);
+
+        if (!TextUtils.isEmpty(rawUsername) && !USERNAME_PATTERN.matcher(rawUsername).matches()) {
+            binding.etAccountUsername.setError(getString(R.string.error_invalid_username));
+            return;
+        }
+        binding.etAccountUsername.setError(null);
+
         setLoading(true);
 
+        final String finalUsername = rawUsername;
         Map<String, Object> updates = new HashMap<>();
         updates.put("displayName", displayName);
+        updates.put("displayNameLower", displayName.toLowerCase(Locale.ROOT));
+        if (!TextUtils.isEmpty(finalUsername)) {
+            updates.put("username", finalUsername);
+        }
         updates.put("phoneNumber", phone);
         updates.put("bio", bio);
         if (currentAvatarUrl != null) {
@@ -255,7 +336,7 @@ public class AccountSettingsActivity extends AppCompatActivity {
                     }
                     user.updateProfile(reqBuilder.build())
                             .addOnCompleteListener(task -> {
-                                syncLocalUserEntity(user.getUid(), displayName, phone, bio, currentAvatarUrl);
+                                syncLocalUserEntity(user.getUid(), displayName, finalUsername, phone, bio, currentAvatarUrl);
                                 if (binding != null) {
                                     setLoading(false);
                                     Snackbar.make(binding.getRoot(), R.string.account_saved_success, Snackbar.LENGTH_SHORT).show();
@@ -272,6 +353,7 @@ public class AccountSettingsActivity extends AppCompatActivity {
 
     private void syncLocalUserEntity(@NonNull String uid,
                                      @NonNull String displayName,
+                                     @NonNull String username,
                                      @NonNull String phone,
                                      @NonNull String bio,
                                      @Nullable String avatarUrl) {
@@ -281,6 +363,9 @@ public class AccountSettingsActivity extends AppCompatActivity {
                 UserEntity existing = db.userDao().getUserByIdSync(uid);
                 if (existing != null) {
                     existing.displayName = displayName;
+                    if (!TextUtils.isEmpty(username)) {
+                        existing.username = username;
+                    }
                     existing.phoneNumber = phone;
                     existing.bio = bio;
                     if (avatarUrl != null) {
@@ -290,7 +375,6 @@ public class AccountSettingsActivity extends AppCompatActivity {
                     db.userDao().insertOrUpdate(existing);
                 }
             } catch (Exception ignored) {
-                // Best-effort local sync
             }
         });
     }
@@ -300,15 +384,32 @@ public class AccountSettingsActivity extends AppCompatActivity {
             return;
         }
         if (!TextUtils.isEmpty(avatarUrl)) {
+            binding.ivAccountAvatar.setVisibility(View.VISIBLE);
             Glide.with(this)
                     .load(avatarUrl)
-                    .placeholder(R.drawable.ic_person_placeholder)
-                    .error(R.drawable.ic_person_placeholder)
                     .circleCrop()
                     .into(binding.ivAccountAvatar);
         } else {
-            binding.ivAccountAvatar.setImageResource(R.drawable.ic_person_placeholder);
+            binding.ivAccountAvatar.setVisibility(View.GONE);
         }
+    }
+
+    @NonNull
+    private static String extractInitials(@Nullable String name) {
+        if (TextUtils.isEmpty(name)) {
+            return "?";
+        }
+        String trimmed = name.trim();
+        if (trimmed.isEmpty()) {
+            return "?";
+        }
+        String[] parts = trimmed.split("\\s+");
+        if (parts.length == 1) {
+            return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.getDefault());
+        }
+        String first = parts[0].isEmpty() ? "" : parts[0].substring(0, 1);
+        String last = parts[parts.length - 1].isEmpty() ? "" : parts[parts.length - 1].substring(0, 1);
+        return (first + last).toUpperCase(Locale.getDefault());
     }
 
     private void setLoading(boolean loading) {
@@ -316,7 +417,9 @@ public class AccountSettingsActivity extends AppCompatActivity {
             return;
         }
         binding.progressAccount.setVisibility(loading ? View.VISIBLE : View.GONE);
+        binding.btnTopSave.setEnabled(!loading);
         binding.btnSaveAccount.setEnabled(!loading);
         binding.btnChangeAvatar.setEnabled(!loading);
+        binding.btnAvatarCameraBadge.setEnabled(!loading);
     }
 }

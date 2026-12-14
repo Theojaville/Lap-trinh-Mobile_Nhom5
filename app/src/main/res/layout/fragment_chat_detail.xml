@@ -22,7 +22,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/chat_detail_empty_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textAppearance="@style/TextAppearance.Otter.TitleMd"
             android:textColor="@color/chat_input_text" />
 
         <TextView
@@ -32,12 +32,12 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:text="@string/chat_detail_empty_subtitle"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/TextAppearance.Otter.BodySm"
             android:textColor="@color/chat_timestamp_text" />
 
     </LinearLayout>
 
-    <!-- Khung chat chi tiết (hiện khi có chatId) -->
+    <!-- Khung chat chi tiết theo otter_chat_thread_* (hiện khi có chatId) -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_chat_content"
         android:layout_width="match_parent"
@@ -46,24 +46,137 @@
         android:visibility="gone"
         tools:visibility="visible">
 
-        <com.google.android.material.appbar.MaterialToolbar
+        <!-- Header OTTER Chat: [Nút Back tròn 40dp] [Avatar 40dp + Chấm Online + Tên + Trạng thái] [Nút ⋮ tròn 40dp] -->
+        <LinearLayout
             android:id="@+id/toolbar_chat_detail"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:background="@color/chat_background"
-            android:minHeight="?attr/actionBarSize"
+            android:gravity="center_vertical"
+            android:minHeight="64dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:menu="@menu/menu_chat_detail_toolbar"
-            app:navigationContentDescription="@string/chat_detail_back"
-            app:navigationIcon="@drawable/ic_arrow_back"
-            app:navigationIconTint="@color/chat_icon_tint"
-            app:subtitleTextAppearance="?attr/textAppearanceLabelSmall"
-            app:subtitleTextColor="@color/chat_timestamp_text"
-            app:titleTextAppearance="?attr/textAppearanceTitleMedium"
-            app:titleTextColor="@color/chat_input_text"
-            tools:title="Nhóm Dự án" />
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageButton
+                android:id="@+id/btn_chat_back"
+                style="@style/Widget.Otter.IconButton"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@string/chat_detail_back"
+                android:src="@drawable/ic_otter_glyph_back" />
+
+            <!-- Khối Avatar + Tên + Trạng thái (bấm để mở Hồ sơ / Thông tin nhóm) -->
+            <LinearLayout
+                android:id="@+id/layout_chat_header_identity"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingVertical="2dp">
+
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp">
+
+                    <TextView
+                        android:id="@+id/tv_header_avatar_initials"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@drawable/bg_otter_avatar_initials"
+                        android:gravity="center"
+                        android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+                        android:textColor="@color/otter_brand_title"
+                        tools:text="LP" />
+
+                    <ImageView
+                        android:id="@+id/iv_header_avatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/cd_user_avatar"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
+
+                    <View
+                        android:id="@+id/view_header_online_dot"
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_gravity="bottom|end"
+                        android:background="@drawable/bg_online_indicator"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_chat_header_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Otter.TitleMd"
+                        android:textColor="@color/otter_brand_title"
+                        tools:text="Liam Patel" />
+
+                    <LinearLayout
+                        android:id="@+id/layout_chat_header_subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <View
+                            android:id="@+id/view_header_subtitle_dot"
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginEnd="4dp"
+                            android:background="@drawable/bg_otter_send_primary"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+
+                        <TextView
+                            android:id="@+id/tv_chat_header_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+                            android:textColor="@color/chat_timestamp_text"
+                            tools:text="Online" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Nút Gọi thoại (otter_chat_thread_*) — chỉ hiện ở chat 1-1 -->
+            <ImageButton
+                android:id="@+id/btn_chat_header_call"
+                style="@style/Widget.Otter.IconButton"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@string/cd_chat_call"
+                android:src="@drawable/ic_otter_glyph_call"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <ImageButton
+                android:id="@+id/btn_chat_header_more"
+                style="@style/Widget.Otter.IconButton"
+                android:contentDescription="@string/cd_more_options"
+                android:src="@drawable/ic_otter_glyph_more" />
+        </LinearLayout>
 
         <View
             android:id="@+id/divider_top"
@@ -74,7 +187,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/toolbar_chat_detail" />
 
-        <!-- Thanh tìm kiếm trong lịch sử cuộc trò chuyện (mở từ menu header "...") -->
+        <!-- Thanh tìm kiếm trong lịch sử cuộc trò chuyện (mở từ menu header "⋮") -->
         <LinearLayout
             android:id="@+id/layout_chat_search_bar"
             android:layout_width="0dp"
@@ -82,8 +195,8 @@
             android:background="@color/chat_input_bar_background"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -101,20 +214,20 @@
                 android:importantForAutofill="no"
                 android:inputType="text"
                 android:maxLines="1"
-                android:paddingHorizontal="14dp"
+                android:paddingHorizontal="16dp"
+                android:textAppearance="@style/TextAppearance.Otter.BodySm"
                 android:textColor="@color/chat_input_text"
-                android:textColorHint="@color/chat_input_hint"
-                android:textSize="14sp" />
+                android:textColorHint="@color/chat_input_hint" />
 
             <TextView
                 android:id="@+id/tv_search_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:minWidth="32dp"
                 android:gravity="center"
+                android:minWidth="32dp"
+                android:textAppearance="@style/TextAppearance.Otter.MonoSm"
                 android:textColor="@color/chat_timestamp_text"
-                android:textSize="12sp"
                 tools:text="1/3" />
 
             <ImageButton
@@ -150,12 +263,12 @@
             android:id="@+id/layout_pinned_banner"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSecondaryContainer"
+            android:background="@color/otter_surface_card"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
+            android:paddingHorizontal="16dp"
             android:paddingVertical="8dp"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
@@ -168,7 +281,7 @@
                 android:layout_height="18dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_pin"
-                app:tint="?attr/colorOnSecondaryContainer" />
+                app:tint="@color/otter_accent_blue" />
 
             <TextView
                 android:id="@+id/tv_pinned_banner_text"
@@ -178,8 +291,8 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textAppearance="?attr/textAppearanceBodySmall"
-                android:textColor="?attr/colorOnSecondaryContainer"
+                android:textAppearance="@style/TextAppearance.Otter.BodySm"
+                android:textColor="@color/otter_brand_title"
                 tools:text="Ghim (2): Họp nhóm lúc 19h tối nay" />
 
             <ImageButton
@@ -190,7 +303,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/cd_more_options"
                 android:src="@drawable/ic_more_vert"
-                app:tint="?attr/colorOnSecondaryContainer" />
+                app:tint="@color/chat_icon_tint" />
 
         </LinearLayout>
 
@@ -200,8 +313,8 @@
             android:layout_height="0dp"
             android:background="@color/chat_background"
             android:clipToPadding="false"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp"
             app:layout_constraintBottom_toTopOf="@id/tv_typing_indicator"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -215,13 +328,27 @@
             android:gravity="center"
             android:padding="24dp"
             android:text="@string/chat_detail_no_messages"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textAppearance="@style/TextAppearance.Otter.BodyMd"
             android:textColor="@color/chat_timestamp_text"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/rv_messages"
             app:layout_constraintEnd_toEndOf="@id/rv_messages"
             app:layout_constraintStart_toStartOf="@id/rv_messages"
             app:layout_constraintTop_toTopOf="@id/rv_messages" />
+
+        <!-- Nút cuộn tới tin nhắn mới nhất (otter_chat_thread_*): hiện khi người dùng cuộn lên xem tin cũ -->
+        <ImageButton
+            android:id="@+id/btn_scroll_latest"
+            style="@style/Widget.Otter.IconButton"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/cd_scroll_latest"
+            android:elevation="2dp"
+            android:src="@drawable/ic_otter_glyph_arrow_down"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/rv_messages"
+            app:layout_constraintEnd_toEndOf="parent"
+            tools:visibility="visible" />
 
         <!-- Typing Indicator hook (FR-03.05) -->
         <TextView
@@ -232,8 +359,8 @@
             android:paddingHorizontal="16dp"
             android:paddingVertical="4dp"
             android:text="@string/chat_detail_typing_indicator"
-            android:textAppearance="?attr/textAppearanceLabelMedium"
-            android:textColor="@color/chat_bubble_sent"
+            android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+            android:textColor="@color/otter_accent_blue"
             android:visibility="gone"
             app:layout_constraintBottom_toTopOf="@id/divider_bottom"
             app:layout_constraintEnd_toEndOf="parent"
@@ -245,9 +372,47 @@
             android:layout_width="0dp"
             android:layout_height="1dp"
             android:background="@color/chat_divider"
-            app:layout_constraintBottom_toTopOf="@id/include_input_bar"
+            app:layout_constraintBottom_toTopOf="@id/scroll_quick_replies"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
+
+        <!-- Chip trả lời nhanh phía trên ô nhập (otter_chat_thread_*): ẩn khi đang gõ / không có quyền gửi -->
+        <HorizontalScrollView
+            android:id="@+id/scroll_quick_replies"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/chat_input_bar_background"
+            android:contentDescription="@string/cd_quick_replies"
+            android:scrollbars="none"
+            app:layout_constraintBottom_toTopOf="@id/include_input_bar"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="10dp">
+
+                <TextView
+                    android:id="@+id/chip_quick_reply_1"
+                    style="@style/Widget.Otter.QuickReplyChip"
+                    android:text="@string/chat_quick_reply_1" />
+
+                <TextView
+                    android:id="@+id/chip_quick_reply_2"
+                    style="@style/Widget.Otter.QuickReplyChip"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/chat_quick_reply_2" />
+
+                <TextView
+                    android:id="@+id/chip_quick_reply_3"
+                    style="@style/Widget.Otter.QuickReplyChip"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/chat_quick_reply_3" />
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <include
             android:id="@+id/include_input_bar"

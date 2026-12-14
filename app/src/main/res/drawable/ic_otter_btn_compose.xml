@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ic_otter_btn_compose — Nút icon tròn 40dp phẳng chứa icon edit_square trên header OTTER. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="40dp"
+        android:height="40dp"
+        android:drawable="@drawable/bg_otter_outline_circle" />
+    <item
+        android:width="20dp"
+        android:height="20dp"
+        android:drawable="@drawable/ic_edit_square"
+        android:gravity="center" />
+</layer-list>

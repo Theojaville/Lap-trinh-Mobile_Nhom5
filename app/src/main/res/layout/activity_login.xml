@@ -20,13 +20,15 @@
         android:padding="24dp">
 
         <!-- Logo / App name -->
-        <ImageView
+        <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivLogo"
             android:layout_width="80dp"
             android:layout_height="80dp"
             android:layout_marginTop="40dp"
-            android:contentDescription="@string/app_name"
-            android:src="@mipmap/ic_launcher_round" />
+            android:contentDescription="@string/cd_otter_logo"
+            android:scaleType="centerCrop"
+            android:src="@drawable/img_otter_logo"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.Otter.LogoLarge" />
 
         <TextView
             android:layout_width="wrap_content"

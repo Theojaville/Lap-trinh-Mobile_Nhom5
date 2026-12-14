@@ -1,154 +1,368 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    activity_account_settings.xml — Màn hình Chỉnh sửa hồ sơ theo otter_edit_profile_light_flat & dark_flat:
+    - Header phẳng: [Nút Back tròn 40dp] + Tiêu đề "Chỉnh sửa hồ sơ" + Nút pill Deep Navy "Lưu"
+    - Thẻ Ảnh đại diện bo 20dp: Avatar 80dp + badge máy ảnh Accent Blue + nút pill "Đổi ảnh đại diện"
+    - Thẻ Chi tiết hồ sơ bo 20dp: Tên hiển thị, @username (kèm dòng gợi ý), Số điện thoại,
+      Giới thiệu (Bio kèm bộ đếm X / 120)
+    - Thanh hành động 2 cột dưới đáy: [Hủy] + [Lưu thay đổi (Deep Navy)].
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rootAccountSettings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
+    android:background="@color/otter_canvas"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
+    <!-- Flat Header -->
+    <LinearLayout
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="?attr/colorSurface"
-        app:navigationContentDescription="@string/cd_navigate_back"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:navigationIconTint="?attr/colorOnSurface"
-        app:title="@string/settings_account"
-        app:titleTextColor="?attr/colorOnSurface" />
+        android:layout_height="64dp"
+        android:background="@color/otter_canvas"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/colorOutlineVariant" />
+        <ImageButton
+            android:id="@+id/btn_back_edit_profile"
+            style="@style/Widget.Otter.IconButton"
+            android:contentDescription="@string/cd_navigate_back"
+            android:src="@drawable/ic_otter_glyph_back" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/account_edit_profile_title"
+            android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
+            android:textColor="@color/otter_brand_title" />
+
+        <TextView
+            android:id="@+id/btn_top_save"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_otter_cta_navy"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:paddingHorizontal="18dp"
+            android:text="@string/action_save"
+            android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+            android:textColor="@color/otter_cta_button_text" />
+    </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/progressAccount"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:indeterminate="true"
-        android:visibility="gone" />
+        android:visibility="gone"
+        app:indicatorColor="@color/otter_accent_blue"
+        app:trackThickness="2dp" />
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="@dimen/settings_screen_padding">
+            android:paddingHorizontal="16dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="20dp">
 
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/ivAccountAvatar"
-                android:layout_width="96dp"
-                android:layout_height="96dp"
-                android:background="@drawable/bg_avatar_placeholder"
-                android:contentDescription="@string/cd_user_avatar"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_person_placeholder"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnChangeAvatar"
-                style="@style/Widget.ProsumerChat.Button.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="@string/account_change_avatar" />
-
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            <!-- 1. Avatar Picker Card -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_card_spacing"
-                android:hint="@string/account_uid_label">
+                android:background="@drawable/bg_otter_flat_card"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="24dp">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAccountUid"
-                    android:layout_width="match_parent"
+                <FrameLayout
+                    android:id="@+id/container_edit_avatar"
+                    android:layout_width="84dp"
+                    android:layout_height="84dp">
+
+                    <TextView
+                        android:id="@+id/tv_edit_avatar_initials"
+                        android:layout_width="80dp"
+                        android:layout_height="80dp"
+                        android:layout_gravity="top|start"
+                        android:background="@drawable/bg_otter_flat_inner_pill"
+                        android:gravity="center"
+                        android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
+                        android:textColor="@color/otter_brand_title"
+                        tools:text="AM" />
+
+                    <com.google.android.material.imageview.ShapeableImageView
+                        android:id="@+id/ivAccountAvatar"
+                        android:layout_width="80dp"
+                        android:layout_height="80dp"
+                        android:layout_gravity="top|start"
+                        android:contentDescription="@string/cd_user_avatar"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone"
+                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle" />
+
+                    <ImageButton
+                        android:id="@+id/btn_avatar_camera_badge"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="bottom|end"
+                        android:background="@drawable/bg_otter_camera_badge"
+                        android:contentDescription="@string/account_change_avatar"
+                        android:padding="7dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_camera"
+                        app:tint="@color/otter_pure_white" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/btnChangeAvatar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_otter_flat_inner_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:paddingHorizontal="20dp"
+                    android:text="@string/account_change_avatar"
+                    android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+                    android:textColor="@color/otter_btn_flat_text" />
+            </LinearLayout>
+
+            <!-- 2. Profile Details Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_otter_flat_card"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <!-- Display Name -->
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:enabled="false"
-                    android:focusable="false"
+                    android:paddingHorizontal="4dp"
+                    android:text="@string/account_display_name_label"
+                    android:textAllCaps="true"
+                    android:textAppearance="@style/TextAppearance.Otter.LabelSm"
                     android:textColor="?attr/colorOnSurfaceVariant" />
-            </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_card_spacing"
-                android:hint="@string/account_email_label">
-
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAccountEmail"
+                <LinearLayout
                     android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_otter_flat_inner_pill"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="18dp">
+
+                    <androidx.appcompat.widget.AppCompatEditText
+                        android:id="@+id/etAccountDisplayName"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:hint="@string/account_display_name_label"
+                        android:inputType="text|textPersonName|textCapWords"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+                        android:textColor="@color/otter_brand_title"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <!-- Username (@username) -->
+                <TextView
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:enabled="false"
-                    android:focusable="false"
+                    android:layout_marginTop="18dp"
+                    android:paddingHorizontal="4dp"
+                    android:text="@string/account_username_label"
+                    android:textAllCaps="true"
+                    android:textAppearance="@style/TextAppearance.Otter.LabelSm"
                     android:textColor="?attr/colorOnSurfaceVariant" />
-            </com.google.android.material.textfield.TextInputLayout>
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_card_spacing"
-                android:hint="@string/account_display_name_label">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_otter_flat_inner_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAccountDisplayName"
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <androidx.appcompat.widget.AppCompatEditText
+                        android:id="@+id/etAccountUsername"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="4dp"
+                        android:background="@null"
+                        android:hint="username"
+                        android:inputType="textNoSuggestions"
+                        android:maxLength="30"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="@color/otter_brand_title"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="text|textPersonName|textCapWords"
-                    android:maxLines="1"
-                    android:textColor="?attr/colorOnSurface" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_marginTop="4dp"
+                    android:paddingHorizontal="4dp"
+                    android:text="@string/account_username_helper"
+                    android:textAppearance="@style/TextAppearance.Otter.BodySm"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_card_spacing"
-                android:hint="@string/account_phone_label">
+                <!-- Phone Number -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:paddingHorizontal="4dp"
+                    android:text="@string/account_phone_label"
+                    android:textAllCaps="true"
+                    android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAccountPhone"
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_otter_flat_inner_pill"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="18dp">
+
+                    <androidx.appcompat.widget.AppCompatEditText
+                        android:id="@+id/etAccountPhone"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@null"
+                        android:hint="@string/helper_phone_format"
+                        android:inputType="phone"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="@color/otter_brand_title"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <!-- Bio + X / 120 Counter -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="phone"
-                    android:maxLines="1"
-                    android:textColor="?attr/colorOnSurface" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_marginTop="18dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp">
 
-            <com.google.android.material.textfield.TextInputLayout
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/settings_card_spacing"
-                android:hint="@string/account_bio_label">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/account_bio_label"
+                        android:textAllCaps="true"
+                        android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/etAccountBio"
+                    <TextView
+                        android:id="@+id/tv_bio_counter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        tools:text="0 / 120" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:inputType="text|textMultiLine|textCapSentences"
-                    android:maxLines="3"
-                    android:textColor="?attr/colorOnSurface" />
-            </com.google.android.material.textfield.TextInputLayout>
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_otter_flat_inner_box"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="12dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveAccount"
-                style="@style/Widget.ProsumerChat.Button"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/account_save_btn" />
+                    <androidx.appcompat.widget.AppCompatEditText
+                        android:id="@+id/etAccountBio"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@null"
+                        android:gravity="top|start"
+                        android:hint="@string/account_bio_label"
+                        android:inputType="text|textMultiLine|textCapSentences"
+                        android:maxLength="120"
+                        android:maxLines="4"
+                        android:minLines="3"
+                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+                        android:textColor="@color/otter_brand_title"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+            </LinearLayout>
 
         </LinearLayout>
     </ScrollView>
+
+    <!-- Bottom Action Bar (2 cột: Hủy / Lưu thay đổi) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/otter_canvas"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp">
+
+        <TextView
+            android:id="@+id/btn_cancel_edit_profile"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_otter_outline_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:text="@string/action_cancel"
+            android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+            android:textColor="@color/otter_btn_flat_text" />
+
+        <TextView
+            android:id="@+id/btnSaveAccount"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_otter_cta_navy"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:text="@string/account_save_btn"
+            android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+            android:textColor="@color/otter_cta_button_text" />
+    </LinearLayout>
 
 </LinearLayout>

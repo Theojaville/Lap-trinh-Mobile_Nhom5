@@ -8,6 +8,7 @@ import androidx.core.os.LocaleListCompat;
 
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
+import com.prosumerchat.app.notification.ChatMessagingService;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.remote.CloudinaryUploadService;
 import com.prosumerchat.app.data.repository.FriendRepository;
@@ -38,6 +39,7 @@ public class ChatApplication extends Application {
 
         // 1. Khởi tạo Firebase App + Cloudinary & OutboxNetworkMonitor
         FirebaseApp.initializeApp(this);
+        ChatMessagingService.createChannel(this);
         CloudinaryUploadService.ensureInitialized(this);
         OutboxNetworkMonitor.register(this);
 

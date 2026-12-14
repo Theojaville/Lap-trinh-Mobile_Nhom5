@@ -1,41 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    item_blocked_user.xml — Một hàng trong danh sách người dùng đã chặn kèm nút Bỏ chặn.
-    Phụ trách: Dev B (Friends & Search).
--->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="72dp">
+    android:layout_marginHorizontal="12dp"
+    android:layout_marginVertical="3dp"
+    android:background="@drawable/bg_otter_flat_card"
+    android:minHeight="68dp"
+    android:paddingVertical="10dp">
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/iv_blocked_avatar"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginVertical="12dp"
-        android:background="@drawable/bg_avatar_placeholder"
+        android:layout_marginStart="14dp"
+        android:background="@drawable/bg_otter_avatar_initials"
         android:contentDescription="@string/cd_user_avatar"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_person_placeholder"
-        app:layout_constraintBottom_toTopOf="@id/divider_blocked_item"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle" />
 
     <TextView
         android:id="@+id/tv_blocked_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="12dp"
         android:layout_marginEnd="12dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
-        android:textColor="?attr/colorOnSurface"
+        android:textAppearance="@style/TextAppearance.Otter.TitleMd"
+        android:textColor="@color/otter_brand_title"
         app:layout_constraintBottom_toTopOf="@id/tv_blocked_email"
         app:layout_constraintEnd_toStartOf="@id/frame_unblock_action"
         app:layout_constraintStart_toEndOf="@id/iv_blocked_avatar"
@@ -50,7 +49,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textAppearance="@style/TextAppearance.Otter.BodySm"
         android:textColor="?attr/colorOnSurfaceVariant"
         app:layout_constraintBottom_toBottomOf="@id/iv_blocked_avatar"
         app:layout_constraintEnd_toEndOf="@id/tv_blocked_name"
@@ -62,7 +61,7 @@
         android:id="@+id/frame_unblock_action"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
+        android:layout_marginEnd="14dp"
         app:layout_constraintBottom_toBottomOf="@id/iv_blocked_avatar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="@id/iv_blocked_avatar">
@@ -71,8 +70,12 @@
             android:id="@+id/btn_unblock_user"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/friends_action_unblock" />
+            android:layout_height="38dp"
+            android:minHeight="38dp"
+            android:text="@string/friends_action_unblock"
+            android:textColor="@color/otter_btn_flat_text"
+            app:backgroundTint="@color/otter_btn_flat_inner_bg"
+            app:cornerRadius="999dp" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/progress_unblock_user"
@@ -81,18 +84,10 @@
             android:layout_gravity="center"
             android:indeterminate="true"
             android:visibility="gone"
+            app:indicatorColor="@color/otter_accent_blue"
             app:indicatorSize="24dp"
             app:trackThickness="3dp" />
 
     </FrameLayout>
-
-    <com.google.android.material.divider.MaterialDivider
-        android:id="@+id/divider_blocked_item"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        app:dividerInsetStart="78dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

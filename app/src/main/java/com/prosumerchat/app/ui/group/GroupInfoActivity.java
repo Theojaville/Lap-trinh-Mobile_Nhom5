@@ -24,6 +24,7 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.ui.sharedmedia.SharedMediaActivity;
 import com.prosumerchat.app.data.local.room.ChatMemberEntity;
 import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.remote.firebase.GroupRbacPolicy;
@@ -134,6 +135,9 @@ public class GroupInfoActivity extends AppCompatActivity {
                         .build()
         ));
         binding.btnAddMembers.setOnClickListener(v -> showAddMembersDialog());
+        binding.btnSharedMedia.setOnClickListener(v -> startActivity(
+                new Intent(this, SharedMediaActivity.class)
+                        .putExtra(SharedMediaActivity.EXTRA_CHAT_ID, chatId)));
         binding.switchAnnouncementMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!updatingAnnouncementSwitch && buttonView.isPressed()) {
                 viewModel.setAnnouncementOnly(isChecked);

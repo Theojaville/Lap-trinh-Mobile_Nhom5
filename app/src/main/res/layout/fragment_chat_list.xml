@@ -12,24 +12,25 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/otter_canvas">
 
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/app_bar_layout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/colorSurface"
+        android:background="@color/otter_canvas"
         app:elevation="0dp">
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <!-- Toolbar bình thường -->
+            <!-- Toolbar phụ: chỉ hiện khi xem "Cuộc trò chuyện đã ẩn" (header OTTER nằm ở MainActivity) -->
             <com.google.android.material.appbar.MaterialToolbar
                 android:id="@+id/toolbar_chat_list"
                 android:layout_width="match_parent"
                 android:layout_height="?attr/actionBarSize"
+                android:visibility="gone"
                 app:menu="@menu/menu_chat_list_toolbar"
                 app:title="@string/label_chats"
                 app:titleTextAppearance="?attr/textAppearanceTitleLarge"
@@ -160,6 +161,192 @@
             </LinearLayout>
         </FrameLayout>
 
+        <!-- ══ Header Inbox OTTER: Tìm kiếm + Pill lọc + Dải tài khoản Online (interface/otter_inbox_*) ══ -->
+        <LinearLayout
+            android:id="@+id/layout_inbox_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Hàng 1: [Ô tìm kiếm pill viền gradient] [Lọc theo nhãn] [Chọn nhiều] -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="4dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_otter_outline_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search"
+                        app:tint="@color/chat_icon_tint" />
+
+                    <EditText
+                        android:id="@+id/et_inbox_search"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="8dp"
+                        android:background="@null"
+                        android:hint="@string/inbox_search_hint"
+                        android:imeOptions="actionSearch|flagNoExtractUi"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.Otter.BodySm"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/btn_inbox_filter_tags"
+                    style="@style/Widget.Otter.IconButton"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/chat_tag_filter_title"
+                    android:src="@drawable/ic_filter_list" />
+
+                <ImageButton
+                    android:id="@+id/btn_inbox_select_mode"
+                    style="@style/Widget.Otter.IconButton"
+                    android:layout_marginStart="8dp"
+                    android:contentDescription="@string/chat_multi_select_action"
+                    android:src="@drawable/ic_checklist" />
+            </LinearLayout>
+
+            <!-- Hàng 2: Pill lọc Tất cả / Chưa đọc (badge) / Nhóm -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:id="@+id/tv_filter_all"
+                    style="@style/Widget.Otter.FilterPill"
+                    android:text="@string/inbox_filter_all" />
+
+                <LinearLayout
+                    android:id="@+id/layout_filter_unread"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_otter_filter_selector"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:duplicateParentState="true"
+                        android:text="@string/inbox_filter_unread"
+                        android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+                        android:textColor="@color/otter_filter_text" />
+
+                    <TextView
+                        android:id="@+id/tv_filter_unread_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="20dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@drawable/bg_otter_unread_badge"
+                        android:gravity="center"
+                        android:minWidth="20dp"
+                        android:paddingHorizontal="5dp"
+                        android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+                        android:textColor="@color/otter_unread_badge_text"
+                        android:visibility="gone"
+                        tools:text="3"
+                        tools:visibility="visible" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_filter_groups"
+                    style="@style/Widget.Otter.FilterPill"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/inbox_filter_groups" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/otter_hairline" />
+
+            <!-- Dải tài khoản đang Online (từ các hội thoại 1-1 có presence online) -->
+            <LinearLayout
+                android:id="@+id/layout_online_strip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="12dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/inbox_online_title"
+                        android:textAppearance="@style/TextAppearance.Otter.LabelSm"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+
+                    <TextView
+                        android:id="@+id/tv_online_count"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
+                        android:textColor="?attr/colorSecondary"
+                        tools:text="5 đang hoạt động" />
+                </LinearLayout>
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingBottom="12dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/container_online_users"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/colorOutlineVariant" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- Thanh chip hiển thị các nhãn đang lọc (chỉ hiện khi có >= 1 tag đang lọc) -->
         <LinearLayout
             android:id="@+id/layout_active_tag_filter"
@@ -217,6 +404,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
+                android:paddingTop="8dp"
                 android:paddingBottom="8dp"
                 tools:listitem="@layout/item_chat" />
 

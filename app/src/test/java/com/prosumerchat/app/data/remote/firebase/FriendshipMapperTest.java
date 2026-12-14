@@ -22,6 +22,16 @@ import java.util.Map;
 public class FriendshipMapperTest {
 
     @Test
+    public void toPhoneSearchKey_normalizesPhonesAndRejectsOtherQueries() {
+        assertEquals("+84912345678", FriendshipMapper.toPhoneSearchKey("0912 345 678"));
+        assertEquals("+84912345678", FriendshipMapper.toPhoneSearchKey("+84912345678"));
+        assertNull(FriendshipMapper.toPhoneSearchKey("0912")); // số chưa đủ -> không dò tiền tố
+        assertNull(FriendshipMapper.toPhoneSearchKey("tuan"));
+        assertNull(FriendshipMapper.toPhoneSearchKey("@tuan123"));
+        assertNull(FriendshipMapper.toPhoneSearchKey(null));
+    }
+
+    @Test
     public void buildPairId_isSymmetricRegardlessOfOrder() {
         String idAB = FriendshipMapper.buildPairId("uid_alpha", "uid_beta");
         String idBA = FriendshipMapper.buildPairId("uid_beta", "uid_alpha");

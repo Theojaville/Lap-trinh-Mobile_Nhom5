@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Bong bóng tin nhận OTTER: Light Cyan, bo 20dp, góc dưới-trái 6dp. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/chat_bubble_received" />
-    <corners android:radius="20dp" />
+    <corners
+        android:bottomLeftRadius="6dp"
+        android:bottomRightRadius="20dp"
+        android:topLeftRadius="20dp"
+        android:topRightRadius="20dp" />
 </shape>

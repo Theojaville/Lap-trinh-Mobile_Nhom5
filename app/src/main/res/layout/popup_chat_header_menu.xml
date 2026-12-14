@@ -4,16 +4,15 @@
     android:layout_width="@dimen/chat_header_popup_width"
     android:layout_height="wrap_content"
     app:cardBackgroundColor="@color/chat_attach_popup_background"
-    app:cardElevation="8dp"
-    app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.HeaderPopup"
-    app:strokeColor="@color/chat_popup_stroke"
-    app:strokeWidth="1dp">
+    app:cardCornerRadius="20dp"
+    app:cardElevation="6dp"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingVertical="8dp">
+        android:padding="8dp">
 
         <include
             android:id="@+id/optVideo"
@@ -29,6 +28,10 @@
 
         <include
             android:id="@+id/optSearchChat"
+            layout="@layout/item_chat_header_option" />
+
+        <include
+            android:id="@+id/optSharedMedia"
             layout="@layout/item_chat_header_option" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

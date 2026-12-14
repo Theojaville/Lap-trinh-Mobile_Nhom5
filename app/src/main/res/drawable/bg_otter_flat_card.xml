@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_flat_card — Thẻ nổi phẳng bo 20dp (Light: #FFFFFF, Dark: #161618). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <solid android:color="@color/otter_surface_card" />
+</shape>

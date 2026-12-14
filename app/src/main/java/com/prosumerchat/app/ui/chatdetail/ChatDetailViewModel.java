@@ -32,6 +32,7 @@ import com.prosumerchat.app.data.repository.ChatRepository;
 import com.prosumerchat.app.data.repository.FriendRepository;
 import com.prosumerchat.app.data.repository.GroupRepository;
 import com.prosumerchat.app.data.repository.MediaRepository;
+import com.prosumerchat.app.media.voice.VoiceRecorderManager;
 import com.prosumerchat.app.data.repository.MediaRepositoryImpl;
 import com.prosumerchat.app.data.repository.MessageRepository;
 import com.prosumerchat.app.data.repository.PresenceRepository;
@@ -409,6 +410,15 @@ public class ChatDetailViewModel extends AndroidViewModel {
                 videoUri,
                 callback
         );
+    }
+
+    public void sendVoiceNote(@NonNull VoiceRecorderManager.RecordingResult recording,
+                              @NonNull MediaRepository.EnqueueCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
+            return;
+        }
+        mediaRepository.sendVoiceNote(chatId, getCurrentUserId(), getCurrentUserDisplayName(), recording, callback);
     }
 
     public void sendDocument(@NonNull Uri documentUri, @NonNull MediaRepository.EnqueueCallback callback) {

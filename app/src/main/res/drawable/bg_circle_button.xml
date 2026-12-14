@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="oval">
-    <solid android:color="@color/chat_input_field_background" />
-</shape>
+<!-- Nút tròn trong khung chat (đính kèm, cuộn xuống...) — viền gradient OTTER. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_otter_outline_circle" />
+</layer-list>

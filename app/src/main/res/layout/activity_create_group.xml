@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    activity_create_group.xml — Màn hình Tạo nhóm mới theo otter_new_group_light_flat & otter_new_group_dark_flat:
+    - Header phẳng: [Nút Back tròn 40dp] + Tiêu đề "Tạo nhóm chat" (HeadlineLg)
+    - Thẻ thiết lập nhóm bo 20dp (Light: #FFFFFF, Dark: #161618): vòng tròn icon nhóm 56dp + nút pill chọn ảnh
+      + ô nhập tên nhóm dạng pill phẳng
+    - Dòng gợi ý màu Accent Blue (#219BF1) + danh sách bạn bè
+    - Nút CTA dạng pill dưới đáy (disabled: xám phẳng, enabled: Accent Blue).
+-->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -6,80 +14,134 @@
     android:id="@+id/root_create_group"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
+    android:background="@color/otter_canvas"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
+    <!-- Flat Header -->
+    <LinearLayout
         android:id="@+id/toolbar_create_group"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:navigationContentDescription="@string/cd_navigate_back"
-        app:title="@string/group_create_title"
-        app:titleTextColor="?attr/colorOnSurface" />
+        android:layout_height="64dp"
+        android:background="@color/otter_canvas"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+
+        <ImageButton
+            android:id="@+id/btn_back_create_group"
+            style="@style/Widget.Otter.IconButton"
+            android:contentDescription="@string/cd_navigate_back"
+            android:src="@drawable/ic_otter_glyph_back" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/group_create_title"
+            android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
+            android:textColor="@color/otter_brand_title" />
+    </LinearLayout>
 
     <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/progress_create_group"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:indeterminate="true"
-        android:visibility="gone" />
+        android:visibility="gone"
+        app:indicatorColor="@color/otter_accent_blue"
+        app:trackThickness="2dp" />
 
-    <!-- Chọn ảnh đại diện nhóm (tùy chọn — upload Cloudinary) -->
+    <!-- Group Setup Card (Flat) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_otter_flat_card"
+        android:orientation="vertical"
+        android:padding="20dp">
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/iv_group_avatar"
-            android:layout_width="60dp"
-            android:layout_height="60dp"
-            android:background="@drawable/bg_avatar_placeholder"
-            android:contentDescription="@string/cd_user_avatar"
-            android:scaleType="centerCrop"
-            android:src="@drawable/ic_person_placeholder"
-            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_pick_group_avatar"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:text="@string/group_action_pick_avatar" />
-
-    </LinearLayout>
-
-    <com.google.android.material.textfield.TextInputLayout
-        android:id="@+id/til_group_title"
-        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
-        android:hint="@string/group_hint_title">
-
-        <com.google.android.material.textfield.TextInputEditText
-            android:id="@+id/et_group_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:maxLength="60"
-            android:maxLines="1" />
-    </com.google.android.material.textfield.TextInputLayout>
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/container_group_avatar"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_otter_flat_inner_pill">
+
+                <ImageView
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_people_outline"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/iv_group_avatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/cd_user_avatar"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/btn_pick_group_avatar"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginStart="12dp"
+                android:background="@drawable/bg_otter_flat_inner_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:text="@string/group_action_pick_avatar"
+                android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+                android:textColor="@color/otter_btn_flat_text" />
+        </LinearLayout>
+
+        <!-- Flat Pill Group Name Input -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_otter_flat_inner_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="18dp">
+
+            <androidx.appcompat.widget.AppCompatEditText
+                android:id="@+id/et_group_title"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@null"
+                android:hint="@string/group_hint_title"
+                android:imeOptions="actionDone"
+                android:importantForAutofill="no"
+                android:inputType="text|textCapSentences"
+                android:maxLength="60"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.Otter.BodyMd"
+                android:textColor="@color/otter_brand_title"
+                android:textColorHint="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tv_selected_count"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="14dp"
         android:text="@string/group_select_members_hint"
-        android:textAppearance="?attr/textAppearanceLabelLarge"
-        android:textColor="?attr/colorPrimary" />
+        android:textAppearance="@style/TextAppearance.Otter.BodySm"
+        android:textColor="@color/otter_accent_blue" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_select_members"
@@ -87,14 +149,31 @@
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
         android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="8dp"
         tools:listitem="@layout/item_select_member" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_create_group"
-        style="@style/Widget.Material3.Button"
+    <!-- Flat Bottom CTA -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="16dp"
-        android:text="@string/group_create_action" />
+        android:background="@color/otter_canvas"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp">
+
+        <TextView
+            android:id="@+id/btn_create_group"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:background="@drawable/bg_otter_cta_blue"
+            android:clickable="true"
+            android:enabled="false"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:text="@string/group_create_action"
+            android:textAppearance="@style/TextAppearance.Otter.LabelLg"
+            android:textColor="@color/otter_cta_button_text" />
+    </FrameLayout>
 
 </LinearLayout>

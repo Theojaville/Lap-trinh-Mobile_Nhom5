@@ -1,7 +1,10 @@
 package com.prosumerchat.app.ui.main;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
@@ -19,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -29,6 +33,8 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.prosumerchat.app.notification.ChatMessagingService;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.repository.ChatRepository;
@@ -43,7 +49,8 @@ import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
 import com.prosumerchat.app.ui.chatlist.ChatListFragment;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
 import com.prosumerchat.app.ui.group.CreateGroupActivity;
-import com.prosumerchat.app.ui.profile.ProfileActivity;
+import com.prosumerchat.app.ui.search.SearchActivity;
+import com.prosumerchat.app.ui.settings.AccountSettingsActivity;
 import com.prosumerchat.app.ui.settings.SettingsActivity;
 
 /**
@@ -107,6 +114,9 @@ public class MainActivity extends AppCompatActivity
                 }
             });
 
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> { });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -130,6 +140,16 @@ public class MainActivity extends AppCompatActivity
             FriendRepository.getInstance().startRealtimeSync(currentUser.getUid());
             // Đồng bộ realtime danh sách hội thoại (/chats) của người dùng vào Room
             chatsSyncRegistration = ChatRepository.getInstance(this).startUserChatsSync();
+            // FCM: lưu token cho tài khoản vừa đăng nhập (onNewToken chỉ chạy khi token đổi)
+            FirebaseMessaging.getInstance().getToken()
+                    .addOnSuccessListener(token -> ChatMessagingService.saveToken(getApplicationContext(), token));
+        }
+
+        // Android 13+: xin quyền hiển thị thông báo (từ chối thì app vẫn chạy, chỉ không có push)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
 
         OutboxNetworkMonitor.register(getApplicationContext());
@@ -174,13 +194,37 @@ public class MainActivity extends AppCompatActivity
         });
         ViewCompat.requestApplyInsets(binding.rootMain);
 
-        binding.toolbarMain.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_main_more) {
-                View anchor = binding.toolbarMain.findViewById(R.id.action_main_more);
-                showMainMenu(anchor != null ? anchor : binding.toolbarMain);
-                return true;
+        binding.btnMainCompose.setOnClickListener(this::showMainMenu);
+
+        setupBottomNavigation();
+    }
+
+    /**
+     * Bottom Navigation 3 tab theo thiết kế OTTER (interface/): Tin nhắn là màn hiện tại,
+     * Danh bạ mở FriendsActivity, Cài đặt mở SettingsActivity (giữ tab Tin nhắn được chọn).
+     */
+    private void setupBottomNavigation() {
+        binding.bottomNavMain.setSelectedItemId(R.id.nav_chats);
+        binding.bottomNavMain.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            if (id == R.id.nav_contacts) {
+                Intent intent = new Intent(this, FriendsActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(intent);
+                overridePendingTransition(0, 0);
+                return false;
             }
-            return false;
+            if (id == R.id.nav_settings) {
+                Intent intent = new Intent(this, SettingsActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(intent);
+                overridePendingTransition(0, 0);
+                return false;
+            }
+            return id == R.id.nav_chats;
+        });
+        binding.bottomNavMain.setOnItemReselectedListener(item -> {
+            // Đang ở tab Tin nhắn: không làm gì thêm
         });
     }
 
@@ -201,21 +245,15 @@ public class MainActivity extends AppCompatActivity
         popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
 
         bindMenuRow(
-                popupView.findViewById(R.id.rowProfile),
-                R.drawable.ic_person_outline,
-                getString(R.string.profile_title),
-                () -> {
-                    popupWindow.dismiss();
-                    startActivity(new Intent(this, ProfileActivity.class));
-                }
-        );
-        bindMenuRow(
                 popupView.findViewById(R.id.rowFriends),
-                R.drawable.ic_people_outline,
-                getString(R.string.label_friends),
+                R.drawable.ic_chat_bubble_outline,
+                getString(R.string.inbox_new_direct_chat),
                 () -> {
                     popupWindow.dismiss();
-                    startActivity(new Intent(this, FriendsActivity.class));
+                    Intent intent = new Intent(this, FriendsActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    startActivity(intent);
+                    overridePendingTransition(0, 0);
                 }
         );
         bindMenuRow(
@@ -228,12 +266,21 @@ public class MainActivity extends AppCompatActivity
                 }
         );
         bindMenuRow(
-                popupView.findViewById(R.id.rowSettings),
-                R.drawable.ic_settings,
-                getString(R.string.action_settings),
+                popupView.findViewById(R.id.rowFindFriends),
+                R.drawable.ic_person_add,
+                getString(R.string.friends_action_find_new),
                 () -> {
                     popupWindow.dismiss();
-                    startActivity(new Intent(this, SettingsActivity.class));
+                    startActivity(new Intent(this, SearchActivity.class));
+                }
+        );
+        bindMenuRow(
+                popupView.findViewById(R.id.rowProfile),
+                R.drawable.ic_person_outline,
+                getString(R.string.account_edit_profile_title),
+                () -> {
+                    popupWindow.dismiss();
+                    startActivity(new Intent(this, AccountSettingsActivity.class));
                 }
         );
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pill lọc OTTER Flat: khi được chọn nền #219BF1 chữ trắng, khi chưa chọn chữ mờ. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/otter_pure_white" android:state_selected="true" />
+    <item android:color="@color/otter_pure_white" android:state_checked="true" />
+    <item android:color="@color/otter_nav_inactive" />
+</selector>

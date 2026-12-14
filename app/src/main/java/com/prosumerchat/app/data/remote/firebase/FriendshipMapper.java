@@ -142,6 +142,24 @@ public final class FriendshipMapper {
         return normalizeUsernamePrefix(rawQuery).length() >= MIN_SEARCH_QUERY_LENGTH;
     }
 
+    public static final String FIELD_PHONE_NUMBER = "phoneNumber";
+    public static final String FIELD_ALLOW_FIND_BY_PHONE = "privacy.allowFindByPhone";
+
+    /**
+     * Trả về SĐT E.164 nếu từ khóa là một số điện thoại đầy đủ, ngược lại null.
+     * Chỉ khớp chính xác (không tìm theo tiền tố) để tránh dò quét danh bạ.
+     */
+    @Nullable
+    public static String toPhoneSearchKey(@Nullable String rawQuery) {
+        if (rawQuery == null || !rawQuery.trim().matches("\\+?[\\d\\s\\-().]+")) return null;
+        try {
+            String phone = com.prosumerchat.app.util.ValidationUtils.normalizePhoneNumber(rawQuery);
+            return phone.isEmpty() ? null : phone;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     /**
      * Ánh xạ trạng thái từ Firestore (/friendships) sang trạng thái Room (FriendEntity)
      * theo góc nhìn của người dùng hiện tại (currentUserId).

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_cta_blue — Nút CTA Accent Blue (#219BF1) dạng pill (khi disabled chuyển sang nền phẳng xám). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/otter_btn_flat_bg" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp" />
+            <solid android:color="@color/otter_accent_blue" />
+        </shape>
+    </item>
+</selector>

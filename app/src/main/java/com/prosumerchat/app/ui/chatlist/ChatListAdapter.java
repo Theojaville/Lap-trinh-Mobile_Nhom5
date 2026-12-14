@@ -217,9 +217,8 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                 binding.layoutSelectChecked.setVisibility(isSelected ? View.VISIBLE : View.GONE);
                 binding.viewSelectRing.setVisibility(isSelected ? View.GONE : View.VISIBLE);
                 if (isSelected) {
-                    @ColorInt int highlight = MaterialColors.getColor(
-                            binding.getRoot(), com.google.android.material.R.attr.colorPrimaryContainer);
-                    binding.getRoot().setBackgroundColor(ColorUtils.setAlphaComponent(highlight, 90));
+                    // Thẻ OTTER đang được chọn: nền Light Cyan (Dark: Surface Container), giữ viền gradient
+                    binding.getRoot().setBackgroundResource(R.drawable.bg_otter_outline_card_active);
                 } else {
                     restoreSelectableBackground();
                 }
@@ -235,13 +234,27 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
         }
 
         private void restoreSelectableBackground() {
-            Context ctx = binding.getRoot().getContext();
-            TypedValue ripple = new TypedValue();
-            if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
-                binding.getRoot().setBackgroundResource(ripple.resourceId);
-            } else {
-                binding.getRoot().setBackgroundColor(Color.TRANSPARENT);
-            }
+            // Thẻ hội thoại OTTER viền gradient (ripple nằm ở android:foreground trong item_chat.xml)
+            binding.getRoot().setBackgroundResource(R.drawable.bg_otter_outline_card);
+        }
+
+        /**
+         * Nhấn mạnh hội thoại chưa đọc theo thiết kế OTTER Flat (otter_inbox_*):
+         * tên giữ màu chữ chính sắc nét, giờ chuyển sang Accent Blue (#219BF1), preview màu chữ chính.
+         */
+        private void bindUnreadEmphasis(boolean hasUnread) {
+            View root = binding.getRoot();
+            @ColorInt int titleColor = MaterialColors.getColor(root,
+                    com.google.android.material.R.attr.colorOnSurface);
+            @ColorInt int previewColor = MaterialColors.getColor(root,
+                    hasUnread ? com.google.android.material.R.attr.colorOnSurface
+                            : com.google.android.material.R.attr.colorOnSurfaceVariant);
+            @ColorInt int timeColor = MaterialColors.getColor(root,
+                    hasUnread ? androidx.appcompat.R.attr.colorPrimary
+                            : com.google.android.material.R.attr.colorOnSurfaceVariant);
+            binding.tvChatTitle.setTextColor(titleColor);
+            binding.tvLastMessage.setTextColor(previewColor);
+            binding.tvTimestamp.setTextColor(timeColor);
         }
 
         void bindTags(@Nullable List<ChatTagEntity> tags) {
@@ -381,6 +394,7 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
             } else {
                 binding.tvUnreadBadge.setVisibility(View.GONE);
             }
+            bindUnreadEmphasis(unread > 0);
 
             // 6. Colored tag chips
             bindTags(tags);

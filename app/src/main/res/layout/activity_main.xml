@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_main.xml — Khung chính gồm SlidingPaneLayout 2-pane (FR-06.01):
-    - Pane trái: thanh toolbar "ProsumerChat ⋮" + danh sách hội thoại (ChatListFragment).
-      Khi mở một cuộc trò chuyện trên điện thoại, pane phải trượt đè hoàn toàn lên pane trái
-      nên thanh "ProsumerChat ⋮" tự động ẩn mà không gây re-layout SlidingPaneLayout.
-    - Pane phải: chi tiết cuộc trò chuyện (ChatDetailFragment).
+    activity_main.xml — Khung chính SlidingPaneLayout 2-pane (FR-06.01), giao diện OTTER Flat:
+    - Pane trái: Header phẳng [Logo OTTER 36dp + "OTTER" + nút tròn Soạn tin mới (edit_square)]
+      + Danh sách hội thoại (ChatListFragment)
+      + Bottom Navigation 3 tab xuyên suốt (Tin nhắn / Danh bạ / Cài đặt).
+    - Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment).
 -->
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
@@ -12,36 +12,84 @@
     android:id="@+id/root_main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/otter_canvas">
 
     <androidx.slidingpanelayout.widget.SlidingPaneLayout
         android:id="@+id/sliding_pane_layout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:background="@color/otter_canvas">
 
-        <!-- Pane trái: Toolbar ProsumerChat + Danh sách hội thoại (ChatListFragment) -->
+        <!-- Pane trái: Header OTTER Flat + Danh sách hội thoại + Bottom Navigation -->
         <LinearLayout
             android:id="@+id/pane_list_container"
             android:layout_width="320dp"
             android:layout_height="match_parent"
             android:layout_gravity="start"
-            android:background="?attr/colorSurface"
+            android:background="@color/otter_canvas"
             android:orientation="vertical">
 
-            <com.google.android.material.appbar.MaterialToolbar
+            <!-- OTTER Minimalist Flat Header -->
+            <LinearLayout
                 android:id="@+id/toolbar_main"
                 android:layout_width="match_parent"
-                android:layout_height="?attr/actionBarSize"
-                android:background="?attr/colorSurface"
-                app:menu="@menu/menu_main_toolbar"
-                app:title="@string/app_name"
-                app:titleTextColor="?attr/colorOnSurface" />
+                android:layout_height="60dp"
+                android:background="@color/otter_canvas"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/iv_brand_logo"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@color/otter_btn_flat_bg"
+                    android:contentDescription="@string/cd_otter_logo"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/img_otter_logo"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Otter.Logo" />
+
+                <TextView
+                    android:id="@+id/tv_brand_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:text="@string/brand_name"
+                    android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
+                    android:textColor="@color/otter_brand_title" />
+
+                <ImageButton
+                    android:id="@+id/btn_main_compose"
+                    style="@style/Widget.Otter.IconButton"
+                    android:contentDescription="@string/inbox_new_message_cd"
+                    android:src="@drawable/ic_edit_square" />
+            </LinearLayout>
 
             <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/pane_chat_list"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/otter_hairline" />
+
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/bottom_nav_main"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/otter_canvas"
+                app:elevation="0dp"
+                app:itemActiveIndicatorStyle="@style/Widget.Otter.BottomNav.ActiveIndicator"
+                app:itemIconTint="@color/otter_nav_item_tint"
+                app:itemTextAppearanceActive="@style/TextAppearance.Otter.LabelSm"
+                app:itemTextAppearanceInactive="@style/TextAppearance.Otter.LabelSm"
+                app:itemTextColor="@color/otter_nav_item_tint"
+                app:labelVisibilityMode="labeled"
+                app:menu="@menu/menu_otter_bottom_nav" />
         </LinearLayout>
 
         <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
