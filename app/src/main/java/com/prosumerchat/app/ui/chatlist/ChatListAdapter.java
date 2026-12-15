@@ -235,13 +235,7 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
         }
 
         private void restoreSelectableBackground() {
-            Context ctx = binding.getRoot().getContext();
-            TypedValue ripple = new TypedValue();
-            if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
-                binding.getRoot().setBackgroundResource(ripple.resourceId);
-            } else {
-                binding.getRoot().setBackgroundColor(Color.TRANSPARENT);
-            }
+            binding.getRoot().setBackgroundResource(R.drawable.bg_otter_row_rounded);
         }
 
         void bindTags(@Nullable List<ChatTagEntity> tags) {
@@ -349,7 +343,7 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                 Glide.with(binding.ivAvatar).clear(binding.ivAvatar);
                 binding.ivAvatar.setVisibility(View.GONE);
                 binding.tvAvatarLetter.setVisibility(View.VISIBLE);
-                binding.tvAvatarLetter.setText(title.substring(0, 1).toUpperCase(Locale.getDefault()));
+                binding.tvAvatarLetter.setText(extractInitials(title));
             }
 
             // 3. Last message preview
@@ -368,12 +362,25 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                 binding.tvLastMessage.setText("");
             }
 
-            // 4. Relative timestamp
+            // 4. Relative timestamp + Unread emphasis (OTTER spec: accent-blue time & primary preview when unread)
             binding.tvTimestamp.setText(formatTimestamp(chat.getLastMessageTimestamp()));
+            int unread = chat.getUnreadCount();
+            boolean isUnread = unread > 0;
+            binding.tvTimestamp.setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                            context,
+                            isUnread ? R.color.otter_accent_blue : R.color.otter_text_secondary
+                    )
+            );
+            binding.tvLastMessage.setTextColor(
+                    androidx.core.content.ContextCompat.getColor(
+                            context,
+                            isUnread ? R.color.otter_text_primary : R.color.otter_text_secondary
+                    )
+            );
 
             // 5. Unread badge
-            int unread = chat.getUnreadCount();
-            if (unread > 0) {
+            if (isUnread) {
                 binding.tvUnreadBadge.setVisibility(View.VISIBLE);
                 binding.tvUnreadBadge.setText(
                         unread > 99 ? context.getString(R.string.chat_unread_overflow) : String.valueOf(unread)
@@ -388,6 +395,21 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
             // 7. Selection UI & Interactions (chỉ bấm nút "..." mở dropdown, không gắn long-press menu)
             binding.getRoot().setOnLongClickListener(null);
             bindSelectionUi(chat, multiSelectMode, isSelected, listener);
+        }
+
+        @NonNull
+        private static String extractInitials(@NonNull String name) {
+            String trimmed = name.trim();
+            if (trimmed.isEmpty()) {
+                return "?";
+            }
+            String[] parts = trimmed.split("\\s+");
+            if (parts.length == 1) {
+                return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.getDefault());
+            }
+            String first = parts[0].isEmpty() ? "" : parts[0].substring(0, 1);
+            String last = parts[parts.length - 1].isEmpty() ? "" : parts[parts.length - 1].substring(0, 1);
+            return (first + last).toUpperCase(Locale.getDefault());
         }
 
         private String formatTimestamp(long timestamp) {

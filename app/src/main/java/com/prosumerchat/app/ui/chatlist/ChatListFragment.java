@@ -7,11 +7,12 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.LayoutInflater;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -31,12 +32,12 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import androidx.core.view.MenuItemCompat;
 import androidx.core.widget.ImageViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 
+import com.bumptech.glide.Glide;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -91,6 +92,9 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     private Map<String, List<ChatTagEntity>> latestChatTagsMap = Collections.emptyMap();
     @NonNull
     private Set<String> latestFilterTagIds = Collections.emptySet();
+    @NonNull
+    private Map<String, Boolean> latestOnlineMap = Collections.emptyMap();
+    private int currentFilterMode = ChatListViewModel.FILTER_ALL;
     private boolean isShowingHidden = false;
     private int latestHiddenCount = 0;
 
@@ -133,24 +137,40 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     }
 
     private void setupToolbarAndMultiSelectBar() {
-        binding.toolbarChatList.setOnMenuItemClickListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.action_select_mode) {
-                enterMultiSelectMode();
-                return true;
-            }
-            if (id == R.id.action_filter_tags) {
-                showTagFilterBottomSheet();
-                return true;
-            }
-            return false;
-        });
-
-        binding.toolbarChatList.setNavigationOnClickListener(v -> {
+        // Section bar circular buttons (Checklist & Filter)
+        binding.btnSelectMode.setOnClickListener(v -> enterMultiSelectMode());
+        binding.btnFilterTags.setOnClickListener(v -> showTagFilterBottomSheet());
+        binding.btnHiddenBack.setOnClickListener(v -> {
             if (isShowingHidden) {
                 viewModel.setShowingHiddenChats(false);
             }
         });
+
+        // Search pill
+        binding.etInboxSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                String q = s != null ? s.toString() : "";
+                viewModel.setSearchQuery(q);
+                if (binding != null) {
+                    binding.btnClearInboxSearch.setVisibility(q.trim().isEmpty() ? View.GONE : View.VISIBLE);
+                }
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        binding.btnClearInboxSearch.setOnClickListener(v -> binding.etInboxSearch.setText(""));
+
+        // Filter pills: All / Unread / Groups
+        binding.tabFilterAll.setOnClickListener(v -> viewModel.setFilterMode(ChatListViewModel.FILTER_ALL));
+        binding.tabFilterUnread.setOnClickListener(v -> viewModel.setFilterMode(ChatListViewModel.FILTER_UNREAD));
+        binding.tabFilterGroups.setOnClickListener(v -> viewModel.setFilterMode(ChatListViewModel.FILTER_GROUPS));
 
         binding.btnClearTagFilter.setOnClickListener(v -> viewModel.clearTagFilter());
         binding.layoutHiddenChatsFooter.setOnClickListener(v -> {
@@ -208,6 +228,25 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
             updateEmptyStateCopy();
         });
 
+        viewModel.getFilterMode().observe(getViewLifecycleOwner(), mode -> {
+            currentFilterMode = mode != null ? mode : ChatListViewModel.FILTER_ALL;
+            renderFilterPills();
+        });
+
+        viewModel.getUnreadChatCount().observe(getViewLifecycleOwner(), unreadCount -> {
+            if (binding == null) {
+                return;
+            }
+            int safe = unreadCount != null ? unreadCount : 0;
+            if (safe > 0) {
+                binding.tvFilterUnreadCount.setVisibility(View.VISIBLE);
+                binding.tvFilterUnreadCount.setText(String.valueOf(safe));
+            } else {
+                binding.tvFilterUnreadCount.setVisibility(View.GONE);
+            }
+            renderFilterPills();
+        });
+
         viewModel.getChats().observe(getViewLifecycleOwner(), chats -> {
             if (binding == null) {
                 return;
@@ -222,14 +261,144 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
             binding.layoutEmptyState.setVisibility(isEmpty ? View.VISIBLE : View.GONE);
             binding.rvChatList.setVisibility(isEmpty ? View.GONE : View.VISIBLE);
             updateEmptyStateCopy();
+            renderOnlineStrip();
         });
 
         viewModel.getChatOnlineMap().observe(getViewLifecycleOwner(), onlineMap -> {
             if (binding == null || onlineMap == null) {
                 return;
             }
+            latestOnlineMap = onlineMap;
             adapter.setOnlineStatusMap(onlineMap);
+            renderOnlineStrip();
         });
+    }
+
+    private void renderFilterPills() {
+        if (binding == null) {
+            return;
+        }
+        Context ctx = requireContext();
+        @ColorInt int white = Color.WHITE;
+        @ColorInt int inactiveText = ContextCompat.getColor(ctx, R.color.otter_text_secondary);
+        @ColorInt int accentBlue = ContextCompat.getColor(ctx, R.color.otter_accent_blue);
+
+        boolean allActive = currentFilterMode == ChatListViewModel.FILTER_ALL;
+        boolean unreadActive = currentFilterMode == ChatListViewModel.FILTER_UNREAD;
+        boolean groupsActive = currentFilterMode == ChatListViewModel.FILTER_GROUPS;
+
+        binding.tabFilterAll.setBackgroundResource(allActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tabFilterAll.setTextColor(allActive ? white : inactiveText);
+
+        binding.tabFilterUnread.setBackgroundResource(unreadActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tvFilterUnreadLabel.setTextColor(unreadActive ? white : inactiveText);
+        if (unreadActive) {
+            GradientDrawable activeBadge = new GradientDrawable();
+            activeBadge.setShape(GradientDrawable.RECTANGLE);
+            activeBadge.setCornerRadius(999f);
+            activeBadge.setColor(Color.WHITE);
+            binding.tvFilterUnreadCount.setBackground(activeBadge);
+            binding.tvFilterUnreadCount.setTextColor(accentBlue);
+        } else {
+            binding.tvFilterUnreadCount.setBackgroundResource(R.drawable.bg_unread_badge);
+            binding.tvFilterUnreadCount.setTextColor(ContextCompat.getColor(ctx, R.color.otter_unread_badge_text));
+        }
+
+        binding.tabFilterGroups.setBackgroundResource(groupsActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tabFilterGroups.setTextColor(groupsActive ? white : inactiveText);
+    }
+
+    private void renderOnlineStrip() {
+        if (binding == null) {
+            return;
+        }
+        if (isShowingHidden || isMultiSelectMode) {
+            binding.layoutOnlineStrip.setVisibility(View.GONE);
+            return;
+        }
+        List<ChatEntity> onlineChats = new ArrayList<>();
+        for (ChatEntity chat : latestVisibleChats) {
+            if ("DIRECT".equals(chat.getType()) && Boolean.TRUE.equals(latestOnlineMap.get(chat.getChatId()))) {
+                onlineChats.add(chat);
+            }
+        }
+        if (onlineChats.isEmpty()) {
+            binding.layoutOnlineStrip.setVisibility(View.GONE);
+            return;
+        }
+        binding.layoutOnlineStrip.setVisibility(View.VISIBLE);
+        binding.tvOnlineActiveCount.setText(getString(R.string.otter_online_active_format, onlineChats.size()));
+        binding.containerOnlineAvatars.removeAllViews();
+
+        Context ctx = requireContext();
+        float density = ctx.getResources().getDisplayMetrics().density;
+        @ColorInt int primaryText = ContextCompat.getColor(ctx, R.color.otter_text_primary);
+        @ColorInt int secondaryText = ContextCompat.getColor(ctx, R.color.otter_text_secondary);
+
+        for (ChatEntity chat : onlineChats) {
+            LinearLayout item = new LinearLayout(ctx);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams itemLp = new LinearLayout.LayoutParams(
+                    Math.round(62 * density),
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            itemLp.setMarginEnd(Math.round(10 * density));
+            item.setLayoutParams(itemLp);
+            item.setOnClickListener(v -> onChatClick(chat));
+
+            FrameLayout avatarWrap = new FrameLayout(ctx);
+            int avatarPx = Math.round(48 * density);
+            avatarWrap.setLayoutParams(new LinearLayout.LayoutParams(avatarPx, avatarPx));
+            avatarWrap.setBackgroundResource(R.drawable.bg_avatar_placeholder);
+
+            String title = !TextUtils.isEmpty(chat.getTitle()) ? chat.getTitle().trim() : "?";
+            if (!TextUtils.isEmpty(chat.getAvatarUrl())) {
+                ImageView iv = new ImageView(ctx);
+                iv.setLayoutParams(new FrameLayout.LayoutParams(avatarPx, avatarPx));
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                Glide.with(iv).load(chat.getAvatarUrl()).circleCrop().into(iv);
+                avatarWrap.addView(iv);
+            } else {
+                TextView tvInit = new TextView(ctx);
+                tvInit.setLayoutParams(new FrameLayout.LayoutParams(avatarPx, avatarPx));
+                tvInit.setGravity(Gravity.CENTER);
+                tvInit.setTextColor(primaryText);
+                tvInit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                tvInit.setTypeface(null, android.graphics.Typeface.BOLD);
+                String[] parts = title.split("\\s+");
+                String initials = parts.length > 1
+                        ? (parts[0].substring(0, 1) + parts[parts.length - 1].substring(0, 1)).toUpperCase()
+                        : title.substring(0, Math.min(2, title.length())).toUpperCase();
+                tvInit.setText(initials);
+                avatarWrap.addView(tvInit);
+            }
+
+            View dot = new View(ctx);
+            int dotPx = Math.round(11 * density);
+            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(dotPx, dotPx, Gravity.BOTTOM | Gravity.END);
+            dot.setLayoutParams(dotLp);
+            dot.setBackgroundResource(R.drawable.bg_online_indicator);
+            avatarWrap.addView(dot);
+            item.addView(avatarWrap);
+
+            TextView tvName = new TextView(ctx);
+            LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+            );
+            nameLp.topMargin = Math.round(4 * density);
+            tvName.setLayoutParams(nameLp);
+            tvName.setGravity(Gravity.CENTER);
+            tvName.setMaxLines(1);
+            tvName.setEllipsize(TextUtils.TruncateAt.END);
+            tvName.setTextColor(secondaryText);
+            tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            tvName.setText(title.split("\\s+")[0]);
+            item.addView(tvName);
+
+            binding.containerOnlineAvatars.addView(item);
+        }
     }
 
     private void updateToolbarForHiddenMode() {
@@ -237,21 +406,19 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
             return;
         }
         if (isShowingHidden) {
-            binding.toolbarChatList.setTitle(R.string.chat_hidden_title);
-            binding.toolbarChatList.setNavigationIcon(R.drawable.ic_arrow_back);
-            binding.toolbarChatList.setNavigationContentDescription(R.string.cd_navigate_back);
-            MenuItem filterItem = binding.toolbarChatList.getMenu().findItem(R.id.action_filter_tags);
-            if (filterItem != null) {
-                filterItem.setVisible(false);
-            }
+            binding.tvChatSectionTitle.setText(R.string.chat_hidden_title);
+            binding.btnHiddenBack.setVisibility(View.VISIBLE);
+            binding.btnFilterTags.setVisibility(View.GONE);
+            binding.layoutSearchAndFilters.setVisibility(View.GONE);
+            binding.dividerAfterFilters.setVisibility(View.GONE);
         } else {
-            binding.toolbarChatList.setTitle(R.string.label_chats);
-            binding.toolbarChatList.setNavigationIcon(null);
-            MenuItem filterItem = binding.toolbarChatList.getMenu().findItem(R.id.action_filter_tags);
-            if (filterItem != null) {
-                filterItem.setVisible(true);
-            }
+            binding.tvChatSectionTitle.setText(R.string.label_chats);
+            binding.btnHiddenBack.setVisibility(View.GONE);
+            binding.btnFilterTags.setVisibility(View.VISIBLE);
+            binding.layoutSearchAndFilters.setVisibility(View.VISIBLE);
+            binding.dividerAfterFilters.setVisibility(View.VISIBLE);
         }
+        renderOnlineStrip();
     }
 
     private void renderHiddenFooter() {
@@ -287,15 +454,16 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         }
         boolean hasFilter = !isShowingHidden && !latestFilterTagIds.isEmpty();
 
-        MenuItem filterItem = binding.toolbarChatList.getMenu().findItem(R.id.action_filter_tags);
-        if (filterItem != null) {
-            @ColorInt int tint = MaterialColors.getColor(
-                    binding.toolbarChatList,
-                    hasFilter
-                            ? androidx.appcompat.R.attr.colorPrimary
-                            : com.google.android.material.R.attr.colorOnSurface
+        Context ctx = requireContext();
+        if (hasFilter) {
+            binding.btnFilterTags.setBackgroundResource(R.drawable.bg_otter_circle_accent);
+            ImageViewCompat.setImageTintList(binding.btnFilterTags, ColorStateList.valueOf(Color.WHITE));
+        } else {
+            binding.btnFilterTags.setBackgroundResource(R.drawable.bg_otter_circle_flat);
+            ImageViewCompat.setImageTintList(
+                    binding.btnFilterTags,
+                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.otter_text_on_flat))
             );
-            MenuItemCompat.setIconTintList(filterItem, ColorStateList.valueOf(tint));
         }
 
         binding.containerActiveFilterChips.removeAllViews();
@@ -305,10 +473,8 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         }
         binding.layoutActiveTagFilter.setVisibility(View.VISIBLE);
 
-        Context ctx = requireContext();
         float density = ctx.getResources().getDisplayMetrics().density;
-        @ColorInt int textColor = MaterialColors.getColor(
-                binding.layoutActiveTagFilter, com.google.android.material.R.attr.colorOnSurface);
+        @ColorInt int textColor = ContextCompat.getColor(ctx, R.color.otter_text_primary);
 
         for (ChatTagEntity tag : latestTags) {
             if (!latestFilterTagIds.contains(tag.getTagId())) {
@@ -695,7 +861,10 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         isMultiSelectMode = true;
         selectedChatIds.clear();
         binding.toolbarChatList.setVisibility(View.GONE);
+        binding.layoutSearchAndFilters.setVisibility(View.GONE);
+        binding.dividerAfterFilters.setVisibility(View.GONE);
         binding.layoutMultiSelectBar.setVisibility(View.VISIBLE);
+        renderOnlineStrip();
         renderHiddenFooter();
         updateMultiSelectBarUi();
         if (adapter != null) {
@@ -711,6 +880,9 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         selectedChatIds.clear();
         binding.layoutMultiSelectBar.setVisibility(View.GONE);
         binding.toolbarChatList.setVisibility(View.VISIBLE);
+        binding.layoutSearchAndFilters.setVisibility(isShowingHidden ? View.GONE : View.VISIBLE);
+        binding.dividerAfterFilters.setVisibility(isShowingHidden ? View.GONE : View.VISIBLE);
+        renderOnlineStrip();
         renderHiddenFooter();
         if (adapter != null) {
             adapter.setSelectionState(false, selectedChatIds);
@@ -868,7 +1040,8 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         if (!isAdded()) {
             return;
         }
-        BottomSheetDialog dialog = new BottomSheetDialog(requireContext());
+        BottomSheetDialog dialog = new BottomSheetDialog(
+                requireContext(), R.style.ThemeOverlay_ProsumerChat_BottomSheetDialog);
         View sheetView = getLayoutInflater().inflate(R.layout.bottom_sheet_tag_filter, null);
         dialog.setContentView(sheetView);
 
@@ -882,8 +1055,13 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
         Set<String> workingSelection = new HashSet<>(latestFilterTagIds);
         List<CheckBox> tagCheckBoxes = new ArrayList<>();
 
-        Runnable syncAllIndicator = () ->
-                ivAllCheck.setVisibility(workingSelection.isEmpty() ? View.VISIBLE : View.INVISIBLE);
+        Runnable syncAllIndicator = () -> {
+            boolean allSelected = workingSelection.isEmpty();
+            ivAllCheck.setVisibility(allSelected ? View.VISIBLE : View.INVISIBLE);
+            rowAll.setBackgroundResource(allSelected
+                    ? R.drawable.bg_otter_tag_row_active
+                    : R.drawable.bg_otter_tag_row_flat);
+        };
 
         rowAll.setOnClickListener(v -> {
             workingSelection.clear();
@@ -897,28 +1075,37 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
 
         Context ctx = requireContext();
         float density = ctx.getResources().getDisplayMetrics().density;
-        @ColorInt int textColor = MaterialColors.getColor(
-                sheetView, com.google.android.material.R.attr.colorOnSurface);
+        @ColorInt int textColor = ContextCompat.getColor(ctx, R.color.otter_text_primary);
+        @ColorInt int accentBlue = ContextCompat.getColor(ctx, R.color.otter_accent_blue);
+        @ColorInt int uncheckedColor = ContextCompat.getColor(ctx, R.color.otter_text_disabled);
+
+        ColorStateList cbTint = new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+                new int[]{accentBlue, uncheckedColor}
+        );
 
         for (ChatTagEntity tag : latestTags) {
             LinearLayout row = new LinearLayout(ctx);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(
-                    Math.round(20 * density),
-                    Math.round(10 * density),
-                    Math.round(16 * density),
-                    Math.round(10 * density)
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.round(50 * density)
             );
-            TypedValue ripple = new TypedValue();
-            if (ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)) {
-                row.setBackgroundResource(ripple.resourceId);
-            }
+            rowLp.bottomMargin = Math.round(8 * density);
+            row.setLayoutParams(rowLp);
+            row.setPadding(
+                    Math.round(16 * density),
+                    0,
+                    Math.round(12 * density),
+                    0
+            );
+            row.setBackgroundResource(R.drawable.bg_otter_tag_row_flat);
 
             View dot = new View(ctx);
-            int dotSize = Math.round(14 * density);
+            int dotSize = Math.round(12 * density);
             LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dotSize, dotSize);
-            dotLp.setMarginEnd(Math.round(14 * density));
+            dotLp.setMarginEnd(Math.round(12 * density));
             dot.setLayoutParams(dotLp);
             GradientDrawable dotBg = new GradientDrawable();
             dotBg.setShape(GradientDrawable.OVAL);
@@ -930,11 +1117,13 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
             tvName.setText(tag.getName());
             tvName.setTextColor(textColor);
             tvName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+            tvName.setTypeface(null, android.graphics.Typeface.BOLD);
             tvName.setLayoutParams(new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(tvName);
 
             CheckBox cb = new CheckBox(ctx);
+            cb.setButtonTintList(cbTint);
             cb.setChecked(workingSelection.contains(tag.getTagId()));
             cb.setOnCheckedChangeListener((buttonView, isChecked) -> {
                 if (isChecked) {

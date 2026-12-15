@@ -209,9 +209,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             super(binding.getRoot());
             this.binding = binding;
             Context ctx = binding.getRoot().getContext();
-            this.defaultTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_sent_meta_text));
-            this.seenTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_bubble_sent_text));
-            this.errorTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.md_theme_dark_error));
+            this.defaultTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chat_timestamp_text));
+            this.seenTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.otter_accent_blue));
+            this.errorTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.otter_error_red));
         }
 
         void bind(@NonNull MessageEntity message,
@@ -223,6 +223,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
             if (visualMedia) {
                 binding.layoutBubble.setVisibility(View.GONE);
+                binding.layoutMetaSent.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
@@ -233,6 +234,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             } else {
                 binding.cardMediaBubble.setVisibility(View.GONE);
                 binding.layoutBubble.setVisibility(View.VISIBLE);
+                binding.layoutMetaSent.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         binding.layoutAttachment,
@@ -320,6 +322,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
             if (visualMedia) {
                 binding.layoutBubble.setVisibility(View.GONE);
+                binding.tvMessageTime.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
@@ -329,6 +332,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             } else {
                 binding.cardMediaBubble.setVisibility(View.GONE);
                 binding.layoutBubble.setVisibility(View.VISIBLE);
+                binding.tvMessageTime.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         binding.layoutAttachment,

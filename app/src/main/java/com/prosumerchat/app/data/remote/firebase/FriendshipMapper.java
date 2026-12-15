@@ -52,7 +52,15 @@ public final class FriendshipMapper {
     // ── Trạng thái trên Firestore (/friendships) ────────────────────────
     public static final String REMOTE_STATUS_PENDING = "PENDING";
     public static final String REMOTE_STATUS_ACCEPTED = "ACCEPTED";
+    public static final String REMOTE_STATUS_FRIEND = "FRIEND";
     public static final String REMOTE_STATUS_BLOCKED = "BLOCKED";
+
+    /**
+     * Kiểm tra trạng thái trên Firestore có tương đương "đã kết bạn" (ACCEPTED hoặc FRIEND theo SRS) hay không.
+     */
+    public static boolean isRemoteAcceptedStatus(@Nullable String remoteStatus) {
+        return REMOTE_STATUS_ACCEPTED.equals(remoteStatus) || REMOTE_STATUS_FRIEND.equals(remoteStatus);
+    }
 
     // ── Cấu hình tìm kiếm tiền tố ───────────────────────────────────────
     /** Hậu tố Unicode lớn nhất dùng cho truy vấn tiền tố Firestore: startAt(q) -> endAt(q + \uf8ff). */
@@ -174,6 +182,7 @@ public final class FriendshipMapper {
         }
         switch (remoteStatus) {
             case REMOTE_STATUS_ACCEPTED:
+            case REMOTE_STATUS_FRIEND:
                 return FriendEntity.STATUS_ACCEPTED;
             case REMOTE_STATUS_BLOCKED:
                 if (blockedBy == null || blockedBy.trim().isEmpty() || currentUserId.equals(blockedBy)) {

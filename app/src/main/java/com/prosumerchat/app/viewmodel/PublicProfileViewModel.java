@@ -105,7 +105,7 @@ public class PublicProfileViewModel extends AndroidViewModel {
                     public void onError(@NonNull Exception error) {
                         loadingLiveData.postValue(false);
                         feedbackMessageLiveData.postValue(
-                                UiMessage.fromError(error, R.string.public_profile_message_friends_only)
+                                UiMessage.fromError(error, R.string.error_generic)
                         );
                     }
                 }

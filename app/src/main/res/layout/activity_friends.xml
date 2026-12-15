@@ -1,99 +1,225 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_friends.xml — Màn hình quản lý Bạn bè & Lời mời kết bạn (Material 3, Light/Dark).
-    - Góc trên phải: icon kính lúp mở thanh tìm kiếm live ngay trên AppBar để lọc bạn bè hiện có.
-    - Nút Thêm bạn mới (mở SearchActivity): đặt tại FloatingActionButton góc dưới phải.
+    activity_friends.xml — OTTER Friends Screen (Light & Dark Flat):
+    - OTTER header with circular search button (expands to pill search bar).
+    - 3-column equal flat pill tabs: Friends / Requests / Blocked.
+    - Circular accent-blue Add Friend FAB + 3-tab OTTER bottom navigation.
 -->
-<androidx.coordinatorlayout.widget.CoordinatorLayout
+<LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/root_friends"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/otter_canvas"
+    android:orientation="vertical">
 
-    <com.google.android.material.appbar.AppBarLayout
+    <!-- Header Container -->
+    <LinearLayout
         android:id="@+id/app_bar_friends"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/colorSurface"
-        app:liftOnScroll="true">
+        android:background="@color/otter_canvas"
+        android:orientation="vertical">
 
         <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize">
+            android:layout_height="wrap_content">
 
-            <com.google.android.material.appbar.MaterialToolbar
+            <!-- OTTER Brand Header -->
+            <LinearLayout
                 android:id="@+id/toolbar_friends"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                app:menu="@menu/menu_friends_toolbar"
-                app:navigationContentDescription="@string/cd_navigate_back"
-                app:navigationIcon="@drawable/ic_arrow_back"
-                app:navigationIconTint="?attr/colorOnSurface"
-                app:title="@string/label_friends"
-                app:titleTextColor="?attr/colorOnSurface" />
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="12dp">
 
-            <!-- Thanh tìm kiếm thu gọn ngay trong AppBar để lọc live danh sách bạn bè -->
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_otter_logo_box">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/otter_brand_name"
+                        android:src="@drawable/ic_otter_mark" />
+                </FrameLayout>
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:letterSpacing="-0.02"
+                    android:text="@string/otter_brand_name"
+                    android:textColor="@color/otter_text_primary"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btn_friends_search"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_otter_circle_flat"
+                    android:contentDescription="@string/cd_search_users"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_search"
+                    app:tint="@color/otter_text_on_flat" />
+            </LinearLayout>
+
+            <!-- Live Filter Search Bar (shown when search icon tapped) -->
             <LinearLayout
                 android:id="@+id/layout_friends_search_bar"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="?attr/colorSurface"
+                android:layout_height="wrap_content"
+                android:background="@color/otter_canvas"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="12dp"
                 android:visibility="gone">
 
                 <ImageButton
                     android:id="@+id/btn_close_friends_search"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/bg_otter_circle_flat"
                     android:contentDescription="@string/cd_navigate_back"
+                    android:padding="9dp"
+                    android:scaleType="centerInside"
                     android:src="@drawable/ic_arrow_back"
-                    app:tint="?attr/colorOnSurface" />
+                    app:tint="@color/otter_text_on_flat" />
 
-                <androidx.appcompat.widget.AppCompatEditText
-                    android:id="@+id/et_friends_search"
+                <LinearLayout
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:background="@null"
-                    android:hint="@string/friends_filter_hint"
-                    android:imeOptions="actionSearch|flagNoExtractUi"
-                    android:importantForAutofill="no"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textColorHint="?attr/colorOnSurfaceVariant"
-                    android:textSize="16sp" />
-
-                <ImageButton
-                    android:id="@+id/btn_clear_friends_search"
-                    android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="@string/chat_search_close_cd"
-                    android:src="@drawable/ic_close"
-                    android:visibility="gone"
-                    app:tint="?attr/colorOnSurfaceVariant" />
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_otter_pill_flat"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp">
+
+                    <com.prosumerchat.app.ui.common.OtterEditText
+                        android:id="@+id/et_friends_search"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="@string/friends_filter_hint"
+                        android:imeOptions="actionSearch|flagNoExtractUi"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textColor="@color/otter_text_primary"
+                        android:textColorHint="@color/otter_text_muted"
+                        android:textSize="14sp" />
+
+                    <ImageButton
+                        android:id="@+id/btn_clear_friends_search"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/chat_search_close_cd"
+                        android:padding="4dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_close"
+                        android:visibility="gone"
+                        app:tint="@color/otter_text_secondary" />
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
 
-        <com.google.android.material.tabs.TabLayout
-            android:id="@+id/tab_layout_friends"
-            style="@style/Widget.Material3.TabLayout"
+        <!-- 3-Column Flat Pill Tabs: Friends / Requests / Blocked -->
+        <LinearLayout
+            android:id="@+id/layout_friend_pill_tabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
-            app:tabGravity="fill"
-            app:tabIndicatorColor="?attr/colorPrimary"
-            app:tabIndicatorFullWidth="false"
-            app:tabMode="fixed"
-            app:tabSelectedTextColor="?attr/colorPrimary"
-            app:tabTextColor="?attr/colorOnSurfaceVariant" />
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="12dp">
+
+            <TextView
+                android:id="@+id/tab_pill_friends"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_otter_pill_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/friends_tab_list"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/tab_pill_requests"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_otter_pill_flat"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp">
+
+                <TextView
+                    android:id="@+id/tv_tab_requests_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/friends_tab_requests"
+                    android:textColor="@color/otter_text_secondary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_tab_requests_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="18dp"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/bg_red_badge"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:minWidth="18dp"
+                    android:paddingHorizontal="5dp"
+                    android:textColor="@android:color/white"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:text="2"
+                    tools:visibility="visible" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tab_pill_blocked"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_otter_pill_flat"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/friends_tab_blocked"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progress_syncing"
@@ -101,27 +227,39 @@
             android:layout_height="wrap_content"
             android:indeterminate="true"
             android:visibility="gone"
-            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorColor="@color/otter_accent_blue"
             app:trackThickness="3dp" />
 
-    </com.google.android.material.appbar.AppBarLayout>
+    </LinearLayout>
 
+    <!-- Main Content + Flat Circular Add Friend FAB -->
     <FrameLayout
-        android:id="@+id/friends_fragment_container"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-    <!-- Nút nổi Thêm bạn mới (mở màn hình SearchActivity tìm người dùng toàn hệ thống) -->
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fab_add_friend"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:contentDescription="@string/friends_action_find_new"
-        app:backgroundTint="?attr/colorPrimaryContainer"
-        app:srcCompat="@drawable/ic_person_add"
-        app:tint="?attr/colorOnPrimaryContainer" />
+        <FrameLayout
+            android:id="@+id/friends_fragment_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fab_add_friend"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="16dp"
+            android:contentDescription="@string/friends_action_find_new"
+            app:backgroundTint="@color/otter_accent_blue"
+            app:elevation="2dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle"
+            app:srcCompat="@drawable/ic_person_add"
+            app:tint="@android:color/white" />
+    </FrameLayout>
+
+    <!-- Minimalist 3-Tab Bottom Navigation -->
+    <include
+        android:id="@+id/include_bottom_nav"
+        layout="@layout/view_otter_bottom_nav" />
+
+</LinearLayout>

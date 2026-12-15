@@ -1,37 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    item_friend.xml — Hàng hiển thị một bạn bè trong danh bạ.
-    Phụ trách: Dev B (Friends & Search).
--->
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
-    android:minHeight="72dp">
+    android:layout_marginVertical="2dp"
+    android:background="@drawable/bg_otter_row_rounded"
+    android:minHeight="68dp"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="10dp">
 
     <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/iv_friend_avatar"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginVertical="12dp"
         android:background="@drawable/bg_avatar_placeholder"
         android:contentDescription="@string/cd_user_avatar"
         android:scaleType="centerCrop"
         android:src="@drawable/ic_person_placeholder"
-        app:layout_constraintBottom_toTopOf="@id/divider_friend_item"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.ProsumerChat.Circle" />
 
-    <!-- Chấm xanh hiển thị trạng thái Online realtime (RTDB Presence) -->
     <View
         android:id="@+id/view_friend_online_dot"
-        android:layout_width="14dp"
-        android:layout_height="14dp"
+        android:layout_width="12dp"
+        android:layout_height="12dp"
         android:background="@drawable/bg_online_indicator"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
@@ -42,12 +38,13 @@
         android:id="@+id/tv_friend_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="12dp"
         android:layout_marginEnd="8dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textAppearance="?attr/textAppearanceTitleMedium"
-        android:textColor="?attr/colorOnSurface"
+        android:textColor="@color/otter_text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold"
         app:layout_constraintBottom_toTopOf="@id/tv_friend_subtitle"
         app:layout_constraintEnd_toStartOf="@id/btn_friend_chat"
         app:layout_constraintStart_toEndOf="@id/iv_friend_avatar"
@@ -62,8 +59,8 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textAppearance="?attr/textAppearanceBodySmall"
-        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textColor="@color/otter_text_secondary"
+        android:textSize="13sp"
         app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
         app:layout_constraintEnd_toEndOf="@id/tv_friend_name"
         app:layout_constraintStart_toStartOf="@id/tv_friend_name"
@@ -72,34 +69,31 @@
 
     <ImageButton
         android:id="@+id/btn_friend_chat"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="6dp"
+        android:background="@drawable/bg_otter_circle_flat"
         android:contentDescription="@string/cd_start_chat"
+        android:padding="8dp"
+        android:scaleType="centerInside"
         android:src="@drawable/ic_chat_bubble"
         app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
         app:layout_constraintEnd_toStartOf="@id/btn_friend_more"
-        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar" />
+        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar"
+        app:tint="@color/otter_accent_blue" />
 
     <ImageButton
         android:id="@+id/btn_friend_more"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_marginEnd="8dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/bg_otter_circle_flat"
         android:contentDescription="@string/cd_more_options"
+        android:padding="8dp"
+        android:scaleType="centerInside"
         android:src="@drawable/ic_more_vert"
         app:layout_constraintBottom_toBottomOf="@id/iv_friend_avatar"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar" />
-
-    <com.google.android.material.divider.MaterialDivider
-        android:id="@+id/divider_friend_item"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        app:dividerInsetStart="78dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent" />
+        app:layout_constraintTop_toTopOf="@id/iv_friend_avatar"
+        app:tint="@color/otter_text_on_flat" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

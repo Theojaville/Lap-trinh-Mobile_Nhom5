@@ -528,4 +528,31 @@
     <string name="chat_multi_count_format">Đã chọn %1$d</string>
     <string name="chat_multi_select_all">Chọn tất cả</string>
     <string name="chat_multi_deselect_all">Bỏ chọn</string>
+
+    <!-- OTTER UI Strings -->
+    <string name="otter_brand_name">OTTER</string>
+    <string name="otter_nav_chats">Tin nhắn</string>
+    <string name="otter_nav_contacts">Danh bạ</string>
+    <string name="otter_nav_settings">Cài đặt</string>
+    <string name="otter_search_hint">Tìm kiếm</string>
+    <string name="otter_filter_all">Tất cả</string>
+    <string name="otter_filter_unread">Chưa đọc</string>
+    <string name="otter_filter_groups">Nhóm</string>
+    <string name="otter_online_header">Trực tuyến</string>
+    <string name="otter_online_active_format">%1$d đang hoạt động</string>
+    <string name="otter_new_message_cd">Tin nhắn mới</string>
+    <string name="otter_view_profile">Xem hồ sơ</string>
+    <string name="otter_e2ee_notice">Được mã hóa đầu cuối</string>
+    <string name="otter_quick_reply_1">Nghe hợp lý đấy!</string>
+    <string name="otter_quick_reply_2">Đang trên đường</string>
+    <string name="otter_quick_reply_3">Đã hiểu</string>
+    <string name="otter_scroll_bottom_cd">Cuộn xuống tin mới nhất</string>
+    <string name="otter_edit_profile_title">Chỉnh sửa hồ sơ</string>
+    <string name="otter_account_section">Tài khoản</string>
+    <string name="otter_appearance">Giao diện</string>
+    <string name="otter_notifications_sounds">Thông báo &amp; Âm thanh</string>
+    <string name="otter_bio_counter_format">%1$d / 120</string>
+    <string name="otter_username_helper">Mọi người có thể tìm bạn qua @username.</string>
+    <string name="otter_apply">Áp dụng</string>
+    <string name="otter_clear">Xóa lọc</string>
 </resources>

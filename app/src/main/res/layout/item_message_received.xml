@@ -5,40 +5,39 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingVertical="3dp">
+    android:paddingVertical="4dp">
 
-    <!-- Tên người gửi trong chat nhóm (nằm gọn phía trên bubble hoặc khung ảnh) -->
+    <!-- Sender name in group chat -->
     <TextView
         android:id="@+id/tv_sender_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
         android:layout_marginBottom="3dp"
-        android:textAppearance="?attr/textAppearanceLabelMedium"
-        android:textColor="@color/chat_bubble_sent"
+        android:textColor="@color/otter_accent_blue"
+        android:textSize="12sp"
         android:textStyle="bold"
         android:visibility="gone"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        tools:text="Nguyễn Văn A"
+        tools:text="Liam Patel"
         tools:visibility="visible" />
 
-    <!-- 1. Bubble có nền xám/trắng cho tin nhắn Text / File / Thu hồi -->
+    <!-- 1. Incoming Bubble (OTTER flat bordered, rounded-xl rounded-bl-sm) -->
     <LinearLayout
         android:id="@+id/layout_bubble"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_bubble_received"
         android:orientation="vertical"
-        android:paddingHorizontal="14dp"
-        android:paddingVertical="9dp"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="11dp"
         app:layout_constrainedWidth="true"
-        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tv_sender_name"
-        app:layout_constraintWidth_max="280dp">
+        app:layout_constraintWidth_max="288dp">
 
         <LinearLayout
             android:id="@+id/layout_attachment"
@@ -69,16 +68,16 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:maxLines="2"
-                    android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="@color/chat_bubble_received_text"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/tv_attachment_meta"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                    android:textColor="@color/chat_timestamp_text" />
+                    android:textColor="@color/chat_timestamp_text"
+                    android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -86,31 +85,35 @@
             android:id="@+id/tv_message_content"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:lineSpacingExtra="2dp"
             android:textColor="@color/chat_bubble_received_text"
             android:textSize="15sp"
-            tools:text="Ok bạn, mình đã nhận được rồi." />
-
-        <TextView
-            android:id="@+id/tv_message_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="end"
-            android:layout_marginTop="4dp"
-            android:textAppearance="?attr/textAppearanceLabelSmall"
-            android:textColor="@color/chat_timestamp_text"
-            tools:text="14:26" />
-
+            tools:text="Hey, did you get a chance to review the updated OTTER spec?" />
     </LinearLayout>
 
-    <!-- 2. Khung ảnh / video KHÔNG nền màu, KHÔNG viền — chỉ bo góc 18dp + scrim mờ cho timestamp -->
+    <!-- Timestamp below incoming bubble (OTTER spec) -->
+    <TextView
+        android:id="@+id/tv_message_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:fontFamily="monospace"
+        android:paddingHorizontal="4dp"
+        android:textColor="@color/chat_timestamp_text"
+        android:textSize="11sp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_bubble"
+        tools:text="9:14 AM" />
+
+    <!-- 2. Image / Video Media Bubble -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_media_bubble"
         android:layout_width="228dp"
         android:layout_height="196dp"
         android:visibility="gone"
         app:cardBackgroundColor="@android:color/transparent"
-        app:cardCornerRadius="18dp"
+        app:cardCornerRadius="20dp"
         app:cardElevation="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -130,7 +133,6 @@
                 android:contentDescription="@string/tab_images"
                 android:scaleType="centerCrop" />
 
-            <!-- Nút Play giữa khung cho tin nhắn Video -->
             <FrameLayout
                 android:id="@+id/layout_video_play_badge"
                 android:layout_width="48dp"
@@ -148,7 +150,6 @@
                     app:tint="@android:color/white" />
             </FrameLayout>
 
-            <!-- Lớp gradient mờ đen ở đáy ảnh giúp timestamp dễ đọc trên nền ảnh sáng -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
@@ -160,10 +161,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom|end"
+                android:fontFamily="monospace"
                 android:paddingEnd="10dp"
                 android:paddingBottom="8dp"
-                android:textAppearance="?attr/textAppearanceLabelSmall"
                 android:textColor="@android:color/white"
+                android:textSize="11sp"
                 tools:text="14:26" />
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>

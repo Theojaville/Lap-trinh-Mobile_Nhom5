@@ -41,6 +41,7 @@ import com.prosumerchat.app.ui.auth.LoginActivity;
 import com.prosumerchat.app.ui.auth.VerifyEmailActivity;
 import com.prosumerchat.app.ui.chatdetail.ChatDetailFragment;
 import com.prosumerchat.app.ui.chatlist.ChatListFragment;
+import com.prosumerchat.app.ui.common.OtterBottomNavHelper;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
 import com.prosumerchat.app.ui.group.CreateGroupActivity;
 import com.prosumerchat.app.ui.profile.ProfileActivity;
@@ -73,6 +74,7 @@ public class MainActivity extends AppCompatActivity
     private PopupWindow mainMenuPopup;
     @Nullable
     private TwoPaneOnBackPressedCallback twoPaneBackCallback;
+    private int latestIncomingFriendRequestCount = 0;
 
     @NonNull
     public static Intent createOpenChatIntent(
@@ -127,7 +129,12 @@ public class MainActivity extends AppCompatActivity
             mSessionManager = SessionManager.getInstance(this);
             mSessionManager.startListening(currentUser.getUid(), this);
             // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
-            FriendRepository.getInstance().startRealtimeSync(currentUser.getUid());
+            FriendRepository friendRepo = FriendRepository.getInstance();
+            friendRepo.startRealtimeSync(currentUser.getUid());
+            friendRepo.getIncomingRequestCount(currentUser.getUid()).observe(this, count -> {
+                latestIncomingFriendRequestCount = count != null ? count : 0;
+                updateMainMenuRequestBadge();
+            });
             // Đồng bộ realtime danh sách hội thoại (/chats) của người dùng vào Room
             chatsSyncRegistration = ChatRepository.getInstance(this).startUserChatsSync();
         }
@@ -151,6 +158,11 @@ public class MainActivity extends AppCompatActivity
         // Kết nối nút Back hệ thống với trạng thái đóng/mở của SlidingPaneLayout trên điện thoại
         twoPaneBackCallback = new TwoPaneOnBackPressedCallback(binding.slidingPaneLayout, this::dismissMainMenuPopup);
         getOnBackPressedDispatcher().addCallback(this, twoPaneBackCallback);
+        binding.slidingPaneLayout.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (twoPaneBackCallback != null && binding != null) {
+                twoPaneBackCallback.syncEnabledState();
+            }
+        });
 
         // Banner: nhắc xác minh email (Dev A)
         setupEmailVerificationBanner();
@@ -174,14 +186,8 @@ public class MainActivity extends AppCompatActivity
         });
         ViewCompat.requestApplyInsets(binding.rootMain);
 
-        binding.toolbarMain.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.action_main_more) {
-                View anchor = binding.toolbarMain.findViewById(R.id.action_main_more);
-                showMainMenu(anchor != null ? anchor : binding.toolbarMain);
-                return true;
-            }
-            return false;
-        });
+        binding.btnMainCompose.setOnClickListener(v -> showMainMenu(v));
+        OtterBottomNavHelper.bind(this, binding.includeBottomNav.getRoot(), OtterBottomNavHelper.TAB_CHATS);
     }
 
     private void showMainMenu(@NonNull View anchor) {
@@ -213,6 +219,7 @@ public class MainActivity extends AppCompatActivity
                 popupView.findViewById(R.id.rowFriends),
                 R.drawable.ic_people_outline,
                 getString(R.string.label_friends),
+                latestIncomingFriendRequestCount,
                 () -> {
                     popupWindow.dismiss();
                     startActivity(new Intent(this, FriendsActivity.class));
@@ -244,9 +251,44 @@ public class MainActivity extends AppCompatActivity
         mainMenuPopup = popupWindow;
     }
 
+    private void updateMainMenuRequestBadge() {
+        if (binding == null) {
+            return;
+        }
+        if (latestIncomingFriendRequestCount > 0) {
+            binding.badgeMainMenuRequests.setVisibility(View.VISIBLE);
+            binding.badgeMainMenuRequests.setText(
+                    latestIncomingFriendRequestCount > 99
+                            ? "99+"
+                            : String.valueOf(latestIncomingFriendRequestCount)
+            );
+        } else {
+            binding.badgeMainMenuRequests.setVisibility(View.GONE);
+        }
+    }
+
     private void bindMenuRow(@NonNull View row, int iconRes, @NonNull String title, @NonNull Runnable onClick) {
+        bindMenuRow(row, iconRes, title, 0, onClick);
+    }
+
+    private void bindMenuRow(
+            @NonNull View row,
+            int iconRes,
+            @NonNull String title,
+            int badgeCount,
+            @NonNull Runnable onClick
+    ) {
         ((ImageView) row.findViewById(R.id.ivMenuIcon)).setImageResource(iconRes);
         ((TextView) row.findViewById(R.id.tvMenuTitle)).setText(title);
+        TextView tvBadge = row.findViewById(R.id.tvMenuBadge);
+        if (tvBadge != null) {
+            if (badgeCount > 0) {
+                tvBadge.setVisibility(View.VISIBLE);
+                tvBadge.setText(badgeCount > 99 ? "99+" : String.valueOf(badgeCount));
+            } else {
+                tvBadge.setVisibility(View.GONE);
+            }
+        }
         row.setOnClickListener(v -> onClick.run());
     }
 
@@ -420,6 +462,10 @@ public class MainActivity extends AppCompatActivity
             this.slidingPaneLayout = slidingPaneLayout;
             this.onPaneStateChanged = onPaneStateChanged;
             slidingPaneLayout.addPanelSlideListener(this);
+        }
+
+        void syncEnabledState() {
+            setEnabled(slidingPaneLayout.isSlideable() && slidingPaneLayout.isOpen());
         }
 
         @Override

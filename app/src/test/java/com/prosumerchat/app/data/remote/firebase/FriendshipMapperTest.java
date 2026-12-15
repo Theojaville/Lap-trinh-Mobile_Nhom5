@@ -70,6 +70,14 @@ public class FriendshipMapperTest {
                         FriendshipMapper.REMOTE_STATUS_ACCEPTED, "u1", "u2", "u2")
         );
         assertEquals(
+                FriendEntity.STATUS_ACCEPTED,
+                FriendshipMapper.mapRemoteStatusToLocal(
+                        FriendshipMapper.REMOTE_STATUS_FRIEND, "u1", "u2", "u1")
+        );
+        assertTrue(FriendshipMapper.isRemoteAcceptedStatus(FriendshipMapper.REMOTE_STATUS_ACCEPTED));
+        assertTrue(FriendshipMapper.isRemoteAcceptedStatus(FriendshipMapper.REMOTE_STATUS_FRIEND));
+        assertFalse(FriendshipMapper.isRemoteAcceptedStatus(FriendshipMapper.REMOTE_STATUS_PENDING));
+        assertEquals(
                 FriendEntity.STATUS_BLOCKED,
                 FriendshipMapper.mapRemoteStatusToLocal(
                         FriendshipMapper.REMOTE_STATUS_BLOCKED, "u1", "u2", "u1")

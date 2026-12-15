@@ -1,26 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    values-night/colors.xml — OTTER Flat Dark color tokens.
+-->
 <resources>
-    <!-- ── Main Toolbar Custom Dropdown Card PopupWindow (Dark theme) ── -->
-    <color name="popup_menu_background">#1D2024</color>
-    <color name="popup_menu_text">#FFFFFF</color>
-    <color name="popup_menu_divider">#3A3D45</color>
+    <!-- ── OTTER Brand & Semantic Tokens (Dark Mode) ───── -->
+    <color name="otter_canvas">#0D0D0D</color>
+    <color name="otter_card">#161618</color>
+    <color name="otter_surface_flat">#1C1C1E</color>
+    <color name="otter_surface_flat_pressed">#262626</color>
+    <color name="otter_surface_inner">#262626</color>
+    <color name="otter_menu_bg">#1C1C1E</color>
 
-    <!-- ── Chat screen Instagram-style palette (Dark theme) ── -->
-    <color name="chat_background">#000000</color>
-    <color name="chat_bubble_sent">#3897F0</color>
+    <color name="otter_text_primary">#FFFFFF</color>
+    <color name="otter_text_on_flat">#E5E5E5</color>
+    <color name="otter_text_secondary">#99FFFFFF</color>
+    <color name="otter_text_muted">#80FFFFFF</color>
+    <color name="otter_text_disabled">#66FFFFFF</color>
+    <color name="otter_divider">#1AFFFFFF</color>
+
+    <color name="otter_avatar_bg">#0DFFFFFF</color>
+    <color name="otter_avatar_border">#33FFFFFF</color>
+    <color name="otter_rim_stroke">#40FFFFFF</color>
+    <color name="otter_bubble_incoming_bg">#262626</color>
+    <color name="otter_bubble_incoming_border">#1FFFFFFF</color>
+    <color name="otter_bubble_incoming_text">#E5E5E5</color>
+    <color name="otter_unread_badge_bg">#219BF1</color>
+    <color name="otter_unread_badge_text">#000000</color>
+    <color name="otter_active_tint_bg">#26219BF1</color>
+    <color name="otter_nav_active">#219BF1</color>
+    <color name="otter_nav_inactive">#99FFFFFF</color>
+    <color name="otter_drag_handle">#33FFFFFF</color>
+    <color name="otter_online_stroke">#0D0D0D</color>
+
+    <!-- ── Dropdown Menu Card (Dark) ───────────────────── -->
+    <color name="popup_menu_background">#1C1C1E</color>
+    <color name="popup_menu_text">#FFFFFF</color>
+    <color name="popup_menu_divider">#1AFFFFFF</color>
+
+    <!-- ── Chat Thread OTTER palette (Dark) ────────────── -->
+    <color name="chat_background">#0D0D0D</color>
+    <color name="chat_bubble_sent">#219BF1</color>
     <color name="chat_bubble_sent_text">#FFFFFF</color>
     <color name="chat_bubble_received">#262626</color>
-    <color name="chat_bubble_received_text">#FFFFFF</color>
-    <color name="chat_input_bar_background">#000000</color>
+    <color name="chat_bubble_received_text">#E5E5E5</color>
+    <color name="chat_input_bar_background">#0D0D0D</color>
     <color name="chat_input_field_background">#1C1C1E</color>
     <color name="chat_input_text">#FFFFFF</color>
-    <color name="chat_input_hint">#8A8A8A</color>
-    <color name="chat_icon_tint">#FFFFFF</color>
-    <color name="chat_attach_popup_background">#2B2B30</color>
-    <color name="chat_attach_icon_circle_bg">#3A3A3E</color>
+    <color name="chat_input_hint">#80FFFFFF</color>
+    <color name="chat_icon_tint">#E5E5E5</color>
+    <color name="chat_attach_popup_background">#1C1C1E</color>
+    <color name="chat_attach_icon_circle_bg">#262626</color>
     <color name="chat_attach_popup_text">#FFFFFF</color>
-    <color name="chat_popup_stroke">#3A3D45</color>
-    <color name="chat_timestamp_text">#8A8A8A</color>
+    <color name="chat_popup_stroke">#26FFFFFF</color>
+    <color name="chat_timestamp_text">#99FFFFFF</color>
     <color name="chat_sent_meta_text">#CCFFFFFF</color>
-    <color name="chat_divider">#262626</color>
+    <color name="chat_divider">#1AFFFFFF</color>
 </resources>

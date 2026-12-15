@@ -341,7 +341,7 @@ public class FriendDataSource {
                     throw new IllegalStateException(ERR_USER_BLOCKED);
                 }
 
-                if (FriendshipMapper.REMOTE_STATUS_ACCEPTED.equals(status)) {
+                if (FriendshipMapper.isRemoteAcceptedStatus(status)) {
                     FriendEntity accepted = parseFriendshipDocument(currentUser.getUid(), existing);
                     if (accepted != null) {
                         return accepted;
@@ -402,7 +402,7 @@ public class FriendDataSource {
             }
             String status = snapshot.getString(FriendshipMapper.FIELD_STATUS);
             String receiverId = snapshot.getString(FriendshipMapper.FIELD_RECEIVER_ID);
-            if (FriendshipMapper.REMOTE_STATUS_ACCEPTED.equals(status)) {
+            if (FriendshipMapper.isRemoteAcceptedStatus(status)) {
                 return null;
             }
             if (!FriendshipMapper.REMOTE_STATUS_PENDING.equals(status)

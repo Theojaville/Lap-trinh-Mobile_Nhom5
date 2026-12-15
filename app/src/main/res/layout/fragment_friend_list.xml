@@ -1,70 +1,94 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    fragment_friend_list.xml — Danh sách bạn bè đã kết bạn (bộ lọc đặt tại AppBar của FriendsActivity).
-    Phụ trách: Dev B (Friends & Search).
--->
 <FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/otter_canvas">
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_friends"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
+        android:paddingHorizontal="8dp"
         android:paddingTop="4dp"
         android:paddingBottom="88dp"
         tools:listitem="@layout/item_friend" />
 
-    <LinearLayout
+    <!-- Centered OTTER Flat Empty State Card -->
+    <FrameLayout
         android:id="@+id/layout_empty_friends"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingHorizontal="32dp"
+        android:paddingHorizontal="16dp"
         android:visibility="gone"
         tools:visibility="visible">
 
-        <ImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_group_empty" />
-
-        <TextView
-            android:id="@+id/tv_empty_friends_title"
-            android:layout_width="wrap_content"
+        <com.google.android.material.card.MaterialCardView
+            style="@style/Widget.ProsumerChat.Card"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:text="@string/friends_empty_list_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorOnSurface" />
+            android:layout_gravity="center"
+            app:cardCornerRadius="28dp">
 
-        <TextView
-            android:id="@+id/tv_empty_friends_subtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center"
-            android:text="@string/friends_empty_list_subtitle"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_empty_friends_search"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/friends_action_find_new"
-            app:icon="@drawable/ic_person_add" />
+                <FrameLayout
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:background="@drawable/bg_otter_circle_inner">
 
-    </LinearLayout>
+                    <ImageView
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_people"
+                        app:tint="@color/otter_text_secondary" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tv_empty_friends_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:text="@string/friends_empty_list_title"
+                    android:textColor="@color/otter_text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_empty_friends_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/friends_empty_list_subtitle"
+                    android:textColor="@color/otter_text_secondary"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_empty_friends_search"
+                    style="@style/Widget.ProsumerChat.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:paddingHorizontal="24dp"
+                    android:text="@string/friends_action_find_new"
+                    android:textColor="@android:color/white"
+                    app:backgroundTint="@color/otter_accent_blue"
+                    app:icon="@drawable/ic_person_add"
+                    app:iconTint="@android:color/white" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </FrameLayout>
 
 </FrameLayout>

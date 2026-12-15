@@ -1,15 +1,18 @@
 package com.prosumerchat.app.ui.group;
 
 import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ImageView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -46,6 +49,9 @@ public class CreateGroupActivity extends AppCompatActivity {
                     uri -> {
                         if (uri != null && binding != null) {
                             selectedAvatarUri = uri;
+                            binding.ivGroupAvatar.setPadding(0, 0, 0, 0);
+                            binding.ivGroupAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                            binding.ivGroupAvatar.setImageTintList(null);
                             Glide.with(this)
                                     .load(uri)
                                     .placeholder(R.drawable.ic_person_placeholder)
@@ -69,17 +75,17 @@ public class CreateGroupActivity extends AppCompatActivity {
             return insets;
         });
 
-        binding.toolbarCreateGroup.setNavigationOnClickListener(
+        binding.btnCreateGroupBack.setOnClickListener(
                 v -> getOnBackPressedDispatcher().onBackPressed()
         );
 
         adapter = new SelectGroupMemberAdapter(count -> {
             binding.tvSelectedCount.setText(getString(R.string.group_selected_count, count));
-            binding.btnCreateGroup.setEnabled(count >= GroupRbacPolicy.MIN_OTHER_MEMBERS_FOR_CREATE);
+            updateCreateButtonState(count >= GroupRbacPolicy.MIN_OTHER_MEMBERS_FOR_CREATE);
         });
         binding.rvSelectMembers.setLayoutManager(new LinearLayoutManager(this));
         binding.rvSelectMembers.setAdapter(adapter);
-        binding.btnCreateGroup.setEnabled(false);
+        updateCreateButtonState(false);
 
         View.OnClickListener pickAvatarClick = v -> pickAvatarLauncher.launch(
                 new PickVisualMediaRequest.Builder()
@@ -107,7 +113,7 @@ public class CreateGroupActivity extends AppCompatActivity {
         viewModel.isLoading().observe(this, loading -> {
             boolean isLoading = Boolean.TRUE.equals(loading);
             binding.progressCreateGroup.setVisibility(isLoading ? View.VISIBLE : View.GONE);
-            binding.btnCreateGroup.setEnabled(
+            updateCreateButtonState(
                     !isLoading && adapter.getSelectedUserIds().size() >= GroupRbacPolicy.MIN_OTHER_MEMBERS_FOR_CREATE
             );
         });
@@ -128,6 +134,19 @@ public class CreateGroupActivity extends AppCompatActivity {
                 finish();
             }
         });
+    }
+
+    private void updateCreateButtonState(boolean enabled) {
+        if (binding == null) {
+            return;
+        }
+        binding.btnCreateGroup.setEnabled(enabled);
+        binding.btnCreateGroup.setBackgroundResource(
+                enabled ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat
+        );
+        binding.btnCreateGroup.setTextColor(
+                enabled ? Color.WHITE : ContextCompat.getColor(this, R.color.otter_text_disabled)
+        );
     }
 
     @Override

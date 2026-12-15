@@ -30,9 +30,10 @@ service cloud.firestore {
 
     function isChatMemberData(chatData) {
       return isSignedIn()
+        && chatData != null
         && (
-          request.auth.uid in chatData.get('memberIds', [])
-          || request.auth.uid in chatData.get('participants', [])
+          ('memberIds' in chatData && request.auth.uid in chatData.memberIds)
+          || ('participants' in chatData && request.auth.uid in chatData.participants)
         );
     }
 
@@ -259,11 +260,11 @@ service cloud.firestore {
       allow update: if isSignedIn()
                     && request.auth.uid in resource.data.users
                     && request.resource.data.users == resource.data.users
-                    && request.resource.data.pairId == resource.data.pairId
+                    && request.resource.data.get('pairId', pairId) == resource.data.get('pairId', pairId)
                     && (
                       (
                         resource.data.status == 'PENDING'
-                        && request.resource.data.status == 'ACCEPTED'
+                        && request.resource.data.status in ['ACCEPTED', 'FRIEND']
                         && resource.data.receiverId == request.auth.uid
                         && request.resource.data.requesterId == resource.data.requesterId
                         && request.resource.data.receiverId == resource.data.receiverId
@@ -316,7 +317,22 @@ service cloud.firestore {
 
     // ── Dev C + Dev A + Dev D + Phân hệ 4: /chats & subcollections ──────────
     match /chats/{chatId} {
-      allow read: if isChatMemberData(resource.data);
+      // Tách riêng get & list để:
+      // - get : cho phép kiểm tra tồn tại khi /chats/{chatId} chưa được tạo (resource == null)
+      //         nếu UID người gọi nằm trong chatId (DIRECT = minUid_maxUid, SAVED = saved_{uid}).
+      // - list: dùng trực tiếp resource.data.memberIds để query whereArrayContains("memberIds", uid)
+      //         vượt qua static query validation của Firestore (tránh PERMISSION_DENIED).
+      allow get: if isSignedIn()
+        && (
+          (resource == null && request.auth.uid in chatId.split('_'))
+          || isChatMemberData(resource.data)
+        );
+
+      allow list: if isSignedIn()
+        && (
+          request.auth.uid in resource.data.memberIds
+          || request.auth.uid in resource.data.participants
+        );
 
       // Tạo phòng chat:
       // - DIRECT: cưỡng chế chatId == minUid_maxUid và tồn tại /friendships/{chatId} ở trạng thái ACCEPTED/FRIEND (FR-02.02)

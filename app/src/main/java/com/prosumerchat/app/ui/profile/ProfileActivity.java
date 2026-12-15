@@ -4,32 +4,27 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
-import android.view.ViewGroup;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.PopupMenu;
-import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
+import androidx.core.os.LocaleListCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.bumptech.glide.Glide;
-import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.firebase.auth.FirebaseAuth;
@@ -43,15 +38,22 @@ import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.local.room.entity.UserEntity;
 import com.prosumerchat.app.data.remote.firebase.FirebaseAuthDataSource;
 import com.prosumerchat.app.data.repository.PresenceRepository;
+import com.prosumerchat.app.data.repository.TypingIndicatorManager;
 import com.prosumerchat.app.databinding.ActivityProfileBinding;
 import com.prosumerchat.app.media.image.AvatarUploadManager;
 import com.prosumerchat.app.security.SecureModeStore;
+import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.SecureScreenHelper;
+import com.prosumerchat.app.security.SessionManager;
+import com.prosumerchat.app.ui.auth.LoginActivity;
+import com.prosumerchat.app.ui.common.OtterBottomNavHelper;
 import com.prosumerchat.app.ui.friends.FriendsActivity;
+import com.prosumerchat.app.ui.group.CreateGroupActivity;
 import com.prosumerchat.app.ui.settings.AccountSettingsActivity;
-import com.prosumerchat.app.ui.settings.SettingsActivity;
+import com.prosumerchat.app.ui.settings.ChatSettingsActivity;
+import com.prosumerchat.app.ui.settings.NotificationSettingsActivity;
+import com.prosumerchat.app.ui.settings.PrivacySecuritySettingsActivity;
 import com.prosumerchat.app.util.AppExecutors;
-import com.prosumerchat.app.util.PresenceUiFormatter;
 
 import java.io.InputStream;
 import java.util.HashMap;
@@ -59,31 +61,24 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * ProfileActivity — Màn hình Hồ sơ cá nhân của người dùng hiện tại:
- * - Header: icon QR/menu nhanh (trái), icon "..." (phải), Avatar tròn lớn (chữ cái đầu trên nền gradient nếu chưa có ảnh),
- *   tên hiển thị, và trạng thái Online / Last seen realtime từ PresenceRepository.
- * - Hàng 3 nút thao tác nhanh: Đặt ảnh, Sửa thông tin, Cài đặt.
- * - Khối thông tin liên hệ (Di động / Email / @username).
- * - Tab pill chuyển đổi Bài đăng / Bài đã lưu trữ kèm empty state.
- * - Nút nổi dạng pill "Thêm tin" ở đáy màn hình.
+ * ProfileActivity — OTTER Profile & Settings hub (Tab 3 of the 3-tab bottom navigation):
+ * - Personal Identity Card (Avatar + Online Dot, Name, @username · phone/email, Bio, Deep Navy Edit Profile pill + QR button).
+ * - Account Settings flat card (Privacy & Security, Chat Settings, Notifications & Sounds, Appearance, Language).
+ * - Sign Out flat pill button.
  */
 public class ProfileActivity extends AppCompatActivity {
 
-    private static final int TAB_POSTS = 0;
-    private static final int TAB_ARCHIVED = 1;
-
-    private static final int[][] AVATAR_GRADIENT_PAIRS = {
-            {R.color.profile_grad_0_start, R.color.profile_grad_0_end},
-            {R.color.profile_grad_1_start, R.color.profile_grad_1_end},
-            {R.color.profile_grad_2_start, R.color.profile_grad_2_end},
-            {R.color.profile_grad_3_start, R.color.profile_grad_3_end},
-            {R.color.profile_grad_4_start, R.color.profile_grad_4_end}
+    private static final String[] THEME_KEYS = {
+            SecurePreferencesManager.THEME_SYSTEM,
+            SecurePreferencesManager.THEME_LIGHT,
+            SecurePreferencesManager.THEME_DARK
     };
+
+    private static final String[] LANGUAGE_TAGS = {"vi", "en"};
 
     private ActivityProfileBinding binding;
     private AvatarUploadManager avatarUploadManager;
-    private int selectedTab = TAB_POSTS;
-    private int baseFabBottomMargin = 0;
+    private SecurePreferencesManager securePrefs;
 
     @Nullable
     private String currentUid;
@@ -101,42 +96,24 @@ public class ProfileActivity extends AppCompatActivity {
                 }
             });
 
-    private final ActivityResultLauncher<PickVisualMediaRequest> pickStoryMediaLauncher =
-            registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
-                if (uri != null && binding != null) {
-                    Snackbar.make(binding.getRoot(), R.string.profile_story_placeholder_toast, Snackbar.LENGTH_SHORT).show();
-                }
-            });
-
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         binding = ActivityProfileBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
-        ViewGroup.MarginLayoutParams fabLp = (ViewGroup.MarginLayoutParams) binding.fabAddStory.getLayoutParams();
-        baseFabBottomMargin = fabLp.bottomMargin;
-
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootProfile, (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            binding.scrollProfile.setPadding(
-                    systemBars.left,
-                    systemBars.top,
-                    systemBars.right,
-                    systemBars.bottom + Math.round(96 * getResources().getDisplayMetrics().density)
-            );
-            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) binding.fabAddStory.getLayoutParams();
-            lp.bottomMargin = baseFabBottomMargin + systemBars.bottom;
-            binding.fabAddStory.setLayoutParams(lp);
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
             return insets;
         });
 
         avatarUploadManager = new AvatarUploadManager(this);
+        securePrefs = SecurePreferencesManager.getInstance(this);
 
+        OtterBottomNavHelper.bind(this, binding.includeBottomNav.getRoot(), OtterBottomNavHelper.TAB_SETTINGS);
         setupHeaderActions();
-        setupQuickActions();
-        setupSegmentedTabs();
-        setupStoryFab();
+        setupSettingsRows();
         observeUserPresence();
     }
 
@@ -145,36 +122,32 @@ public class ProfileActivity extends AppCompatActivity {
         super.onResume();
         SecureScreenHelper.applySecureMode(this, SecureModeStore.getInstance(this).isGlobalSecureMode());
         loadProfileData();
+        updateAppearanceSummary();
+        updateLanguageSummary();
     }
 
     private void setupHeaderActions() {
         binding.btnQuickMenu.setOnClickListener(v -> showQuickQrDialog());
         binding.btnMoreOptions.setOnClickListener(this::showMoreOptionsMenu);
         binding.containerAvatar.setOnClickListener(v -> openAvatarPicker());
-    }
-
-    private void setupQuickActions() {
-        binding.actionSetPhoto.setOnClickListener(v -> openAvatarPicker());
         binding.actionEditInfo.setOnClickListener(v ->
                 startActivity(new Intent(this, AccountSettingsActivity.class))
         );
-        binding.actionOpenSettings.setOnClickListener(v ->
-                startActivity(new Intent(this, SettingsActivity.class))
-        );
     }
 
-    private void setupSegmentedTabs() {
-        binding.tabPosts.setOnClickListener(v -> selectTab(TAB_POSTS));
-        binding.tabArchived.setOnClickListener(v -> selectTab(TAB_ARCHIVED));
-        selectTab(TAB_POSTS);
-    }
-
-    private void setupStoryFab() {
-        binding.fabAddStory.setOnClickListener(v ->
-                pickStoryMediaLauncher.launch(new PickVisualMediaRequest.Builder()
-                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageAndVideo.INSTANCE)
-                        .build())
+    private void setupSettingsRows() {
+        binding.rowPrivacySecurity.setOnClickListener(v ->
+                startActivity(new Intent(this, PrivacySecuritySettingsActivity.class))
         );
+        binding.rowChatSettings.setOnClickListener(v ->
+                startActivity(new Intent(this, ChatSettingsActivity.class))
+        );
+        binding.rowNotifications.setOnClickListener(v ->
+                startActivity(new Intent(this, NotificationSettingsActivity.class))
+        );
+        binding.rowAppearance.setOnClickListener(v -> showThemeDialog());
+        binding.rowLanguage.setOnClickListener(v -> showLanguagePickerDialog());
+        binding.btnSignOut.setOnClickListener(v -> confirmAndLogout());
     }
 
     private void observeUserPresence() {
@@ -187,18 +160,8 @@ public class ProfileActivity extends AppCompatActivity {
             if (binding == null) {
                 return;
             }
-            String formatted = PresenceUiFormatter.formatPresenceText(this, presence);
             boolean online = presence == null || presence.isOnline();
-            binding.tvProfileStatus.setText(
-                    !TextUtils.isEmpty(formatted) ? formatted : getString(R.string.presence_online)
-            );
-            @ColorInt int statusColor = MaterialColors.getColor(
-                    binding.tvProfileStatus,
-                    online
-                            ? androidx.appcompat.R.attr.colorPrimary
-                            : com.google.android.material.R.attr.colorOnSurfaceVariant
-            );
-            binding.tvProfileStatus.setTextColor(statusColor);
+            binding.viewProfileOnlineDot.setVisibility(online ? View.VISIBLE : View.GONE);
         });
     }
 
@@ -217,7 +180,7 @@ public class ProfileActivity extends AppCompatActivity {
         String fallbackEmail = user.getEmail();
         String fallbackAvatar = user.getPhotoUrl() != null ? user.getPhotoUrl().toString() : null;
 
-        bindProfileUi(fallbackName, fallbackPhone, fallbackEmail, currentUsername, fallbackAvatar);
+        bindProfileUi(fallbackName, fallbackPhone, fallbackEmail, currentUsername, null, fallbackAvatar);
 
         FirebaseFirestore.getInstance()
                 .collection(FirebaseAuthDataSource.COL_USERS)
@@ -231,6 +194,7 @@ public class ProfileActivity extends AppCompatActivity {
                     String phone = doc.getString("phoneNumber");
                     String email = doc.getString("email");
                     String username = doc.getString("username");
+                    String bio = doc.getString("bio");
                     String avatarUrl = doc.getString("avatarUrl");
 
                     bindProfileUi(
@@ -238,6 +202,7 @@ public class ProfileActivity extends AppCompatActivity {
                             !TextUtils.isEmpty(phone) ? phone : fallbackPhone,
                             !TextUtils.isEmpty(email) ? email : fallbackEmail,
                             username,
+                            bio,
                             !TextUtils.isEmpty(avatarUrl) ? avatarUrl : fallbackAvatar
                     );
                 });
@@ -247,6 +212,7 @@ public class ProfileActivity extends AppCompatActivity {
                                @Nullable String phone,
                                @Nullable String email,
                                @Nullable String username,
+                               @Nullable String bio,
                                @Nullable String avatarUrl) {
         if (binding == null) {
             return;
@@ -258,36 +224,29 @@ public class ProfileActivity extends AppCompatActivity {
         binding.tvProfileName.setText(displayName);
         renderAvatar(displayName, avatarUrl);
 
-        boolean hasPhone = !TextUtils.isEmpty(phone);
-        boolean hasEmail = !TextUtils.isEmpty(email);
-
-        if (hasPhone) {
-            binding.rowContactPhone.setVisibility(View.VISIBLE);
-            binding.tvContactPhone.setText(phone);
-        } else {
-            binding.rowContactPhone.setVisibility(hasEmail ? View.GONE : View.VISIBLE);
-            binding.tvContactPhone.setText(R.string.profile_contact_not_set);
-        }
-
-        if (hasEmail) {
-            binding.rowContactEmail.setVisibility(View.VISIBLE);
-            binding.tvContactEmail.setText(email);
-        } else {
-            binding.rowContactEmail.setVisibility(View.GONE);
-        }
-        binding.dividerPhoneEmail.setVisibility(
-                binding.rowContactPhone.getVisibility() == View.VISIBLE
-                        && binding.rowContactEmail.getVisibility() == View.VISIBLE
-                        ? View.VISIBLE : View.GONE
-        );
-
+        StringBuilder meta = new StringBuilder();
         if (!TextUtils.isEmpty(username)) {
-            binding.dividerEmailUsername.setVisibility(View.VISIBLE);
-            binding.rowContactUsername.setVisibility(View.VISIBLE);
-            binding.tvContactUsername.setText(username.startsWith("@") ? username : ("@" + username));
+            meta.append(username.startsWith("@") ? username : ("@" + username));
+        }
+        String secondary = !TextUtils.isEmpty(phone) ? phone : email;
+        if (!TextUtils.isEmpty(secondary)) {
+            if (meta.length() > 0) {
+                meta.append(" · ");
+            }
+            meta.append(secondary);
+        }
+        if (meta.length() > 0) {
+            binding.tvProfileHandleMeta.setVisibility(View.VISIBLE);
+            binding.tvProfileHandleMeta.setText(meta.toString());
         } else {
-            binding.dividerEmailUsername.setVisibility(View.GONE);
-            binding.rowContactUsername.setVisibility(View.GONE);
+            binding.tvProfileHandleMeta.setVisibility(View.GONE);
+        }
+
+        if (!TextUtils.isEmpty(bio)) {
+            binding.tvProfileBio.setVisibility(View.VISIBLE);
+            binding.tvProfileBio.setText(bio.trim());
+        } else {
+            binding.tvProfileBio.setVisibility(View.GONE);
         }
     }
 
@@ -295,18 +254,6 @@ public class ProfileActivity extends AppCompatActivity {
         if (binding == null) {
             return;
         }
-        // Luôn chuẩn bị nền gradient theo user để hiển thị tức thì hoặc fallback
-        String seed = !TextUtils.isEmpty(currentUid) ? currentUid : displayName;
-        int paletteIndex = Math.abs(seed.hashCode()) % AVATAR_GRADIENT_PAIRS.length;
-        int startColor = ContextCompat.getColor(this, AVATAR_GRADIENT_PAIRS[paletteIndex][0]);
-        int endColor = ContextCompat.getColor(this, AVATAR_GRADIENT_PAIRS[paletteIndex][1]);
-
-        GradientDrawable gradient = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{startColor, endColor}
-        );
-        gradient.setShape(GradientDrawable.OVAL);
-        binding.tvAvatarInitials.setBackground(gradient);
         binding.tvAvatarInitials.setText(extractInitials(displayName));
 
         if (!TextUtils.isEmpty(avatarUrl)) {
@@ -334,44 +281,80 @@ public class ProfileActivity extends AppCompatActivity {
         return (first + last).toUpperCase(Locale.getDefault());
     }
 
-    private void selectTab(int tab) {
-        selectedTab = tab;
-        boolean postsActive = tab == TAB_POSTS;
-
-        @ColorInt int activeBg = MaterialColors.getColor(
-                binding.rootProfile, com.google.android.material.R.attr.colorPrimaryContainer);
-        @ColorInt int activeFg = MaterialColors.getColor(
-                binding.rootProfile, com.google.android.material.R.attr.colorOnPrimaryContainer);
-        @ColorInt int inactiveFg = MaterialColors.getColor(
-                binding.rootProfile, com.google.android.material.R.attr.colorOnSurfaceVariant);
-
-        if (postsActive) {
-            binding.tabPosts.setBackgroundResource(R.drawable.bg_profile_pill);
-            ViewCompat.setBackgroundTintList(binding.tabPosts, ColorStateList.valueOf(activeBg));
-            binding.tabPosts.setTextColor(activeFg);
-            binding.tabPosts.setTypeface(null, Typeface.BOLD);
-
-            binding.tabArchived.setBackground(null);
-            binding.tabArchived.setTextColor(inactiveFg);
-            binding.tabArchived.setTypeface(null, Typeface.NORMAL);
-
-            binding.ivEmptyTabIcon.setImageResource(R.drawable.ic_photo_library);
-            binding.tvEmptyTabTitle.setText(R.string.profile_empty_posts_title);
-            binding.tvEmptyTabSubtitle.setText(R.string.profile_empty_posts_subtitle);
-        } else {
-            binding.tabArchived.setBackgroundResource(R.drawable.bg_profile_pill);
-            ViewCompat.setBackgroundTintList(binding.tabArchived, ColorStateList.valueOf(activeBg));
-            binding.tabArchived.setTextColor(activeFg);
-            binding.tabArchived.setTypeface(null, Typeface.BOLD);
-
-            binding.tabPosts.setBackground(null);
-            binding.tabPosts.setTextColor(inactiveFg);
-            binding.tabPosts.setTypeface(null, Typeface.NORMAL);
-
-            binding.ivEmptyTabIcon.setImageResource(R.drawable.ic_archive);
-            binding.tvEmptyTabTitle.setText(R.string.profile_empty_archived_title);
-            binding.tvEmptyTabSubtitle.setText(R.string.profile_empty_archived_subtitle);
+    private void updateAppearanceSummary() {
+        String current = securePrefs.getThemeMode();
+        int resId = R.string.chat_settings_theme_system;
+        if (SecurePreferencesManager.THEME_LIGHT.equals(current)) {
+            resId = R.string.chat_settings_theme_light;
+        } else if (SecurePreferencesManager.THEME_DARK.equals(current)) {
+            resId = R.string.chat_settings_theme_dark;
         }
+        binding.tvAppearanceValue.setText(resId);
+    }
+
+    private void showThemeDialog() {
+        String[] labels = new String[]{
+                getString(R.string.chat_settings_theme_system),
+                getString(R.string.chat_settings_theme_light),
+                getString(R.string.chat_settings_theme_dark)
+        };
+        String current = securePrefs.getThemeMode();
+        int checked = 0;
+        if (SecurePreferencesManager.THEME_LIGHT.equals(current)) {
+            checked = 1;
+        } else if (SecurePreferencesManager.THEME_DARK.equals(current)) {
+            checked = 2;
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.otter_appearance)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String chosen = THEME_KEYS[which];
+                    securePrefs.setThemeMode(chosen);
+                    updateAppearanceSummary();
+                    int nightMode;
+                    if (SecurePreferencesManager.THEME_LIGHT.equals(chosen)) {
+                        nightMode = AppCompatDelegate.MODE_NIGHT_NO;
+                    } else if (SecurePreferencesManager.THEME_DARK.equals(chosen)) {
+                        nightMode = AppCompatDelegate.MODE_NIGHT_YES;
+                    } else {
+                        nightMode = AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+                    }
+                    AppCompatDelegate.setDefaultNightMode(nightMode);
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.common_cancel, null)
+                .show();
+    }
+
+    private void updateLanguageSummary() {
+        String currentTag = securePrefs.getPreferredLanguage();
+        binding.tvLanguageValue.setText(
+                "en".equalsIgnoreCase(currentTag) ? R.string.language_english : R.string.language_vietnamese
+        );
+    }
+
+    private void showLanguagePickerDialog() {
+        String[] labels = new String[]{
+                getString(R.string.language_vietnamese),
+                getString(R.string.language_english)
+        };
+        String currentTag = securePrefs.getPreferredLanguage();
+        int checkedIndex = "en".equalsIgnoreCase(currentTag) ? 1 : 0;
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_language_dialog_title)
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
+                    String selectedTag = LANGUAGE_TAGS[which];
+                    securePrefs.setPreferredLanguage(selectedTag);
+                    updateLanguageSummary();
+                    AppCompatDelegate.setApplicationLocales(
+                            LocaleListCompat.forLanguageTags(selectedTag)
+                    );
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void openAvatarPicker() {
@@ -408,7 +391,6 @@ public class ProfileActivity extends AppCompatActivity {
                 avatarUploadManager.uploadCroppedAvatar(user.getUid(), square, new AvatarUploadManager.AvatarUploadCallback() {
                     @Override
                     public void onProgress(int percent) {
-                        // Hiển thị progress indeterminate
                     }
 
                     @Override
@@ -493,28 +475,28 @@ public class ProfileActivity extends AppCompatActivity {
 
     private void showMoreOptionsMenu(@NonNull View anchor) {
         PopupMenu popup = new PopupMenu(this, anchor);
-        popup.getMenu().add(0, 1, 0, R.string.profile_menu_share);
-        popup.getMenu().add(0, 2, 1, R.string.profile_menu_copy_uid);
-        popup.getMenu().add(0, 3, 2, R.string.profile_menu_block_list);
-        popup.getMenu().add(0, 4, 3, R.string.profile_menu_report);
+        popup.getMenu().add(0, 1, 0, R.string.group_create_title);
+        popup.getMenu().add(0, 2, 1, R.string.profile_menu_share);
+        popup.getMenu().add(0, 3, 2, R.string.profile_menu_copy_uid);
+        popup.getMenu().add(0, 4, 3, R.string.profile_menu_block_list);
         popup.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
             if (id == 1) {
-                shareProfile();
+                startActivity(new Intent(this, CreateGroupActivity.class));
                 return true;
             }
             if (id == 2) {
-                copyUidToClipboard();
+                shareProfile();
                 return true;
             }
             if (id == 3) {
-                Intent intent = new Intent(this, FriendsActivity.class);
-                intent.putExtra(FriendsActivity.EXTRA_INITIAL_TAB, FriendsActivity.TAB_BLOCKED);
-                startActivity(intent);
+                copyUidToClipboard();
                 return true;
             }
             if (id == 4) {
-                Snackbar.make(binding.getRoot(), R.string.profile_report_placeholder_toast, Snackbar.LENGTH_SHORT).show();
+                Intent intent = new Intent(this, FriendsActivity.class);
+                intent.putExtra(FriendsActivity.EXTRA_INITIAL_TAB, FriendsActivity.TAB_BLOCKED);
+                startActivity(intent);
                 return true;
             }
             return false;
@@ -540,5 +522,47 @@ public class ProfileActivity extends AppCompatActivity {
             clipboard.setPrimaryClip(ClipData.newPlainText("ProsumerChat UID", currentUid));
             Snackbar.make(binding.getRoot(), R.string.profile_uid_copied, Snackbar.LENGTH_SHORT).show();
         }
+    }
+
+    private void confirmAndLogout() {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.settings_logout_confirm_title)
+                .setMessage(R.string.settings_logout_confirm_message)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.settings_logout, (dialog, which) -> performLogout())
+                .show();
+    }
+
+    private void performLogout() {
+        SessionManager.getInstance(this).stopListening();
+        TypingIndicatorManager.getInstance().clearAllActiveTyping();
+
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        String sessionId = securePrefs.getCurrentSessionId();
+        if (user != null && sessionId != null && !sessionId.isEmpty()) {
+            FirebaseFirestore.getInstance()
+                    .collection(FirebaseAuthDataSource.COL_USERS)
+                    .document(user.getUid())
+                    .collection(FirebaseAuthDataSource.COL_SESSIONS)
+                    .document(sessionId)
+                    .delete();
+        }
+
+        FirebaseAuth.getInstance().signOut();
+        securePrefs.clearSession();
+        securePrefs.clearSessionState();
+
+        AppExecutors.getInstance().diskIO().execute(() -> {
+            try {
+                AppDatabase.getInstance(getApplicationContext()).clearAllTables();
+            } catch (Exception ignored) {
+            }
+            AppExecutors.getInstance().mainThread().execute(() -> {
+                Intent intent = new Intent(this, LoginActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+                finish();
+            });
+        });
     }
 }

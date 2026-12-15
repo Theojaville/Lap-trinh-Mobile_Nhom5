@@ -23,6 +23,7 @@
         <item name="colorErrorContainer">@color/md_theme_dark_error_container</item>
         <item name="colorOnErrorContainer">@color/md_theme_dark_on_error_container</item>
 
+        <item name="android:windowBackground">@color/otter_canvas</item>
         <item name="android:colorBackground">@color/md_theme_dark_background</item>
         <item name="colorOnBackground">@color/md_theme_dark_on_background</item>
         <item name="colorSurface">@color/md_theme_dark_surface</item>

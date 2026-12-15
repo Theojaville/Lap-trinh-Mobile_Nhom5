@@ -4,7 +4,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -72,17 +74,43 @@ public class AccountSettingsActivity extends AppCompatActivity {
         });
 
         avatarUploadManager = new AvatarUploadManager(this);
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
+        binding.btnBackAccount.setOnClickListener(v -> finish());
+        binding.btnCancelAccount.setOnClickListener(v -> finish());
 
-        binding.btnChangeAvatar.setOnClickListener(v ->
+        View.OnClickListener pickAvatarClick = v ->
                 pickAvatarLauncher.launch(new PickVisualMediaRequest.Builder()
                         .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
-                        .build())
-        );
+                        .build());
+        binding.btnChangeAvatar.setOnClickListener(pickAvatarClick);
+        binding.btnCameraBadge.setOnClickListener(pickAvatarClick);
+        binding.ivAccountAvatar.setOnClickListener(pickAvatarClick);
 
         binding.btnSaveAccount.setOnClickListener(v -> saveAccountProfile());
+        binding.btnSaveHeader.setOnClickListener(v -> saveAccountProfile());
+
+        binding.etAccountBio.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateBioCount(s != null ? s.length() : 0);
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        });
+        updateBioCount(0);
 
         loadAccountProfile();
+    }
+
+    private void updateBioCount(int length) {
+        if (binding != null) {
+            binding.tvBioCount.setText(getString(R.string.otter_bio_counter_format, length));
+        }
     }
 
     private void loadAccountProfile() {
@@ -317,6 +345,10 @@ public class AccountSettingsActivity extends AppCompatActivity {
         }
         binding.progressAccount.setVisibility(loading ? View.VISIBLE : View.GONE);
         binding.btnSaveAccount.setEnabled(!loading);
+        binding.btnSaveHeader.setEnabled(!loading);
         binding.btnChangeAvatar.setEnabled(!loading);
+        binding.btnCameraBadge.setEnabled(!loading);
+        binding.btnSaveAccount.setAlpha(loading ? 0.5f : 1.0f);
+        binding.btnSaveHeader.setAlpha(loading ? 0.5f : 1.0f);
     }
 }
