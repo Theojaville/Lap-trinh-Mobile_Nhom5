@@ -7,6 +7,8 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="prosumerchat_keyset_prefs.xml" />
     <exclude domain="sharedpref" path="prosumerchat_secure_prefs.xml" />
+    <exclude domain="sharedpref" path="prosumer_tink_keyset_prefs.xml" />
+    <exclude domain="sharedpref" path="prosumer_secure_data_prefs.xml" />
     <exclude domain="database" path="prosumerchat.db" />
     <exclude domain="database" path="prosumerchat.db-wal" />
     <exclude domain="database" path="prosumerchat.db-shm" />

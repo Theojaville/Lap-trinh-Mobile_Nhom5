@@ -188,6 +188,14 @@ public class OutboxWorker extends Worker {
                         messageDao.updateStatus(clientTempId, "FAILED");
                         continue;
                     }
+                    if (!CloudinaryConfig.isConfigured()) {
+                        // Thiếu CLOUDINARY_CLOUD_NAME/UPLOAD_PRESET: thử lại vô ích và sẽ chặn
+                        // mọi tin nhắn phía sau trong cùng hội thoại → đánh dấu FAILED ngay.
+                        Log.e(TAG, "Cloudinary chưa cấu hình (local.properties) — bỏ qua upload " + clientTempId);
+                        outboxDao.updateAttemptState(clientTempId, "FAILED", item.getRetryCount(), now, 0L);
+                        messageDao.updateStatus(clientTempId, "FAILED");
+                        continue;
+                    }
                     outboxDao.updateAttemptState(clientTempId, "IN_PROGRESS", item.getRetryCount(), now, item.getNextRetryAt());
                     messageDao.updateStatus(clientTempId, "UPLOADING");
 
@@ -228,6 +236,7 @@ public class OutboxWorker extends Worker {
                         }
                         messageDao.update(message);
                     } catch (Exception e) {
+                        Log.w(TAG, "Upload media failed for " + clientTempId, e);
                         int nextRetry = item.getRetryCount() + 1;
                         if (nextRetry >= MAX_RETRY_COUNT) {
                             outboxDao.updateAttemptState(clientTempId, "FAILED", nextRetry, now, 0L);
