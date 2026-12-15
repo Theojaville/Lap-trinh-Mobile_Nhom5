@@ -1,0 +1,437 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OTTER — Chat Thread (Light · Blue Gradient)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-navy': '#082B5B',
+        'brand-navy': '#073B70',
+        'electric-cyan': '#12C8E8',
+        'bright-cyan': '#19D5F0',
+        'pure-white': '#FFFFFF',
+        'pure-black': '#000000',
+        'accent-blue': '#219BF1',
+        'light-cyan': '#E7F9FD',
+        'soft-blue': '#F1F7FC',
+        'light-gray': '#F5F7FA',
+        'border-gray': '#E4EAF0',
+        'text-primary': '#15263D',
+        'text-secondary': '#7C8B9C',
+        'success-green': '#22B573',
+        'warning-yellow': '#FFC928',
+        'error-red': '#EF5350',
+        'light-primary': '#082B5B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#073B70',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#00687A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E7F9FD',
+        'light-on-secondary-container': '#082B5B',
+        'light-tertiary': '#302300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#4B3800',
+        'light-on-tertiary-container': '#FFDF95',
+        'light-error': '#EF5350',
+        'light-on-error': '#232323',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F5F7FA',
+        'light-on-background': '#15263D',
+        'light-surface': '#F5F7FA',
+        'light-surface-dim': '#E4EAF0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F7FC',
+        'light-surface-container': '#E4EAF0',
+        'light-surface-container-high': '#DCE4EC',
+        'light-surface-container-highest': '#D4DEE8',
+        'light-on-surface': '#15263D',
+        'light-surface-variant': '#E4EAF0',
+        'light-on-surface-variant': '#5A6A7E',
+        'light-outline': '#7C8B9C',
+        'light-outline-variant': '#E4EAF0',
+        'light-inverse-surface': '#082B5B',
+        'light-inverse-on-surface': '#FFFFFF',
+        'light-inverse-primary': '#19D5F0',
+        'dark-primary': '#19D5F0',
+        'dark-on-primary': '#082B5B',
+        'dark-primary-container': '#073B70',
+        'dark-on-primary-container': '#E7F9FD',
+        'dark-secondary': '#12C8E8',
+        'dark-on-secondary': '#082B5B',
+        'dark-secondary-container': '#004D5A',
+        'dark-on-secondary-container': '#E7F9FD',
+        'dark-tertiary': '#FFC928',
+        'dark-on-tertiary': '#3E2E00',
+        'dark-tertiary-container': '#4B3800',
+        'dark-on-tertiary-container': '#FFDF95',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1524',
+        'dark-on-background': '#F1F7FC',
+        'dark-surface': '#0B1524',
+        'dark-surface-dim': '#08101C',
+        'dark-surface-bright': '#1A2B44',
+        'dark-surface-container-lowest': '#08101C',
+        'dark-surface-container-low': '#101E33',
+        'dark-surface-container': '#15263D',
+        'dark-surface-container-high': '#1E324D',
+        'dark-surface-container-highest': '#283E5C',
+        'dark-on-surface': '#F1F7FC',
+        'dark-surface-variant': '#283E5C',
+        'dark-on-surface-variant': '#B6C4D4',
+        'dark-outline': '#7C8B9C',
+        'dark-outline-variant': '#283E5C',
+        'dark-inverse-surface': '#F1F7FC',
+        'dark-inverse-on-surface': '#15263D',
+        'dark-inverse-primary': '#073B70',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Red Hat Text"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Red+Hat+Text:wght@500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .surface-canvas {
+      background-color: #F7F7F8;
+    }
+    .btn-rim {
+      border: 1.5px solid transparent;
+      background:
+        linear-gradient(#F0F0F2, #F0F0F2) padding-box,
+        conic-gradient(
+          from 0deg,
+          rgba(0, 0, 0, 0.03) 0deg,
+          rgba(0, 0, 0, 0.28) 45deg,
+          rgba(0, 0, 0, 0.03) 90deg,
+          rgba(0, 0, 0, 0.03) 180deg,
+          rgba(0, 0, 0, 0.28) 225deg,
+          rgba(0, 0, 0, 0.03) 270deg,
+          rgba(0, 0, 0, 0.03) 360deg
+        ) border-box;
+      box-shadow:
+        inset -0.75px 0.75px 0 rgba(255, 255, 255, 0.85),
+        inset 0.75px -0.75px 0 rgba(255, 255, 255, 0.85),
+        0 1px 2px rgba(0, 0, 0, 0.05);
+      color: #1C1C1E;
+    }
+    .btn-rim:hover {
+      background:
+        linear-gradient(#E6E6EA, #E6E6EA) padding-box,
+        conic-gradient(
+          from 0deg,
+          rgba(0, 0, 0, 0.05) 0deg,
+          rgba(0, 0, 0, 0.36) 45deg,
+          rgba(0, 0, 0, 0.05) 90deg,
+          rgba(0, 0, 0, 0.05) 180deg,
+          rgba(0, 0, 0, 0.36) 225deg,
+          rgba(0, 0, 0, 0.05) 270deg,
+          rgba(0, 0, 0, 0.05) 360deg
+        ) border-box;
+    }
+    .btn-rim-primary {
+      border: 1.5px solid transparent;
+      background:
+        linear-gradient(#219BF1, #219BF1) padding-box,
+        conic-gradient(
+          from 0deg,
+          rgba(255, 255, 255, 0.12) 0deg,
+          rgba(255, 255, 255, 0.72) 45deg,
+          rgba(255, 255, 255, 0.12) 90deg,
+          rgba(255, 255, 255, 0.12) 180deg,
+          rgba(255, 255, 255, 0.72) 225deg,
+          rgba(255, 255, 255, 0.12) 270deg,
+          rgba(255, 255, 255, 0.12) 360deg
+        ) border-box;
+      box-shadow:
+        inset -0.75px 0.75px 0 rgba(255, 255, 255, 0.30),
+        inset 0.75px -0.75px 0 rgba(255, 255, 255, 0.30);
+      color: #FFFFFF;
+    }
+    .bubble-incoming {
+      background-color: #E9E9EB;
+      border: 1px solid rgba(0, 0, 0, 0.10);
+      color: #1C1C1E;
+    }
+    .pill-flat {
+      background-color: #F0F0F2;
+      color: #1C1C1E;
+    }
+    .pill-flat:hover {
+      background-color: #E6E6EA;
+    }
+    .input-rim {
+      border: 1.5px solid transparent;
+      background:
+        linear-gradient(#F0F0F2, #F0F0F2) padding-box,
+        radial-gradient(38px 38px at 100% 0%, rgba(0, 0, 0, 0.30) 0%, rgba(0, 0, 0, 0.10) 48%, rgba(0, 0, 0, 0) 100%) border-box,
+        radial-gradient(38px 38px at 0% 100%, rgba(0, 0, 0, 0.30) 0%, rgba(0, 0, 0, 0.10) 48%, rgba(0, 0, 0, 0) 100%) border-box,
+        linear-gradient(rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.03)) border-box;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+      color: #1C1C1E;
+    }
+  </style>
+</head>
+<body class="surface-canvas text-pure-black font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto surface-canvas flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Light Chat Header -->
+    <header class="sticky top-0 z-20 surface-canvas border-b border-pure-black/10 px-gutter-sm py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm min-w-0">
+        <!-- COMPONENT: button-icon-blue-gradient -->
+        <button data-component-id="button-icon-blue-gradient" data-component-type="button" data-component-variant="icon-blue-gradient" type="button" aria-label="Back to chats" class="btn-rim inline-flex items-center justify-center w-10 h-10 rounded-full text-pure-black transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue shrink-0">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_back</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-md min-w-0">
+          <div class="relative shrink-0">
+            <div data-component-id="avatar-initials-blue-gradient" data-component-type="avatar" data-component-variant="initials-blue-gradient" role="img" aria-label="Liam Patel avatar" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-pure-black/5 border border-pure-black/15 text-pure-black font-label text-label-lg">
+              <span data-design-text-token="label-lg">LP</span>
+            </div>
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Online now" class="absolute bottom-0 right-0 inline-block w-2.5 h-2.5 rounded-full bg-accent-blue border-2 border-pure-white"></span>
+          </div>
+          <div class="flex flex-col min-w-0">
+            <h1 class="font-headline text-title-md text-pure-black" data-design-text-token="title-md">Liam Patel</h1>
+            <span class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-pure-black/60" data-design-text-token="label-sm"><span class="w-1.5 h-1.5 rounded-full bg-accent-blue" aria-hidden="true"></span>Online</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-xs shrink-0">
+        <!-- COMPONENT: button-icon-blue-gradient -->
+        <button data-component-id="button-icon-blue-gradient" data-component-type="button" data-component-variant="icon-blue-gradient" type="button" aria-label="Voice call" class="btn-rim inline-flex items-center justify-center w-10 h-10 rounded-full text-pure-black transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">call</span>
+        </button>
+        <!-- COMPONENT: button-icon-blue-gradient -->
+        <button data-component-id="button-icon-blue-gradient" data-component-type="button" data-component-variant="icon-blue-gradient" type="button" aria-label="Conversation options" class="btn-rim inline-flex items-center justify-center w-10 h-10 rounded-full text-pure-black transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">more_vert</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Message Stream -->
+    <main id="message-stream" class="flex-1 px-page-margin py-gutter-lg flex flex-col gap-gutter-md" aria-label="Message history">
+
+      <!-- Profile Intro Pill, Date Divider & Encryption Notice -->
+      <div class="flex flex-col items-center gap-gutter-sm py-gutter-xs">
+        <button type="button" class="pill-flat rounded-full px-gutter-lg py-gutter-xs font-label text-label-lg font-medium transition-colors duration-state-change">
+          <span data-design-text-token="label-lg">View profile</span>
+        </button>
+        <span class="pill-flat font-mono text-mono-sm text-pure-black/60 px-gutter-md py-gutter-xs rounded-full" data-design-text-token="mono-sm">Today</span>
+        <div class="flex items-center gap-gutter-xs text-pure-black/60">
+          <span class="material-symbols-outlined text-body-sm" aria-hidden="true">lock</span>
+          <span class="font-body text-body-sm" data-design-text-token="body-sm">End-to-end encrypted</span>
+        </div>
+      </div>
+
+      <!-- Incoming Message 1 -->
+      <div class="flex flex-col items-start gap-gutter-xs max-w-xs">
+        <div class="bubble-incoming rounded-xl rounded-bl-sm px-gutter-lg py-gutter-md">
+          <p class="font-body text-body-md text-pretty" data-design-text-token="body-md">Hey, did you get a chance to review the updated OTTER spec?</p>
+        </div>
+        <span class="font-mono text-mono-sm text-pure-black/60 tabular-nums px-gutter-xs" data-design-text-token="mono-sm">9:14 AM</span>
+      </div>
+
+      <!-- Outgoing Message 1 -->
+      <div class="flex flex-col items-end gap-gutter-xs self-end max-w-xs">
+        <div class="rounded-xl rounded-br-sm bg-accent-blue text-pure-white px-gutter-lg py-gutter-md">
+          <p class="font-body text-body-md text-pretty" data-design-text-token="body-md">Yes, just finished! The light mode with pure white, black, and blue feels super sharp.</p>
+        </div>
+        <div class="flex items-center gap-gutter-xs px-gutter-xs">
+          <span class="font-mono text-mono-sm text-pure-black/60 tabular-nums" data-design-text-token="mono-sm">9:18 AM</span>
+          <span class="material-symbols-outlined text-body-sm text-accent-blue" aria-label="Read">done_all</span>
+        </div>
+      </div>
+
+      <!-- Incoming Message 2: Encrypted Voice Note -->
+      <div class="flex flex-col items-start gap-gutter-xs max-w-xs">
+        <div class="bubble-incoming rounded-xl rounded-bl-sm px-gutter-md py-gutter-md flex items-center gap-gutter-md w-64">
+          <button type="button" aria-label="Play voice note" class="btn-rim-primary text-pure-white inline-flex items-center justify-center w-9 h-9 rounded-full shrink-0 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+          </button>
+          <div class="flex-1 flex items-center gap-gutter-xs h-6" aria-hidden="true">
+            <span class="w-1 h-2 rounded-full bg-accent-blue"></span>
+            <span class="w-1 h-4 rounded-full bg-accent-blue"></span>
+            <span class="w-1 h-5 rounded-full bg-accent-blue"></span>
+            <span class="w-1 h-3 rounded-full bg-accent-blue"></span>
+            <span class="w-1 h-6 rounded-full bg-pure-black"></span>
+            <span class="w-1 h-4 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-3 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-5 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-2 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-4 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-3 rounded-full bg-pure-black/20"></span>
+            <span class="w-1 h-2 rounded-full bg-pure-black/20"></span>
+          </div>
+          <span class="font-mono text-mono-sm text-pure-black/60 tabular-nums shrink-0" data-design-text-token="mono-sm">0:24</span>
+        </div>
+        <div class="bubble-incoming rounded-xl rounded-bl-sm px-gutter-lg py-gutter-md">
+          <p class="font-body text-body-md text-pretty" data-design-text-token="body-md">Sent over the encrypted voice note.</p>
+        </div>
+        <span class="font-mono text-mono-sm text-pure-black/60 tabular-nums px-gutter-xs" data-design-text-token="mono-sm">9:28 AM</span>
+      </div>
+
+      <!-- Outgoing Message 2 + Scroll Down Button -->
+      <div class="flex flex-col items-end gap-gutter-xs self-end max-w-xs">
+        <div class="rounded-xl rounded-br-sm bg-accent-blue text-pure-white px-gutter-lg py-gutter-md">
+          <p class="font-body text-body-md text-pretty" data-design-text-token="body-md">Got it—listening now and will share notes before 10.</p>
+        </div>
+        <div class="flex items-center justify-between w-full gap-gutter-md pt-gutter-xs">
+          <div class="flex items-center gap-gutter-xs px-gutter-xs">
+            <span class="font-mono text-mono-sm text-pure-black/60 tabular-nums" data-design-text-token="mono-sm">9:30 AM</span>
+            <span class="material-symbols-outlined text-body-sm text-accent-blue" aria-label="Read">done_all</span>
+          </div>
+          <button type="button" aria-label="Scroll to latest message" class="btn-rim inline-flex items-center justify-center w-9 h-9 rounded-full transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_downward</span>
+          </button>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- Minimalist Light Message Composer -->
+    <footer class="sticky bottom-0 z-20 surface-canvas border-t border-pure-black/10 px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
+      <!-- Quick Reply Chips -->
+      <div class="flex items-center gap-gutter-sm" aria-label="Quick replies">
+        <button type="button" data-quick-reply="Sounds good!" class="pill-flat rounded-full px-gutter-md py-gutter-xs font-label text-label-lg font-medium shrink-0 transition-colors duration-state-change">
+          <span data-design-text-token="label-lg">Sounds good!</span>
+        </button>
+        <button type="button" data-quick-reply="On my way" class="pill-flat rounded-full px-gutter-md py-gutter-xs font-label text-label-lg font-medium shrink-0 transition-colors duration-state-change">
+          <span data-design-text-token="label-lg">On my way</span>
+        </button>
+        <button type="button" data-quick-reply="Got it" class="pill-flat rounded-full px-gutter-md py-gutter-xs font-label text-label-lg font-medium shrink-0 transition-colors duration-state-change">
+          <span data-design-text-token="label-lg">Got it</span>
+        </button>
+      </div>
+      <form id="composer-form" class="flex items-center gap-gutter-sm">
+        <!-- COMPONENT: button-icon-blue-gradient -->
+        <button data-component-id="button-icon-blue-gradient" data-component-type="button" data-component-variant="icon-blue-gradient" type="button" aria-label="Attach file" class="btn-rim inline-flex items-center justify-center w-10 h-10 rounded-full transition-colors duration-state-change shrink-0">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">add</span>
+        </button>
+
+        <div class="input-rim flex-1 flex items-center rounded-full px-gutter-lg py-gutter-sm focus-within:ring-1 focus-within:ring-accent-blue transition-colors duration-state-change">
+          <input id="message-input" type="text" aria-label="Write a message" placeholder="Message..." class="w-full bg-transparent border-0 p-0 font-body text-body-md text-pure-black placeholder:text-pure-black/50 focus:ring-0 focus:outline-none">
+        </div>
+
+        <!-- COMPONENT: button-icon-flat-primary -->
+        <button data-component-id="button-icon-flat-primary" data-component-type="button" data-component-variant="icon-flat-primary" type="submit" aria-label="Send message" class="bg-accent-blue hover:bg-accent-blue/90 text-pure-white inline-flex items-center justify-center w-10 h-10 rounded-full transition-colors duration-state-change shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_upward</span>
+        </button>
+      </form>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('composer-form');
+      const input = document.getElementById('message-input');
+      const stream = document.getElementById('message-stream');
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = (input.value || '').trim();
+        if (!text) return;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'flex flex-col items-end gap-gutter-xs self-end max-w-xs';
+
+        const bubble = document.createElement('div');
+        bubble.className = 'rounded-lg rounded-br-sm bg-accent-blue text-pure-white px-gutter-lg py-gutter-md';
+
+        const p = document.createElement('p');
+        p.className = 'font-body text-body-md text-pretty';
+        p.setAttribute('data-design-text-token', 'body-md');
+        p.textContent = text;
+
+        bubble.appendChild(p);
+        wrapper.appendChild(bubble);
+
+        const meta = document.createElement('div');
+        meta.className = 'flex items-center gap-gutter-xs px-gutter-xs';
+        meta.innerHTML = '<span class="font-mono text-mono-sm text-pure-black/60 tabular-nums" data-design-text-token="mono-sm">Just now</span><span class="material-symbols-outlined text-body-sm text-pure-black/60" aria-label="Sent">done</span>';
+        wrapper.appendChild(meta);
+
+        stream.appendChild(wrapper);
+        input.value = '';
+        wrapper.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      });
+    })();
+  </script>
+
+
+</body></html>

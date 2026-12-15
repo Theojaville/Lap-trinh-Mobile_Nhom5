@@ -3,8 +3,8 @@
 **Dự án:** ProsumerChat (Lập trình Mobile — Nhóm 5)  
 **Phân hệ phụ trách:** Dev B (Phú Sỹ) — Mạng lưới Bạn bè, Tìm kiếm người dùng, Realtime Presence & Typing Indicator  
 **Tài liệu tham chiếu:** `SRS_AppMobile_v2.4.md` (Phân hệ 2 `FR-02`, một phần Phân hệ 3 `FR-03.05`)  
-**Cập nhật:** 07/12/2026  
-**Nhánh làm việc:** `feat/dev-b/presence-typing-public-profile` *(dựa trên nền hợp nhất A+B+C+D commit `49abc82`)*
+**Cập nhật:** 13/12/2026 (đồng bộ với code tại commit `b2b22d3`)  
+**Nhánh làm việc:** `feat/dev-b/full-code` *(trước đó `feat/dev-b/presence-typing-public-profile`, nền hợp nhất A+B+C+D commit `49abc82`)*
 
 ---
 
@@ -12,14 +12,16 @@
 
 | Mã SRS | Chức năng | Ưu tiên | Trạng thái | Tiến độ | Ghi chú |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| **FR-02.01** | Tìm kiếm người dùng theo tiền tố & Fuzzy tiếng Việt | Must-Have | Hoàn thành | 100% | Debounce 300ms, `startAt/endAt` Firestore + Fuzzy Damerau-Levenshtein (gõ `dunh` → Đinh/Định/Dung/Dũng), chặn tài khoản chưa xác minh email |
-| **FR-02.02** | Quản lý Danh bạ, Lời mời & Đã chặn | Must-Have | Hoàn thành | 95% | Đủ 3 tab (**Bạn bè**, **Lời mời**, **Đã chặn & Bỏ chặn**), hiển thị Biệt danh, lọc tiếng Việt không dấu/Fuzzy, Room SSOT; còn nối nút *Nhắn tin* sang Dev C |
-| **FR-02.03** | Xem Hồ sơ người khác (`PublicProfileActivity`) | Must-Have | Hoàn thành | 95% | Mở từ Danh bạ/Tìm kiếm/Lời mời; Avatar phóng to, Biệt danh, Nhóm chung, Shared Media, nút kết bạn thích ứng, Chặn, Báo cáo `/reports`, lọc quyền riêng tư; còn nối nút *Nhắn tin* & click từ toolbar chat Dev C |
-| **FR-02.04** | Trạng thái hiện diện Realtime (RTDB Presence) | Should-Have | Hoàn thành | 90% | Đã xong `.info/connected`, `onDisconnect()`, hiển thị trên `FriendAdapter` & `PublicProfileActivity`; chờ gắn `ChatListAdapter` (Dev C) & lọc `privacy` trên `FriendAdapter` (Dev A) |
+| **FR-02.01** | Tìm kiếm người dùng theo tiền tố & Fuzzy tiếng Việt | Must-Have | Hoàn thành | 100% | Debounce 300ms, `startAt/endAt` Firestore + Fuzzy Damerau-Levenshtein (gõ `dunh` → Đinh/Định/Dung/Dũng), chặn tài khoản chưa xác minh email; tìm theo SĐT đầy đủ (khớp chính xác `phoneNumber`, tôn trọng `privacy.allowFindByPhone`) |
+| **FR-02.02** | Quản lý Danh bạ, Lời mời & Đã chặn | Must-Have | Hoàn thành | 100% | Đủ 3 tab (**Bạn bè**, **Lời mời**, **Đã chặn & Bỏ chặn**), Biệt danh, lọc tiếng Việt không dấu/Fuzzy, Room SSOT; nút *Nhắn tin* đã mở chat 1-1 thật (`FriendViewModel.openDirectChat`); rule `DIRECT` bắt buộc đã kết bạn |
+| **FR-02.03** | Xem Hồ sơ người khác (`PublicProfileActivity`) | Must-Have | Hoàn thành | 100% | Mở từ Danh bạ/Tìm kiếm/Lời mời/màn chat; Avatar phóng to, Biệt danh, Nhóm chung, Shared Media, nút kết bạn thích ứng, *Nhắn tin* thật (`PublicProfileViewModel.openDirectChat`), Chặn, Báo cáo `/reports`, lọc quyền riêng tư |
+| **FR-02.04** | Trạng thái hiện diện Realtime (RTDB Presence) | Should-Have | Hoàn thành | 100% | `.info/connected`, `onDisconnect()`; hiển thị trên `FriendAdapter`, `PublicProfileActivity`, `ChatListAdapter` và toolbar `ChatDetailFragment`; lọc `privacy.lastSeen` qua `FriendAdapter.setPrivacyState` |
 | **FR-03.05** | Trạng thái Đang gõ phím (RTDB Typing Indicator) | Should-Have | Hoàn thành | 100% | Đã gắn hoàn chỉnh `TypingIndicatorManager` vào `ChatDetailViewModel` & `ChatDetailFragment` |
-| **Infra** | Tích hợp Merge A+B+C+D & sửa SQLCipher/Gradle | Bắt buộc | Hoàn thành | 100% | Thống nhất khởi tạo SQLCipher/Tink ở `ChatRepository`/`Outbox`, bỏ `org.gradle.java.home` cứng |
+| **FR-04.01/02** | Nhóm chat, RBAC 3 cấp, Announcement Mode, Ghim tin | Must-Have | Hoàn thành | 100% | `CreateGroupActivity`, `GroupInfoActivity`, `GroupRbacPolicy` + `GroupRbacPolicyTest` |
+| **Tin nhắn nâng cao** | Reply, Reactions, Forward, Edit, Recall | Should-Have | Chưa làm | 0% | Các hàm trong `ChatRepository` vẫn ném `UnsupportedOperationException` (gắn nhãn TODO Dev B) |
+| **Infra** | Merge A+B+C+D, SQLCipher/Gradle, Room hợp nhất v8 | Bắt buộc | Hoàn thành | 100% | Thống nhất SQLCipher/Tink; `AppDatabase` duy nhất v8 (`MIGRATION_1_2` → `MIGRATION_7_8`) |
 
-**Ước tính tổng tiến độ phần việc Dev B:** **~96%** (đã hoàn tất **100% toàn bộ hạng mục độc lập** của Dev B; phần còn lại là các điểm nối sang Dev C / Dev A và deploy Security Rules).
+**Ước tính tổng tiến độ phần việc Dev B:** **~90%** (các điểm nối với Dev C / Dev A đã xong; còn nhóm thao tác tin nhắn Reply/Reaction/Forward/Edit/Recall và deploy Security Rules).
 
 ---
 
@@ -97,13 +99,18 @@
 - `/friendships/{pairId}`: chỉ 2 thành viên trong `users` được đọc; tạo mới bắt buộc `requesterId == request.auth.uid`; cập nhật chấp nhận chỉ `receiverId`, chặn bắt buộc `blockedBy == request.auth.uid`; xóa khi đang `BLOCKED` chỉ cho phép `blockedBy == request.auth.uid`.
 - `/users/{uid}/contacts/{targetUid}`: chỉ chính chủ (`isOwner(uid)`) được đọc/ghi biệt danh.
 - `/reports/{reportId}`: người dùng đã đăng nhập chỉ được `create` báo cáo người khác (`reportedUid != request.auth.uid`, `reason.size() > 0`), cấm `read/update/delete`.
+- `/chats/{chatId}` (`type == 'DIRECT'`): đúng 2 thành viên khác nhau, `chatId == minUid_maxUid`, người tạo nằm trong cặp và `/friendships/{chatId}` ở trạng thái đã kết bạn.
 
 ### 3.2. Firebase Realtime Database (`database.rules.json`)
 - `/presence/$uid`: `auth != null` được đọc; chỉ chính chủ (`auth.uid === $uid`) được ghi đúng kiểu `online`, `state`, `lastSeen`.
 - `/typing/$chatId/$uid`: `auth != null` được đọc; chỉ chính chủ (`auth.uid === $uid`) được ghi/xóa đúng kiểu `isTyping`, `updatedAt`.
 
-### 3.3. Room Database cục bộ (`AppDatabase` v4)
+
+### 3.3. Room Database cục bộ (`AppDatabase` v8 — hợp nhất duy nhất tại `data/local/room`)
 - Bảng `friends` (`FriendEntity` + `FriendDao`, `MIGRATION_3_4`): không cần tăng version DB khi bổ sung `STATUS_BLOCKED_BY_OTHER` và `getBlockedUsers()`.
+- `MIGRATION_4_5`: `chat_members`, `pinned_messages` (Phân hệ 4).
+- `MIGRATION_5_6`: cột media trên `messages` (`type`, `mediaId`, `mediaUrl`, `thumbnailBase64`…) + `MediaCacheEntity`.
+- `MIGRATION_6_7`: `chat_tags` + `ChatTagCrossRef` (gắn nhãn hội thoại); `MIGRATION_7_8`: `chats.mutedUntil` (tắt thông báo).
 
 ---
 
@@ -113,13 +120,47 @@
   - `app/src/test/java/com/prosumerchat/app/data/remote/firebase/FriendshipMapperTest.java` — kiểm thử chuẩn hóa tiền tố, ánh xạ 2 chiều `/friendships`, phân biệt chiều chặn (`STATUS_BLOCKED` vs `STATUS_BLOCKED_BY_OTHER`), bỏ dấu tiếng Việt (`stripVietnameseDiacritics`), lọc theo biệt danh và **Fuzzy Search (`dunh` → Đinh/Định/Dung/Dũng)**.
   - `app/src/test/java/com/prosumerchat/app/data/remote/firebase/PresenceTypingPolicyTest.java` — kiểm thử throttle 2s, parse Online/Offline, lọc user đang gõ và stale window 10s.
   - `app/src/test/java/com/prosumerchat/app/data/remote/firebase/PublicProfilePolicyTest.java` — kiểm thử chuẩn hóa/ưu tiên biệt danh, lọc quyền riêng tư `EVERYONE`/`FRIENDS`/`NOBODY`, validation lý do báo cáo và `buildDirectChatId`.
+  - `GroupRbacPolicyTest.java` — kiểm thử phân quyền 3 cấp, Announcement Mode và giới hạn ghim tin.
+- **Toàn dự án:** 13 test suite (theo `NewFeature.md`: 52 test case pass). **Cần chạy lại `.\gradlew.bat testDebugUnitTest` sau commit `b2b22d3`** (Room v8) để xác nhận.
 
 ---
 
 ## 5. HẠNG MỤC CÒN LẠI (TÍCH HỢP LIÊN PHÂN HỆ)
 
-1. **Nối nút "Nhắn tin" thật sang Dev C:** thay `openChatPlaceholder()` trong `FriendListFragment` và `PublicProfileActivity` bằng tạo/mở phòng chat 1-1 thật trên `MainActivity` / `ChatDetailFragment`.
-2. **Hiển thị Online & mở `PublicProfileActivity` trong màn Chat (Dev C):** gắn chấm xanh Online lên `ChatListAdapter`, hiển thị Online/Last seen và click mở hồ sơ trên toolbar `ChatDetailFragment`.
-3. **Rule kết bạn khi tạo chat 1-1 (`FR-02.02`):** bổ sung điều kiện kiểm tra `/friendships/{chatId}` có `status == 'ACCEPTED'` khi tạo chat `DIRECT` trong `firestore.rules`.
-4. **Quyền riêng tư trên `FriendAdapter` (`FR-07.04`):** đồng bộ đọc cờ `privacy.lastSeen` cùng màn Settings của Dev A.
-5. **Deploy Security Rules:** publish `firestore.rules` và `database.rules.json` lên Firebase Console trước khi test 2 máy thật.
+> **Đã xong (xác nhận trong code tại commit `b2b22d3`):** nút "Nhắn tin" thật, presence trên `ChatListAdapter` & toolbar `ChatDetailFragment`, rule `DIRECT` bắt buộc kết bạn, lọc `privacy.lastSeen` trên `FriendAdapter`.
+
+1. ~~**Tìm & kết bạn bằng số điện thoại (Rubric):**~~ Đã xong 15/12/2026 — `FriendshipMapper.toPhoneSearchKey` + truy vấn khớp chính xác trong `FriendDataSource.searchUsersByPrefix()`; test `FriendshipMapperTest.toPhoneSearchKey_normalizesPhonesAndRejectsOtherQueries`.
+2. **Thao tác tin nhắn:** hiện thực Reply, Reactions, Forward, Edit, Recall trong `ChatRepository` (đang `UnsupportedOperationException`).
+3. **Deploy Security Rules:** publish `firestore.rules` và `database.rules.json` lên Firebase Console trước khi test 2 máy thật.
+4. **Chạy lại toàn bộ Unit Test** sau khi hợp nhất Room v8.
+
+---
+
+## 6. ĐỀ XUẤT NÂNG CAO (CÔNG NGHỆ & HIỆU NĂNG / BẢO MẬT & RIÊNG TƯ)
+
+### 6.1. Nâng cao về Công nghệ & Hiệu năng
+1. **Tích hợp End-to-End (Dev B ↔ Dev C):**
+   - Nối nút **"Nhắn tin"** từ `FriendListFragment` & `PublicProfileActivity` sang tạo/mở trực tiếp `ChatDetailFragment` (1-1).
+   - Gắn chấm xanh Online (`PresenceRepository`) lên `ChatListAdapter` và hiển thị Online/Last seen + click mở `PublicProfileActivity` ngay trên toolbar `ChatDetailFragment`.
+2. **Adaptive Foldable / Tablet nâng cao (`androidx.window:window-java`):**
+   - Nhận diện góc gập bản lề (**Table-top / Book posture**) trên thiết bị gập để tự động căn chỉnh `SlidingPaneLayout` và khung xem trước media.
+3. **Tìm kiếm tin nhắn toàn cục với SQLite FTS4 trên Room:**
+   - Bổ sung bảng ảo `@Fts4` ánh xạ `MessageEntity` trong Room (nằm trong DB mã hóa SQLCipher) để tìm kiếm tức thì hàng chục nghìn tin nhắn đã đồng bộ thay vì `LIKE` tuần tự.
+4. **Thông báo đẩy khi đóng app hoàn toàn (FCM + Deep Link):**
+   - Hoàn thiện `FirebaseMessagingService` lưu `fcmToken` vào `/users/{uid}/sessions/{sessionId}`, kèm `PendingIntent` mở thẳng đúng `chatId` (ẩn nội dung preview khi `isSecureMode = true`).
+5. **Giám sát hiệu năng & rò rỉ bộ nhớ:**
+   - Gắn `LeakCanary` (debug build) để phát hiện memory leak ở `SnapshotListener` / `Adapter`, kết hợp `Firebase Crashlytics` duy trì tỷ lệ Crash-free > 99.5%.
+
+### 6.2. Nâng cao về Bảo mật & Quyền riêng tư
+1. **Hội thoại Mật — Mã hóa Đầu cuối E2EE (`FR-07.02`, Google Tink Java):**
+   - Sinh cặp khóa **X25519** (khóa riêng bọc bởi Android Keystore qua `Google Tink`, khóa công khai đăng lên `/users/{uid}/device_keys/{deviceId}`).
+   - Dẫn xuất khóa phiên `HKDF-SHA256(ECDH(sk_A, pk_B), salt = chatId)` và mã hóa nội dung + tệp bằng **AES-256-GCM** (IV 12-byte ngẫu nhiên); bổ sung màn hình **Safety Number / QR Fingerprint** đối chiếu khóa công khai.
+2. **Cưỡng chế quan hệ Bạn bè & Chặn trong `firestore.rules`:**
+   - Bổ sung rule cho `/chats/{chatId}` (`type == 'DIRECT'`): chỉ cho phép tạo hoặc gửi tin khi `/friendships/{chatId}` có `status == 'ACCEPTED'` (không bị `BLOCKED`).
+3. **Tin nhắn Tự hủy (`FR-07.05`, Disappearing Messages):**
+   - Cho phép đặt thời gian tự hủy theo từng hội thoại (`10 giây`, `1 giờ`, `24 giờ`, `7 ngày`), đếm từ lúc `SEEN`, dùng `WorkManager` định kỳ dọn tin hết hạn trên cả Room DB và Firestore.
+4. **Quyền riêng tư đối xứng & App Check (`FR-07.04`):**
+   - Đồng bộ cờ `privacy.lastSeen` lên `FriendAdapter` và `ChatListAdapter`; áp dụng nguyên tắc đối xứng cho trạng thái *Đã xem (Seen)*.
+   - Bật **Firebase App Check (Play Integrity)** chống gọi API trái phép ngoài app chính thức.
+5. **Khóa Sinh trắc học theo thời gian chờ (`FR-07.03`, `BiometricPrompt`):**
+   - Mở rộng khóa vân tay/khuôn mặt theo timeout (*Ngay lập tức / 1 phút / 5 phút* khi đưa app xuống nền) và bật `FLAG_SECURE` che màn hình trong Recent Apps khi app đang khóa.
