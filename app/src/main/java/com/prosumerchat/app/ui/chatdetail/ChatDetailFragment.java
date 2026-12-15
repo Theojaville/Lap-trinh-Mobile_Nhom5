@@ -60,6 +60,7 @@ import com.prosumerchat.app.media.voice.WaveformCodec;
 import com.prosumerchat.app.databinding.FragmentChatDetailBinding;
 import com.prosumerchat.app.media.cache.MediaCacheManager;
 import com.prosumerchat.app.ui.chat.ImageViewerActivity;
+import com.prosumerchat.app.ui.common.OtterRimDrawable;
 import com.prosumerchat.app.ui.friends.PublicProfileActivity;
 import com.prosumerchat.app.ui.group.GroupInfoActivity;
 import com.prosumerchat.app.ui.main.MainActivity;
@@ -96,7 +97,6 @@ public class ChatDetailFragment extends Fragment {
     private FragmentChatDetailBinding binding;
     private ChatDetailViewModel viewModel;
     private MessageAdapter messageAdapter;
-    private ChatIntroAdapter introAdapter;
     private boolean quickRepliesAllowed = true;
     private LinearLayoutManager layoutManager;
 
@@ -269,7 +269,6 @@ public class ChatDetailFragment extends Fragment {
         setupSearchBar();
         setupRecyclerView();
         setupInputBar();
-        setupQuickReplies();
         observeViewModel();
 
         viewModel.initChat(chatId);
@@ -292,9 +291,18 @@ public class ChatDetailFragment extends Fragment {
     }
 
     private void setupToolbar() {
-        String initialTitle = !TextUtils.isEmpty(chatTitle) ? chatTitle : (chatId != null ? chatId : "");
-        binding.tvChatHeaderTitle.setText(initialTitle);
-        renderHeaderAvatar(initialTitle, null);
+        String initialTitle = !TextUtils.isEmpty(chatTitle) ? chatTitle : chatId;
+        bindHeaderIdentity(initialTitle, null);
+
+        Context ctx = requireContext();
+        binding.btnChatBack.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
+        binding.btnChatCall.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
+        binding.btnChatMore.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
+        binding.btnScrollToBottom.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
 
         boolean isTwoPane = getResources().getConfiguration().screenWidthDp >= 600;
         if (isTwoPane) {
@@ -314,41 +322,43 @@ public class ChatDetailFragment extends Fragment {
             });
         }
 
-        binding.btnChatHeaderMore.setOnClickListener(this::showHeaderMenu);
+        binding.layoutChatHeaderInfo.setOnClickListener(v -> openChatInfo());
+        binding.btnEmptyViewProfile.setOnClickListener(v -> openChatInfo());
+        binding.btnChatCall.setOnClickListener(v -> {
+            if (!CALL_FEATURE_AVAILABLE && binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.chat_header_call, Snackbar.LENGTH_SHORT).show();
+            }
+        });
+        binding.btnChatMore.setOnClickListener(this::showHeaderMenu);
     }
 
-    private void renderHeaderAvatar(@Nullable String title, @Nullable String avatarUrl) {
+    private void bindHeaderIdentity(@Nullable String title, @Nullable String avatarUrl) {
         if (binding == null) {
             return;
         }
-        binding.tvHeaderAvatarInitials.setText(extractHeaderInitials(title));
-        if (!TextUtils.isEmpty(avatarUrl) && isAdded()) {
-            binding.ivHeaderAvatar.setVisibility(View.VISIBLE);
-            Glide.with(this)
+        String safeTitle = !TextUtils.isEmpty(title) ? title.trim() : "";
+        binding.tvChatHeaderTitle.setText(safeTitle);
+        if (!TextUtils.isEmpty(avatarUrl)) {
+            binding.tvChatHeaderInitials.setVisibility(View.GONE);
+            binding.ivChatHeaderAvatar.setVisibility(View.VISIBLE);
+            Glide.with(binding.ivChatHeaderAvatar)
                     .load(avatarUrl)
                     .circleCrop()
-                    .into(binding.ivHeaderAvatar);
+                    .into(binding.ivChatHeaderAvatar);
         } else {
-            binding.ivHeaderAvatar.setVisibility(View.GONE);
+            binding.ivChatHeaderAvatar.setVisibility(View.GONE);
+            binding.tvChatHeaderInitials.setVisibility(View.VISIBLE);
+            String initials = "?";
+            if (!safeTitle.isEmpty()) {
+                String[] parts = safeTitle.split("\\s+");
+                if (parts.length == 1) {
+                    initials = parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase();
+                } else {
+                    initials = (parts[0].substring(0, 1) + parts[parts.length - 1].substring(0, 1)).toUpperCase();
+                }
+            }
+            binding.tvChatHeaderInitials.setText(initials);
         }
-    }
-
-    @NonNull
-    private static String extractHeaderInitials(@Nullable String name) {
-        if (TextUtils.isEmpty(name)) {
-            return "?";
-        }
-        String trimmed = name.trim();
-        if (trimmed.isEmpty()) {
-            return "?";
-        }
-        String[] parts = trimmed.split("\\s+");
-        if (parts.length == 1) {
-            return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.getDefault());
-        }
-        String first = parts[0].isEmpty() ? "" : parts[0].substring(0, 1);
-        String last = parts[parts.length - 1].isEmpty() ? "" : parts[parts.length - 1].substring(0, 1);
-        return (first + last).toUpperCase(Locale.getDefault());
     }
 
     private void setupSearchBar() {
@@ -470,18 +480,6 @@ public class ChatDetailFragment extends Fragment {
         }
     };
 
-    /** Hiện nút "cuộn tới tin mới nhất" khi người dùng đã cuộn lên xa khỏi đáy (reverseLayout: position 0). */
-    private final RecyclerView.OnScrollListener scrollLatestListener = new RecyclerView.OnScrollListener() {
-        @Override
-        public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-            if (binding == null || layoutManager == null) {
-                return;
-            }
-            boolean farFromLatest = layoutManager.findFirstVisibleItemPosition() > 3;
-            binding.btnScrollLatest.setVisibility(farFromLatest ? View.VISIBLE : View.GONE);
-        }
-    };
-
     private void invalidateDateSeparators() {
         if (binding != null) {
             binding.rvMessages.post(() -> {
@@ -509,24 +507,7 @@ public class ChatDetailFragment extends Fragment {
         }
         Editable editable = binding.includeInputBar.etMessageInput.getText();
         boolean inputEmpty = editable == null || editable.toString().trim().isEmpty();
-        binding.scrollQuickReplies.setVisibility(quickRepliesAllowed && inputEmpty ? View.VISIBLE : View.GONE);
-    }
-
-    private void setupQuickReplies() {
-        View.OnClickListener listener = v -> {
-            if (v instanceof android.widget.TextView) {
-                sendComposedText(((android.widget.TextView) v).getText().toString());
-            }
-        };
-        binding.chipQuickReply1.setOnClickListener(listener);
-        binding.chipQuickReply2.setOnClickListener(listener);
-        binding.chipQuickReply3.setOnClickListener(listener);
-        binding.btnChatHeaderCall.setOnClickListener(v -> {
-            if (binding != null) {
-                Snackbar.make(binding.getRoot(), R.string.chat_call_coming_soon, Snackbar.LENGTH_SHORT).show();
-            }
-        });
-        updateQuickRepliesVisibility();
+        binding.includeInputBar.scrollQuickReplies.setVisibility(quickRepliesAllowed && inputEmpty ? View.VISIBLE : View.GONE);
     }
 
     private void setupRecyclerView() {
@@ -549,15 +530,23 @@ public class ChatDetailFragment extends Fragment {
             ((SimpleItemAnimator) animator).setSupportsChangeAnimations(false);
         }
         binding.rvMessages.setLayoutManager(layoutManager);
-        // OTTER: khối mở đầu (Xem hồ sơ + ghi chú mã hoá) nằm sau danh sách đảo ngược → hiện trên cùng
-        introAdapter = new ChatIntroAdapter(v -> openChatInfo());
-        binding.rvMessages.setAdapter(new ConcatAdapter(messageAdapter, introAdapter));
+        binding.rvMessages.setAdapter(messageAdapter);
+        // Nhãn ngày (Hôm nay / Hôm qua / dd/MM) giữa các nhóm tin nhắn
         binding.rvMessages.addItemDecoration(new ChatDateSeparatorDecoration(requireContext(), messageAdapter));
         messageAdapter.registerAdapterDataObserver(dateSeparatorObserver);
-        binding.rvMessages.addOnScrollListener(scrollLatestListener);
-        binding.btnScrollLatest.setOnClickListener(v -> {
+        binding.btnScrollToBottom.setOnClickListener(v -> {
             if (binding != null && messageAdapter != null && messageAdapter.getItemCount() > 0) {
                 binding.rvMessages.smoothScrollToPosition(0);
+            }
+        });
+        binding.rvMessages.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (binding == null || layoutManager == null) {
+                    return;
+                }
+                int firstVisible = layoutManager.findFirstVisibleItemPosition();
+                binding.btnScrollToBottom.setVisibility(firstVisible > 2 ? View.VISIBLE : View.GONE);
             }
         });
         binding.rvMessages.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
@@ -577,11 +566,6 @@ public class ChatDetailFragment extends Fragment {
             boolean isListEmpty = loadStates.getRefresh() instanceof LoadState.NotLoading
                     && messageAdapter.getItemCount() == 0;
             binding.tvEmptyMessages.setVisibility(isListEmpty ? View.VISIBLE : View.GONE);
-            if (introAdapter != null) {
-                introAdapter.setVisible(loadStates.getRefresh() instanceof LoadState.NotLoading
-                        && loadStates.getAppend().getEndOfPaginationReached()
-                        && messageAdapter.getItemCount() > 0);
-            }
 
             if (loadStates.getAppend() instanceof LoadState.NotLoading
                     && loadStates.getAppend().getEndOfPaginationReached()
@@ -593,10 +577,15 @@ public class ChatDetailFragment extends Fragment {
     }
 
     private void setupInputBar() {
+        Context ctx = requireContext();
+        binding.includeInputBar.btnAttach.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
+        binding.includeInputBar.layoutMessageInputRim.setBackground(
+                new OtterRimDrawable(ctx, OtterRimDrawable.Mode.PILL_INPUT_RIM));
+
         binding.includeInputBar.etMessageInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                // Không xử lý
             }
 
             @Override
@@ -605,7 +594,6 @@ public class ChatDetailFragment extends Fragment {
                     return;
                 }
                 boolean hasText = s != null && s.toString().trim().length() > 0;
-                binding.includeInputBar.btnSend.setVisibility(hasText ? View.VISIBLE : View.GONE);
                 binding.includeInputBar.btnMic.setVisibility(hasText ? View.GONE : View.VISIBLE);
                 updateQuickRepliesVisibility();
 
@@ -621,9 +609,22 @@ public class ChatDetailFragment extends Fragment {
 
             @Override
             public void afterTextChanged(Editable s) {
-                // Không xử lý
             }
         });
+
+        View.OnClickListener quickReplyClick = v -> {
+            if (binding == null || !(v instanceof TextView)) {
+                return;
+            }
+            CharSequence reply = ((TextView) v).getText();
+            if (!TextUtils.isEmpty(reply)) {
+                binding.includeInputBar.etMessageInput.setText(reply);
+                binding.includeInputBar.etMessageInput.setSelection(reply.length());
+            }
+        };
+        binding.includeInputBar.chipQuickReply1.setOnClickListener(quickReplyClick);
+        binding.includeInputBar.chipQuickReply2.setOnClickListener(quickReplyClick);
+        binding.includeInputBar.chipQuickReply3.setOnClickListener(quickReplyClick);
 
         binding.includeInputBar.btnAttach.setOnClickListener(this::showAttachMenu);
 
@@ -1023,32 +1024,12 @@ public class ChatDetailFragment extends Fragment {
                 return;
             }
             latestChat = chat;
-            String resolvedTitle = !TextUtils.isEmpty(chat.getTitle())
-                    ? chat.getTitle()
-                    : (!TextUtils.isEmpty(chatTitle) ? chatTitle : "");
-            if (!TextUtils.isEmpty(resolvedTitle)) {
-                binding.tvChatHeaderTitle.setText(resolvedTitle);
-            }
-            renderHeaderAvatar(resolvedTitle, chat.getAvatarUrl());
+            String resolvedTitle = !TextUtils.isEmpty(chat.getTitle()) ? chat.getTitle() : chatTitle;
+            bindHeaderIdentity(resolvedTitle, chat.getAvatarUrl());
             boolean isGroup = "GROUP".equals(chat.getType());
             messageAdapter.setGroupChat(isGroup);
-            if (introAdapter != null) {
-                introAdapter.setGroupChat(isGroup);
-                introAdapter.setProfileActionVisible(!"SAVED".equals(chat.getType()));
-            }
             // Nút Gọi chỉ dành cho chat 1-1 (ẩn ở nhóm và "Tin nhắn đã lưu" — type SAVED)
-            binding.btnChatHeaderCall.setVisibility("DIRECT".equals(chat.getType()) ? View.VISIBLE : View.GONE);
-
-            if (isGroup && !TextUtils.isEmpty(chatId)) {
-                binding.layoutChatHeaderIdentity.setOnClickListener(v -> openChatInfo());
-            } else {
-                String peerUid = viewModel.getDirectPeerUid();
-                if (!isGroup && !TextUtils.isEmpty(peerUid)) {
-                    binding.layoutChatHeaderIdentity.setOnClickListener(v -> openChatInfo());
-                } else {
-                    binding.layoutChatHeaderIdentity.setOnClickListener(null);
-                }
-            }
+            binding.btnChatCall.setVisibility("DIRECT".equals(chat.getType()) ? View.VISIBLE : View.GONE);
 
             // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE / FLAG_SECURE)
             applySecureWindowFlag(!isGroup && chat.isSecureMode());
@@ -1108,19 +1089,20 @@ public class ChatDetailFragment extends Fragment {
         boolean isGroup = latestChat != null && "GROUP".equals(latestChat.getType());
         boolean peerOnline = !isGroup && canShowPeerPresence
                 && latestPeerPresence != null && latestPeerPresence.isOnline();
-        binding.viewHeaderOnlineDot.setVisibility(peerOnline ? View.VISIBLE : View.GONE);
 
         if (!isGroup && latestChat != null && latestChat.isSecureMode()) {
-            binding.viewHeaderSubtitleDot.setVisibility(View.GONE);
-            binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_badge);
             binding.layoutChatHeaderSubtitle.setVisibility(View.VISIBLE);
+            binding.dotChatHeaderStatus.setVisibility(View.GONE);
+            binding.viewChatHeaderOnlineDot.setVisibility(View.GONE);
+            binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_badge);
             return;
         }
         if (isGroup) {
-            binding.viewHeaderSubtitleDot.setVisibility(View.GONE);
-            if (latestChat != null && latestChat.isAnnouncementOnly()) {
-                binding.tvChatHeaderSubtitle.setText(R.string.group_announcement_badge);
+            binding.viewChatHeaderOnlineDot.setVisibility(View.GONE);
+            binding.dotChatHeaderStatus.setVisibility(View.GONE);
+            if (latestChat.isAnnouncementOnly()) {
                 binding.layoutChatHeaderSubtitle.setVisibility(View.VISIBLE);
+                binding.tvChatHeaderSubtitle.setText(R.string.group_announcement_badge);
             } else {
                 binding.layoutChatHeaderSubtitle.setVisibility(View.GONE);
             }
@@ -1129,14 +1111,14 @@ public class ChatDetailFragment extends Fragment {
         // Hội thoại 1-1: hiển thị Online / Last seen theo quyền riêng tư FR-07.04
         if (canShowPeerPresence && latestPeerPresence != null && isAdded()) {
             String presenceText = PresenceUiFormatter.formatPresenceText(requireContext(), latestPeerPresence);
-            if (!TextUtils.isEmpty(presenceText)) {
-                binding.viewHeaderSubtitleDot.setVisibility(peerOnline ? View.VISIBLE : View.GONE);
-                binding.tvChatHeaderSubtitle.setText(presenceText);
-                binding.layoutChatHeaderSubtitle.setVisibility(View.VISIBLE);
-            } else {
-                binding.layoutChatHeaderSubtitle.setVisibility(View.GONE);
-            }
+            boolean isOnline = latestPeerPresence.isOnline();
+            binding.viewChatHeaderOnlineDot.setVisibility(isOnline ? View.VISIBLE : View.GONE);
+            binding.dotChatHeaderStatus.setVisibility(isOnline ? View.VISIBLE : View.GONE);
+            binding.layoutChatHeaderSubtitle.setVisibility(!TextUtils.isEmpty(presenceText) ? View.VISIBLE : View.GONE);
+            binding.tvChatHeaderSubtitle.setText(presenceText);
         } else {
+            binding.viewChatHeaderOnlineDot.setVisibility(View.GONE);
+            binding.dotChatHeaderStatus.setVisibility(View.GONE);
             binding.layoutChatHeaderSubtitle.setVisibility(View.GONE);
         }
     }
@@ -1422,10 +1404,6 @@ public class ChatDetailFragment extends Fragment {
             messageAdapter.unregisterAdapterDataObserver(scrollToBottomObserver);
             messageAdapter.unregisterAdapterDataObserver(dateSeparatorObserver);
         }
-        if (binding != null) {
-            binding.rvMessages.removeOnScrollListener(scrollLatestListener);
-        }
-        introAdapter = null;
         if (isSecureFlagApplied && isAdded()) {
             requireActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             isSecureFlagApplied = false;

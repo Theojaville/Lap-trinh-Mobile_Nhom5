@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bong bóng tin gửi đi OTTER: Deep Navy, bo 20dp, góc dưới-phải 6dp. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/chat_bubble_sent" />
     <corners
-        android:bottomLeftRadius="20dp"
-        android:bottomRightRadius="6dp"
-        android:topLeftRadius="20dp"
-        android:topRightRadius="20dp" />
+        android:topLeftRadius="24dp"
+        android:topRightRadius="24dp"
+        android:bottomLeftRadius="24dp"
+        android:bottomRightRadius="6dp" />
 </shape>

@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
 import com.google.firebase.firestore.SetOptions;
@@ -307,12 +308,18 @@ public class ChatRepository implements MessageRepository {
                             callback.onError(new IllegalStateException(FriendDataSource.ERR_USER_BLOCKED));
                             return;
                         }
-                        boolean isFriendStatus = FriendshipMapper.REMOTE_STATUS_ACCEPTED.equals(status)
-                                || "FRIEND".equals(status);
+                        boolean isFriendStatus = FriendshipMapper.isRemoteAcceptedStatus(status);
                         List<String> users = getStringListField(doc, FriendshipMapper.FIELD_USERS);
                         if (!isFriendStatus || !users.contains(myUid) || !users.contains(cleanTargetUid)) {
                             callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_FRIENDS));
                             return;
+                        }
+                        if (friendDao != null) {
+                            long now = System.currentTimeMillis();
+                            FriendEntity synced = FriendshipMapper.mapToFriendEntity(myUid, doc.getData(), now, now);
+                            if (synced != null) {
+                                friendDao.insertOrUpdate(synced);
+                            }
                         }
                         ensureRemoteAndLocalDirectChat(
                                 myUid, cleanTargetUid, chatId, resolvedPeerName, targetAvatarUrl, callback
@@ -347,62 +354,117 @@ public class ChatRepository implements MessageRepository {
                         callback.onSuccess(entity);
                         return;
                     }
-
-                    // Chưa tồn tại /chats/{chatId} -> tạo mới chuẩn schema SRS mục 4.1 / 4.3
-                    List<String> memberIds = myUid.compareTo(targetUid) <= 0
-                            ? Arrays.asList(myUid, targetUid)
-                            : Arrays.asList(targetUid, myUid);
-
-                    Map<String, Object> myProfile = new HashMap<>();
-                    myProfile.put("displayName", getCurrentUserDisplayName());
-                    FirebaseUser authUser = firebaseAuth != null ? firebaseAuth.getCurrentUser() : null;
-                    myProfile.put("avatarUrl",
-                            authUser != null && authUser.getPhotoUrl() != null
-                                    ? authUser.getPhotoUrl().toString()
-                                    : null);
-
-                    Map<String, Object> peerProfile = new HashMap<>();
-                    peerProfile.put("displayName", peerDisplayName);
-                    peerProfile.put("avatarUrl", peerAvatarUrl);
-
-                    Map<String, Object> memberProfiles = new HashMap<>();
-                    memberProfiles.put(myUid, myProfile);
-                    memberProfiles.put(targetUid, peerProfile);
-
-                    Map<String, Object> unreadCount = new HashMap<>();
-                    unreadCount.put(myUid, 0);
-                    unreadCount.put(targetUid, 0);
-
-                    Map<String, Object> doc = new HashMap<>();
-                    doc.put("chatId", chatId);
-                    doc.put("type", "DIRECT");
-                    doc.put("memberIds", memberIds);
-                    doc.put("memberProfiles", memberProfiles);
-                    doc.put("title", peerDisplayName);
-                    doc.put("avatarUrl", peerAvatarUrl);
-                    doc.put("lastMessage", null);
-                    doc.put("lastMessagePreview", "");
-                    doc.put("lastMessageSenderName", "");
-                    doc.put("lastMessageTimestamp", now);
-                    doc.put("unreadCount", unreadCount);
-                    doc.put("isSecureMode", false);
-                    doc.put("isAnnouncementOnly", false);
-                    doc.put("createdBy", myUid);
-                    doc.put("createdAt", now);
-                    doc.put("updatedAt", now);
-
-                    firestore.collection(COLLECTION_CHATS)
-                            .document(chatId)
-                            .set(doc)
-                            .addOnSuccessListener(executorService, unused -> {
-                                ChatEntity entity = upsertDirectChatLocalSync(
-                                        chatId, peerDisplayName, peerAvatarUrl, "", "", now, false
-                                );
-                                callback.onSuccess(entity);
-                            })
-                            .addOnFailureListener(callback::onError);
+                    createDirectChatDocument(myUid, targetUid, chatId, peerDisplayName, peerAvatarUrl, true, callback);
                 })
-                .addOnFailureListener(callback::onError);
+                .addOnFailureListener(executorService, error -> {
+                    if (isPermissionDenied(error)) {
+                        // Khi /chats/{chatId} chưa tồn tại và firestore.rules cũ chặn get(resource == null),
+                        // chuyển thẳng sang thao tác create (/chats/{chatId}.set) vốn kiểm tra isValidDirectChatCreate.
+                        createDirectChatDocument(
+                                myUid, targetUid, chatId, peerDisplayName, peerAvatarUrl, true, callback
+                        );
+                        return;
+                    }
+                    callback.onError(error);
+                });
+    }
+
+    private void createDirectChatDocument(
+            @NonNull String myUid,
+            @NonNull String targetUid,
+            @NonNull String chatId,
+            @NonNull String peerDisplayName,
+            @Nullable String peerAvatarUrl,
+            boolean allowRetryGetOnPermissionDenied,
+            @NonNull FriendDataSource.ResultCallback<ChatEntity> callback
+    ) {
+        if (firestore == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+        long now = System.currentTimeMillis();
+
+        // Chưa tồn tại /chats/{chatId} -> tạo mới chuẩn schema SRS mục 4.1 / 4.3
+        List<String> memberIds = myUid.compareTo(targetUid) <= 0
+                ? Arrays.asList(myUid, targetUid)
+                : Arrays.asList(targetUid, myUid);
+
+        Map<String, Object> myProfile = new HashMap<>();
+        myProfile.put("displayName", getCurrentUserDisplayName());
+        FirebaseUser authUser = firebaseAuth != null ? firebaseAuth.getCurrentUser() : null;
+        myProfile.put("avatarUrl",
+                authUser != null && authUser.getPhotoUrl() != null
+                        ? authUser.getPhotoUrl().toString()
+                        : null);
+
+        Map<String, Object> peerProfile = new HashMap<>();
+        peerProfile.put("displayName", peerDisplayName);
+        peerProfile.put("avatarUrl", peerAvatarUrl);
+
+        Map<String, Object> memberProfiles = new HashMap<>();
+        memberProfiles.put(myUid, myProfile);
+        memberProfiles.put(targetUid, peerProfile);
+
+        Map<String, Object> unreadCount = new HashMap<>();
+        unreadCount.put(myUid, 0);
+        unreadCount.put(targetUid, 0);
+
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("chatId", chatId);
+        doc.put("type", "DIRECT");
+        doc.put("memberIds", memberIds);
+        doc.put("memberProfiles", memberProfiles);
+        doc.put("title", peerDisplayName);
+        doc.put("avatarUrl", peerAvatarUrl);
+        doc.put("lastMessage", null);
+        doc.put("lastMessagePreview", "");
+        doc.put("lastMessageSenderName", "");
+        doc.put("lastMessageTimestamp", now);
+        doc.put("unreadCount", unreadCount);
+        doc.put("isSecureMode", false);
+        doc.put("isAnnouncementOnly", false);
+        doc.put("createdBy", myUid);
+        doc.put("createdAt", now);
+        doc.put("updatedAt", now);
+
+        firestore.collection(COLLECTION_CHATS)
+                .document(chatId)
+                .set(doc)
+                .addOnSuccessListener(executorService, unused -> {
+                    ChatEntity entity = upsertDirectChatLocalSync(
+                            chatId, peerDisplayName, peerAvatarUrl, "", "", now, false
+                    );
+                    callback.onSuccess(entity);
+                })
+                .addOnFailureListener(executorService, error -> {
+                    if (allowRetryGetOnPermissionDenied && isPermissionDenied(error)) {
+                        // Phòng trường hợp đối phương vừa tạo /chats/{chatId} cùng lúc khiến set() bị xem như update
+                        firestore.collection(COLLECTION_CHATS)
+                                .document(chatId)
+                                .get()
+                                .addOnSuccessListener(executorService, retrySnap -> {
+                                    if (retrySnap != null && retrySnap.exists()) {
+                                        ChatEntity entity = upsertDirectChatFromSnapshotSync(
+                                                retrySnap, chatId, peerDisplayName, peerAvatarUrl, System.currentTimeMillis()
+                                        );
+                                        callback.onSuccess(entity);
+                                    } else {
+                                        callback.onError(error);
+                                    }
+                                })
+                                .addOnFailureListener(retryErr -> callback.onError(error));
+                        return;
+                    }
+                    callback.onError(error);
+                });
+    }
+
+    private static boolean isPermissionDenied(@Nullable Exception error) {
+        if (error instanceof FirebaseFirestoreException) {
+            return ((FirebaseFirestoreException) error).getCode()
+                    == FirebaseFirestoreException.Code.PERMISSION_DENIED;
+        }
+        return false;
     }
 
     @NonNull
@@ -489,7 +551,11 @@ public class ChatRepository implements MessageRepository {
         return firestore.collection(COLLECTION_CHATS)
                 .whereArrayContains("memberIds", myUid)
                 .addSnapshotListener((snapshots, error) -> {
-                    if (error != null || snapshots == null) {
+                    if (error != null) {
+                        Log.w(TAG, "startUserChatsSync listener error", error);
+                        return;
+                    }
+                    if (snapshots == null) {
                         return;
                     }
                     List<DocumentSnapshot> docs = snapshots.getDocuments();

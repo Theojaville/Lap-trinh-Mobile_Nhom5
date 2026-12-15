@@ -50,10 +50,17 @@ public class ChatListViewModel extends AndroidViewModel {
     private final LiveData<List<ChatTagEntity>> allTags;
     private final LiveData<List<ChatTagCrossRef>> allCrossRefs;
 
+    public static final int FILTER_ALL = 0;
+    public static final int FILTER_UNREAD = 1;
+    public static final int FILTER_GROUPS = 2;
+
     private final MutableLiveData<Boolean> showingHiddenChats = new MutableLiveData<>(false);
+    private final MutableLiveData<Integer> filterMode = new MutableLiveData<>(FILTER_ALL);
+    private final MutableLiveData<String> searchQuery = new MutableLiveData<>("");
     private final MutableLiveData<Set<String>> selectedFilterTagIds =
             new MutableLiveData<>(Collections.emptySet());
     private final MediatorLiveData<Integer> hiddenChatCount = new MediatorLiveData<>();
+    private final MediatorLiveData<Integer> unreadChatCount = new MediatorLiveData<>();
     private final MediatorLiveData<Map<String, List<ChatTagEntity>>> chatTagsMap =
             new MediatorLiveData<>();
     private final MediatorLiveData<List<ChatEntity>> filteredChats =
@@ -118,13 +125,28 @@ public class ChatListViewModel extends AndroidViewModel {
             recomputeChatTagsAndFilter();
         });
 
-        // 2. Lọc danh sách hội thoại theo chế độ xem (chính / đã ẩn) và tập tag đang chọn
+        // 2. Lọc danh sách hội thoại theo chế độ xem (chính / đã ẩn), filter pill (All/Unread/Groups), search query, và tập tag đang chọn
+        this.unreadChatCount.setValue(0);
+        this.unreadChatCount.addSource(allActiveChats, list -> {
+            int count = 0;
+            if (list != null) {
+                for (ChatEntity c : list) {
+                    if (c.getUnreadCount() > 0) {
+                        count++;
+                    }
+                }
+            }
+            unreadChatCount.setValue(count);
+        });
+
         this.filteredChats.setValue(Collections.emptyList());
         this.filteredChats.addSource(allActiveChats, list -> {
             rawActiveChats = list != null ? list : Collections.emptyList();
             recomputeFilteredChats();
         });
         this.filteredChats.addSource(showingHiddenChats, ignored -> recomputeFilteredChats());
+        this.filteredChats.addSource(filterMode, ignored -> recomputeFilteredChats());
+        this.filteredChats.addSource(searchQuery, ignored -> recomputeFilteredChats());
         this.filteredChats.addSource(selectedFilterTagIds, ids -> recomputeFilteredChats());
         this.filteredChats.addSource(chatTagsMap, ignored -> recomputeFilteredChats());
 
@@ -219,24 +241,73 @@ public class ChatListViewModel extends AndroidViewModel {
         boolean isHiddenMode = Boolean.TRUE.equals(showingHiddenChats.getValue());
         List<ChatEntity> source = isHiddenMode ? rawArchivedChats : rawActiveChats;
         Set<String> activeFilter = selectedFilterTagIds.getValue();
-        if (isHiddenMode || activeFilter == null || activeFilter.isEmpty()) {
+        int mode = filterMode.getValue() != null ? filterMode.getValue() : FILTER_ALL;
+        String query = searchQuery.getValue() != null ? searchQuery.getValue().trim().toLowerCase() : "";
+
+        boolean hasTagFilter = !isHiddenMode && activeFilter != null && !activeFilter.isEmpty();
+        boolean hasModeFilter = !isHiddenMode && mode != FILTER_ALL;
+        boolean hasSearchFilter = !isHiddenMode && !query.isEmpty();
+
+        if (!hasTagFilter && !hasModeFilter && !hasSearchFilter) {
             filteredChats.setValue(source);
             return;
         }
         List<ChatEntity> matched = new ArrayList<>();
         for (ChatEntity chat : source) {
-            Set<String> assigned = chatIdToTagIds.get(chat.getChatId());
-            if (assigned == null || assigned.isEmpty()) {
-                continue;
-            }
-            for (String requiredTagId : activeFilter) {
-                if (assigned.contains(requiredTagId)) {
-                    matched.add(chat);
-                    break;
+            if (hasModeFilter) {
+                if (mode == FILTER_UNREAD && chat.getUnreadCount() <= 0) {
+                    continue;
+                }
+                if (mode == FILTER_GROUPS && !"GROUP".equals(chat.getType())) {
+                    continue;
                 }
             }
+            if (hasSearchFilter) {
+                String title = chat.getTitle() != null ? chat.getTitle().toLowerCase() : "";
+                String preview = chat.getLastMessagePreview() != null ? chat.getLastMessagePreview().toLowerCase() : "";
+                if (!title.contains(query) && !preview.contains(query)) {
+                    continue;
+                }
+            }
+            if (hasTagFilter) {
+                Set<String> assigned = chatIdToTagIds.get(chat.getChatId());
+                if (assigned == null || assigned.isEmpty()) {
+                    continue;
+                }
+                boolean tagHit = false;
+                for (String requiredTagId : activeFilter) {
+                    if (assigned.contains(requiredTagId)) {
+                        tagHit = true;
+                        break;
+                    }
+                }
+                if (!tagHit) {
+                    continue;
+                }
+            }
+            matched.add(chat);
         }
         filteredChats.setValue(matched);
+    }
+
+    public LiveData<Integer> getUnreadChatCount() {
+        return unreadChatCount;
+    }
+
+    public LiveData<Integer> getFilterMode() {
+        return filterMode;
+    }
+
+    public void setFilterMode(int mode) {
+        if (!Integer.valueOf(mode).equals(filterMode.getValue())) {
+            filterMode.setValue(mode);
+        }
+    }
+
+    public void setSearchQuery(@NonNull String query) {
+        if (!query.equals(searchQuery.getValue())) {
+            searchQuery.setValue(query);
+        }
     }
 
     public LiveData<List<ChatEntity>> getChats() {

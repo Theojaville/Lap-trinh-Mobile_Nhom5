@@ -1,74 +1,88 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    styles.xml — Shared OTTER Flat & Material 3 component styles for ProsumerChat.
+-->
 <resources>
-    <!-- ── TextInputLayout (Outlined M3) ───────────────────────── -->
+    <!-- ── TextInputLayout (Rounded Pill / OTTER Style) ────────── -->
     <style name="Widget.ProsumerChat.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="boxCornerRadiusTopStart">16dp</item>
-        <item name="boxCornerRadiusTopEnd">16dp</item>
-        <item name="boxCornerRadiusBottomStart">16dp</item>
-        <item name="boxCornerRadiusBottomEnd">16dp</item>
+        <item name="boxCornerRadiusTopStart">24dp</item>
+        <item name="boxCornerRadiusTopEnd">24dp</item>
+        <item name="boxCornerRadiusBottomStart">24dp</item>
+        <item name="boxCornerRadiusBottomEnd">24dp</item>
+        <item name="boxBackgroundColor">@color/otter_surface_flat</item>
+        <item name="boxStrokeWidth">0dp</item>
+        <item name="boxStrokeWidthFocused">1.5dp</item>
+        <item name="boxStrokeColor">@color/otter_accent_blue</item>
         <item name="errorEnabled">true</item>
     </style>
 
-    <!-- ── Buttons (M3 Filled, Outlined, Text — pill shape OTTER) ── -->
+    <!-- ── Buttons (OTTER Pill Style) ──────────────────────────── -->
     <style name="Widget.ProsumerChat.Button" parent="Widget.Material3.Button">
-        <item name="android:minHeight">50dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="cornerRadius">999dp</item>
-        <item name="android:fontFamily">@font/red_hat_text</item>
-        <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
+        <item name="elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.ProsumerChat.Button.Navy" parent="Widget.ProsumerChat.Button">
+        <item name="backgroundTint">@color/otter_deep_navy</item>
+        <item name="android:textColor">@android:color/white</item>
+    </style>
+
+    <style name="Widget.ProsumerChat.Button.Flat" parent="Widget.ProsumerChat.Button">
+        <item name="backgroundTint">@color/otter_surface_flat</item>
+        <item name="android:textColor">@color/otter_text_on_flat</item>
     </style>
 
     <style name="Widget.ProsumerChat.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minHeight">50dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="cornerRadius">999dp</item>
-        <item name="android:fontFamily">@font/red_hat_text</item>
         <item name="android:textAllCaps">false</item>
     </style>
 
     <style name="Widget.ProsumerChat.Button.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="android:fontFamily">@font/red_hat_text</item>
         <item name="android:textAllCaps">false</item>
     </style>
 
-    <!-- ── Toolbar (M3 Surface) ────────────────────────────────── -->
+    <!-- ── Toolbar (OTTER Canvas Surface) ──────────────────────── -->
     <style name="Widget.ProsumerChat.Toolbar" parent="Widget.Material3.Toolbar.Surface">
         <item name="android:background">@color/otter_canvas</item>
-        <item name="titleTextAppearance">@style/TextAppearance.Otter.HeadlineMd</item>
-        <item name="titleTextColor">@color/otter_brand_title</item>
-        <item name="navigationIconTint">@color/chat_icon_tint</item>
+        <item name="titleTextAppearance">?attr/textAppearanceTitleLarge</item>
+        <item name="titleTextColor">@color/otter_text_primary</item>
+        <item name="navigationIconTint">@color/otter_text_primary</item>
     </style>
 
-    <!-- ── Flat Card (OTTER rounded-xl, không viền) ────────────── -->
+    <!-- ── Flat OTTER Card (Zero elevation, zero stroke) ───────── -->
     <style name="Widget.ProsumerChat.Card" parent="Widget.Material3.CardView.Filled">
         <item name="cardCornerRadius">20dp</item>
-        <item name="cardBackgroundColor">@color/otter_surface_card</item>
+        <item name="cardBackgroundColor">@color/otter_card</item>
         <item name="cardElevation">0dp</item>
         <item name="strokeWidth">0dp</item>
     </style>
 
-    <!-- ── Settings Card (phẳng, không viền trên nền #F7F7F8 / #0D0D0D) ── -->
+    <!-- ── Settings Card (Flat OTTER Card) ─────────────────────── -->
     <style name="Widget.ProsumerChat.SettingsCard" parent="Widget.Material3.CardView.Filled">
-        <item name="cardCornerRadius">20dp</item>
-        <item name="cardBackgroundColor">@color/otter_surface_card</item>
+        <item name="cardCornerRadius">@dimen/settings_card_radius</item>
+        <item name="cardBackgroundColor">@color/otter_card</item>
         <item name="strokeWidth">0dp</item>
         <item name="cardElevation">0dp</item>
         <item name="rippleColor">?attr/colorControlHighlight</item>
     </style>
 
-    <!-- ── Switch ──────────────────────────────────────────────── -->
+    <!-- ── Switch (high-contrast OFF track/thumb in Dark & Light) ── -->
     <style name="Widget.ProsumerChat.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
         <item name="trackTint">@color/selector_switch_track</item>
         <item name="trackDecorationTint">@color/selector_switch_track_decoration</item>
         <item name="thumbTint">@color/selector_switch_thumb</item>
     </style>
 
-    <!-- ── Section Header (Profile / Settings) ─────────────────── -->
+    <!-- ── Section Header (OTTER Uppercase Muted Label) ────────── -->
     <style name="TextAppearance.ProsumerChat.SectionHeader" parent="TextAppearance.Material3.LabelSmall">
-        <item name="android:fontFamily">@font/red_hat_text</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/otter_text_secondary</item>
+        <item name="android:textAllCaps">true</item>
         <item name="android:letterSpacing">0.08</item>
-        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <!-- ── ShapeAppearance (Circular Avatar) ───────────────────── -->
@@ -77,13 +91,29 @@
         <item name="cornerSize">50%</item>
     </style>
 
-    <!-- ── ShapeAppearance (Chat Header / Row Popup: rounded-xl 20dp phẳng) ── -->
-    <style name="ShapeAppearance.ProsumerChat.HeaderPopup" parent="">
+    <!-- ── ShapeAppearance (Rounded App Logo 12dp) ─────────────── -->
+    <style name="ShapeAppearance.ProsumerChat.Logo" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">20dp</item>
+        <item name="cornerSize">12dp</item>
     </style>
 
-    <!-- ══ OTTER Typography (Red Hat Text, Radio Canada Big, Spline Sans Mono) ══ -->
+    <!-- ── ShapeAppearance (Chat Header Popup: OTTER rounded-xl) ── -->
+    <style name="ShapeAppearance.ProsumerChat.HeaderPopup" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">24dp</item>
+    </style>
+
+    <!-- ── OTTER Transparent-Backdrop BottomSheetDialog Theme ──── -->
+    <style name="ThemeOverlay.ProsumerChat.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.ProsumerChat.BottomSheet</item>
+    </style>
+
+    <style name="Widget.ProsumerChat.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="android:background">@android:color/transparent</item>
+        <item name="backgroundTint">@android:color/transparent</item>
+    </style>
+
+    <!-- ── Giữ từ nhánh máy này (feat/dev-b/full-code) khi gộp test-2 ── -->
     <style name="TextAppearance.Otter.HeadlineLg" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="android:textSize">24sp</item>
         <item name="android:fontFamily">@font/red_hat_text</item>
@@ -91,40 +121,34 @@
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">-0.01</item>
     </style>
-
     <style name="TextAppearance.Otter.HeadlineMd" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textSize">20sp</item>
         <item name="android:fontFamily">@font/red_hat_text</item>
         <item name="fontFamily">@font/red_hat_text</item>
         <item name="android:textStyle">bold</item>
     </style>
-
     <style name="TextAppearance.Otter.TitleMd" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">@font/red_hat_text</item>
         <item name="fontFamily">@font/red_hat_text</item>
         <item name="android:textStyle">bold</item>
     </style>
-
     <style name="TextAppearance.Otter.BodyMd" parent="TextAppearance.Material3.BodyLarge">
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">@font/radio_canada_big</item>
         <item name="fontFamily">@font/radio_canada_big</item>
     </style>
-
     <style name="TextAppearance.Otter.BodySm" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textSize">13sp</item>
         <item name="android:fontFamily">@font/radio_canada_big</item>
         <item name="fontFamily">@font/radio_canada_big</item>
     </style>
-
     <style name="TextAppearance.Otter.LabelLg" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">@font/red_hat_text</item>
         <item name="fontFamily">@font/red_hat_text</item>
         <item name="android:textStyle">bold</item>
     </style>
-
     <style name="TextAppearance.Otter.LabelSm" parent="TextAppearance.Material3.LabelSmall">
         <item name="android:textSize">11sp</item>
         <item name="android:fontFamily">@font/red_hat_text</item>
@@ -132,15 +156,12 @@
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.04</item>
     </style>
-
     <style name="TextAppearance.Otter.MonoSm" parent="TextAppearance.Material3.LabelSmall">
         <item name="android:textSize">11sp</item>
         <item name="android:fontFamily">@font/spline_sans_mono</item>
         <item name="fontFamily">@font/spline_sans_mono</item>
         <item name="android:fontFeatureSettings">tnum</item>
     </style>
-
-    <!-- Nút icon tròn 40dp phẳng (.btn-flat) -->
     <style name="Widget.Otter.IconButton" parent="">
         <item name="android:layout_width">40dp</item>
         <item name="android:layout_height">40dp</item>
@@ -150,8 +171,6 @@
         <item name="android:padding">9dp</item>
         <item name="tint">@color/chat_icon_tint</item>
     </style>
-
-    <!-- Chip trả lời nhanh trong khung chat (otter_chat_thread_*: pill phẳng, label-lg) -->
     <style name="Widget.Otter.QuickReplyChip" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">32dp</item>
@@ -164,8 +183,6 @@
         <item name="android:textColor">@color/otter_btn_flat_text</item>
         <item name="android:maxLines">1</item>
     </style>
-
-    <!-- Pill lọc hội thoại / danh bạ (All / Unread / Groups / Friends / Requests / Blocked) -->
     <style name="Widget.Otter.FilterPill" parent="">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">34dp</item>
@@ -179,19 +196,13 @@
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
     </style>
-
-    <!-- Bottom Navigation tối giản (không pill indicator, chỉ đổi màu icon / nhãn sang #219BF1) -->
     <style name="Widget.Otter.BottomNav.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@android:color/transparent</item>
     </style>
-
-    <!-- Logo OTTER cỡ lớn (màn đăng nhập) -->
     <style name="ShapeAppearance.Otter.LogoLarge" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">22dp</item>
     </style>
-
-    <!-- Logo OTTER bo góc 10dp trong header -->
     <style name="ShapeAppearance.Otter.Logo" parent="">
         <item name="cornerFamily">rounded</item>
         <item name="cornerSize">10dp</item>

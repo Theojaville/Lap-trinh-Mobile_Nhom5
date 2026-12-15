@@ -90,7 +90,13 @@ public class OutboxWorker extends Worker {
             @Override
             public void sendTextMessage(@NonNull MessageEntity message, @NonNull OutboxEntity outbox)
                     throws ExecutionException, InterruptedException, TimeoutException {
-                sendTextToFirestoreBlocking(firestore, message, outbox);
+                try {
+                    sendTextToFirestoreBlocking(firestore, message, outbox);
+                } catch (ExecutionException | InterruptedException | TimeoutException e) {
+                    Log.w(TAG, "Failed to send message " + outbox.getClientTempId()
+                            + " to /chats/" + outbox.getChatId(), e);
+                    throw e;
+                }
                 updateRemoteChatLastMessageSafe(firestore, message);
             }
 

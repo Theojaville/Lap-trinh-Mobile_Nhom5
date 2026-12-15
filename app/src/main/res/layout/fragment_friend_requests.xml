@@ -8,7 +8,7 @@
     android:background="@color/otter_canvas"
     android:orientation="vertical">
 
-    <!-- Bộ lọc nhanh: Lời mời đã nhận / Lời mời đã gửi -->
+    <!-- Filter chips: Incoming / Outgoing -->
     <com.google.android.material.chip.ChipGroup
         android:id="@+id/chip_group_request_filter"
         android:layout_width="match_parent"
@@ -27,8 +27,7 @@
             android:layout_height="wrap_content"
             android:checked="true"
             android:text="@string/friends_requests_incoming"
-            app:chipCornerRadius="999dp"
-            app:chipStrokeWidth="0dp" />
+            app:chipCornerRadius="999dp" />
 
         <com.google.android.material.chip.Chip
             android:id="@+id/chip_outgoing_requests"
@@ -36,9 +35,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/friends_requests_outgoing"
-            app:chipCornerRadius="999dp"
-            app:chipStrokeWidth="0dp" />
-
+            app:chipCornerRadius="999dp" />
     </com.google.android.material.chip.ChipGroup>
 
     <FrameLayout
@@ -51,82 +48,84 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
+            android:paddingHorizontal="8dp"
             android:paddingTop="4dp"
             android:paddingBottom="88dp"
             tools:listitem="@layout/item_friend_request" />
 
-        <!-- Trạng thái trống dạng thẻ nổi OTTER Flat -->
-        <LinearLayout
+        <!-- Centered OTTER Flat Empty State Card -->
+        <FrameLayout
             android:id="@+id/layout_empty_requests"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
             android:paddingHorizontal="16dp"
             android:visibility="gone"
             tools:visibility="visible">
 
-            <LinearLayout
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_otter_flat_card"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:paddingHorizontal="24dp"
-                android:paddingVertical="28dp">
+                android:layout_gravity="center"
+                app:cardCornerRadius="28dp">
 
-                <FrameLayout
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:background="@drawable/bg_otter_flat_inner_pill">
-
-                    <ImageView
-                        android:layout_width="32dp"
-                        android:layout_height="32dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_people_outline"
-                        app:tint="?attr/colorOnSurfaceVariant" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tv_empty_requests_title"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
                     android:gravity="center"
-                    android:text="@string/friends_empty_incoming_title"
-                    android:textAppearance="@style/TextAppearance.Otter.TitleMd"
-                    android:textColor="@color/otter_brand_title" />
+                    android:orientation="vertical"
+                    android:padding="28dp">
 
-                <TextView
-                    android:id="@+id/tv_empty_requests_subtitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:maxWidth="280dp"
-                    android:text="@string/friends_empty_incoming_subtitle"
-                    android:textAppearance="@style/TextAppearance.Otter.BodySm"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    <FrameLayout
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:background="@drawable/bg_otter_circle_inner">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_empty_find_friends"
-                    style="@style/Widget.ProsumerChat.Button"
-                    android:layout_width="wrap_content"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="20dp"
-                    android:minHeight="46dp"
-                    android:paddingHorizontal="24dp"
-                    android:text="@string/friends_action_find_new"
-                    android:textColor="@color/otter_pure_white"
-                    app:backgroundTint="@color/otter_accent_blue"
-                    app:cornerRadius="999dp"
-                    app:icon="@drawable/ic_person_add"
-                    app:iconTint="@color/otter_pure_white" />
-            </LinearLayout>
+                        <ImageView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_people"
+                            app:tint="@color/otter_text_secondary" />
+                    </FrameLayout>
 
-        </LinearLayout>
+                    <TextView
+                        android:id="@+id/tv_empty_requests_title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:gravity="center"
+                        android:text="@string/friends_empty_incoming_title"
+                        android:textColor="@color/otter_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tv_empty_requests_subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/friends_empty_incoming_subtitle"
+                        android:textColor="@color/otter_text_secondary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_empty_find_friends"
+                        style="@style/Widget.ProsumerChat.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:paddingHorizontal="24dp"
+                        android:text="@string/friends_action_find_new"
+                        android:textColor="@android:color/white"
+                        app:backgroundTint="@color/otter_accent_blue"
+                        app:icon="@drawable/ic_person_add"
+                        app:iconTint="@android:color/white" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </FrameLayout>
 
     </FrameLayout>
 

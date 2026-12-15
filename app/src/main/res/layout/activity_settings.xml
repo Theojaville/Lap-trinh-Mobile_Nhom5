@@ -1,62 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-    activity_settings.xml — Tab Cài đặt & Hồ sơ cá nhân gộp chung theo otter_profile & otter_profile_dark_flat:
-    - Header phẳng: [Logo OTTER 36dp + "OTTER"] ... [Nút Soạn tin mới (edit_square) tròn 40dp]
-    - Thẻ Định danh Cá nhân (Personal Identity Card): Avatar 80dp + chấm Online, Tên hiển thị,
-      @username · SĐT, Tiểu sử (Bio), nút pill Deep Navy "Chỉnh sửa hồ sơ" + nút tròn QR 40dp
-    - Nhóm TÀI KHOẢN (Account Card bo 20dp phẳng): Riêng tư & Bảo mật, Thiết bị đã liên kết (số lượng),
-      Thông báo & Âm thanh, Cài đặt chat & Dung lượng, Giao diện (Sáng / Tối / Theo hệ thống), Ngôn ngữ
-    - Nút Đăng xuất dạng pill phẳng toàn chiều ngang màu đỏ
-    - Thanh Bottom Navigation 3 tab cố định (Tin nhắn / Danh bạ / Cài đặt).
--->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/rootSettings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/otter_canvas"
     android:orientation="vertical">
 
-    <!-- Minimalist Flat Header -->
-    <LinearLayout
+    <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="?attr/actionBarSize"
         android:background="@color/otter_canvas"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
-
-        <com.google.android.material.imageview.ShapeableImageView
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@color/otter_btn_flat_bg"
-            android:contentDescription="@string/cd_otter_logo"
-            android:scaleType="centerCrop"
-            android:src="@drawable/img_otter_logo"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.Otter.Logo" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:text="@string/brand_name"
-            android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
-            android:textColor="@color/otter_brand_title" />
-
-        <ImageButton
-            android:id="@+id/btn_settings_compose"
-            style="@style/Widget.Otter.IconButton"
-            android:contentDescription="@string/inbox_new_message_cd"
-            android:src="@drawable/ic_edit_square" />
-    </LinearLayout>
+        app:navigationContentDescription="@string/cd_navigate_back"
+        app:navigationIcon="@drawable/ic_arrow_back"
+        app:navigationIconTint="@color/otter_text_primary"
+        app:title="@string/settings_title"
+        app:titleTextColor="@color/otter_text_primary" />
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="match_parent"
         android:clipToPadding="false">
 
         <LinearLayout
@@ -65,456 +29,141 @@
             android:orientation="vertical"
             android:paddingHorizontal="16dp"
             android:paddingTop="8dp"
-            android:paddingBottom="24dp">
+            android:paddingBottom="28dp">
 
-            <!-- 1. Personal Identity Card -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_otter_flat_card"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:padding="24dp">
-
-                <FrameLayout
-                    android:id="@+id/container_settings_avatar"
-                    android:layout_width="80dp"
-                    android:layout_height="80dp"
-                    android:clickable="true"
-                    android:focusable="true">
-
-                    <TextView
-                        android:id="@+id/tv_settings_avatar_initials"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@drawable/bg_otter_flat_inner_pill"
-                        android:gravity="center"
-                        android:textAppearance="@style/TextAppearance.Otter.HeadlineLg"
-                        android:textColor="@color/otter_brand_title"
-                        tools:text="AM" />
-
-                    <com.google.android.material.imageview.ShapeableImageView
-                        android:id="@+id/iv_settings_avatar"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:contentDescription="@string/cd_user_avatar"
-                        android:scaleType="centerCrop"
-                        android:visibility="gone"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearance.ProsumerChat.Circle" />
-
-                    <View
-                        android:id="@+id/view_settings_online_dot"
-                        android:layout_width="15dp"
-                        android:layout_height="15dp"
-                        android:layout_gravity="bottom|end"
-                        android:layout_margin="2dp"
-                        android:background="@drawable/bg_online_indicator"
-                        android:visibility="visible" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tv_settings_display_name"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:gravity="center"
-                    android:textAppearance="@style/TextAppearance.Otter.HeadlineMd"
-                    android:textColor="@color/otter_brand_title"
-                    tools:text="Alex Morgan" />
-
-                <TextView
-                    android:id="@+id/tv_settings_handle_phone"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:textAppearance="@style/TextAppearance.Otter.MonoSm"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    tools:text="@alexmorgan · +84 912 345 678" />
-
-                <TextView
-                    android:id="@+id/tv_settings_bio"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:gravity="center"
-                    android:maxWidth="280dp"
-                    android:textAppearance="@style/TextAppearance.Otter.BodySm"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:visibility="gone"
-                    tools:text="Product Designer crafting calm, focused messaging experiences."
-                    tools:visibility="visible" />
-
-                <!-- Hàng nút: [Chỉnh sửa hồ sơ (Deep Navy pill)] + [Nút QR tròn 40dp] -->
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <LinearLayout
-                        android:id="@+id/btn_edit_profile"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_otter_cta_navy"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="18dp">
-
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_edit"
-                            app:tint="@color/otter_pure_white" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="6dp"
-                            android:text="@string/settings_edit_profile_btn"
-                            android:textAppearance="@style/TextAppearance.Otter.LabelLg"
-                            android:textColor="@color/otter_pure_white" />
-                    </LinearLayout>
-
-                    <ImageButton
-                        android:id="@+id/btn_show_qr"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/bg_otter_flat_inner_pill"
-                        android:contentDescription="@string/profile_quick_menu_cd"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:padding="9dp"
-                        android:scaleType="centerInside"
-                        android:src="@drawable/ic_qr_code"
-                        app:tint="@color/chat_icon_tint" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 2. Account & Settings Section -->
+            <!-- Section 1: Account & Security -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
                 android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
                 android:paddingHorizontal="4dp"
-                android:text="@string/settings_section_account"
+                android:text="@string/settings_section_account_security"
                 android:textAllCaps="true"
-                android:textAppearance="@style/TextAppearance.Otter.LabelSm"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
-            <LinearLayout
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_otter_flat_card"
-                android:orientation="vertical"
-                android:paddingVertical="4dp">
+                app:cardCornerRadius="20dp">
 
-                <!-- Riêng tư & Bảo mật -->
                 <LinearLayout
-                    android:id="@+id/itemPrivacySecurity"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_lock_outline_24"
-                        app:tint="@color/chat_icon_tint" />
-
-                    <TextView
-                        android:layout_width="0dp"
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemAccount"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_privacy_security"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
+                        app:settingsIcon="@drawable/ic_person_outline"
+                        app:settingsSubtitle="@string/settings_account_subtitle"
+                        app:settingsTitle="@string/settings_account" />
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemPrivacySecurity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_lock_outline_24"
+                        app:settingsSubtitle="@string/settings_privacy_security_subtitle"
+                        app:settingsTitle="@string/settings_privacy_security" />
                 </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                <!-- Thiết bị đã liên kết -->
+            <!-- Section 2: Chat & Notifications -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
+                android:paddingHorizontal="4dp"
+                android:text="@string/settings_section_chat_notifications"
+                android:textAllCaps="true"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp">
+
                 <LinearLayout
-                    android:id="@+id/itemLinkedDevices"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_devices_outline"
-                        app:tint="@color/chat_icon_tint" />
-
-                    <TextView
-                        android:layout_width="0dp"
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemChatSettings"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_linked_devices"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
+                        app:settingsIcon="@drawable/ic_chat_bubble_outline"
+                        app:settingsSubtitle="@string/settings_chat_subtitle"
+                        app:settingsTitle="@string/settings_chat" />
 
-                    <TextView
-                        android:id="@+id/tv_linked_devices_count"
-                        android:layout_width="wrap_content"
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemNotifications"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:textAppearance="@style/TextAppearance.Otter.MonoSm"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        tools:text="1" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
+                        app:settingsIcon="@drawable/ic_notifications_outline"
+                        app:settingsSubtitle="@string/settings_notifications_desc"
+                        app:settingsTitle="@string/settings_notifications" />
                 </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
-                <!-- Thông báo & Âm thanh -->
-                <LinearLayout
-                    android:id="@+id/itemNotifications"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+            <!-- Section 3: Other -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
+                android:paddingHorizontal="4dp"
+                android:text="@string/settings_section_other"
+                android:textAllCaps="true"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_notifications_outline"
-                        app:tint="@color/chat_icon_tint" />
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp">
 
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_notifications"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
-                </LinearLayout>
-
-                <!-- Cài đặt chat & Dung lượng -->
-                <LinearLayout
-                    android:id="@+id/itemChatSettings"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chat_bubble_outline"
-                        app:tint="@color/chat_icon_tint" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_chat"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
-                </LinearLayout>
-
-                <!-- Giao diện (Appearance: Light / Dark / System) -->
-                <LinearLayout
-                    android:id="@+id/itemAppearance"
-                    android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_palette_outline"
-                        app:tint="@color/chat_icon_tint" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_appearance"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
-
-                    <TextView
-                        android:id="@+id/tv_appearance_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:textAppearance="@style/TextAppearance.Otter.BodySm"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        tools:text="Light" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
-                </LinearLayout>
-
-                <!-- Ngôn ngữ ứng dụng -->
-                <LinearLayout
+                <com.prosumerchat.app.ui.settings.SettingsMenuItemView
                     android:id="@+id/itemLanguage"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:background="?attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_language"
-                        app:tint="@color/chat_icon_tint" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="14dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_language"
-                        android:textAppearance="@style/TextAppearance.Otter.BodyMd"
-                        android:textColor="@color/otter_brand_title" />
-
-                    <TextView
-                        android:id="@+id/tv_language_value"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:textAppearance="@style/TextAppearance.Otter.BodySm"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        tools:text="Tiếng Việt" />
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:alpha="0.45"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_chevron_right"
-                        app:tint="@color/chat_icon_tint" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 3. Sign Out Flat Pill Button -->
-            <LinearLayout
-                android:id="@+id/itemLogout"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/bg_otter_outline_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_logout"
-                    app:tint="@color/otter_error_red" />
-
-                <TextView
-                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/settings_logout"
-                    android:textAppearance="@style/TextAppearance.Otter.LabelLg"
-                    android:textColor="@color/otter_error_red" />
-            </LinearLayout>
+                    app:settingsIcon="@drawable/ic_language"
+                    app:settingsTitle="@string/settings_language" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Sign Out Card -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                app:cardBackgroundColor="@color/otter_surface_flat"
+                app:cardCornerRadius="20dp">
+
+                <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                    android:id="@+id/itemLogout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:settingsDestructive="true"
+                    app:settingsIcon="@drawable/ic_logout"
+                    app:settingsSubtitle="@string/settings_logout_desc"
+                    app:settingsTitle="@string/settings_logout" />
+            </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
     </ScrollView>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/otter_hairline" />
-
-    <!-- Bottom Navigation 3 tab cố định -->
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottom_nav_settings"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/otter_canvas"
-        app:elevation="0dp"
-        app:itemActiveIndicatorStyle="@style/Widget.Otter.BottomNav.ActiveIndicator"
-        app:itemIconTint="@color/otter_nav_item_tint"
-        app:itemTextAppearanceActive="@style/TextAppearance.Otter.LabelSm"
-        app:itemTextAppearanceInactive="@style/TextAppearance.Otter.LabelSm"
-        app:itemTextColor="@color/otter_nav_item_tint"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/menu_otter_bottom_nav" />
 
 </LinearLayout>

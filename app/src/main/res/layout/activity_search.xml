@@ -43,7 +43,7 @@
         app:startIconDrawable="@drawable/ic_search"
         app:startIconTint="?attr/colorOnSurfaceVariant">
 
-        <com.google.android.material.textfield.TextInputEditText
+        <com.prosumerchat.app.ui.common.OtterTextInputEditText
             android:id="@+id/et_search_users"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

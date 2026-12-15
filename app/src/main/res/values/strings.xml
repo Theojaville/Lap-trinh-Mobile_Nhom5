@@ -7,7 +7,7 @@
       - values-en/strings.xml
 -->
 <resources>
-    <string name="app_name">OTTER</string>
+    <string name="app_name">ProsumerChat</string>
 
     <!-- ── Common / Navigation ───────────────────────────────── -->
     <string name="action_save">Lưu</string>
@@ -82,7 +82,7 @@
     <string name="hint_confirm_password">Xác nhận mật khẩu</string>
     <string name="prompt_no_account">Chưa có tài khoản?</string>
     <string name="prompt_has_account">Đã có tài khoản?</string>
-    <string name="prompt_create_account">Tạo tài khoản OTTER</string>
+    <string name="prompt_create_account">Tạo tài khoản ProsumerChat</string>
 
     <!-- Helper texts -->
     <string name="helper_username_format">4–30 ký tự: chữ thường, số, dấu gạch dưới (_)</string>
@@ -190,7 +190,7 @@
 
     <string name="search_title">Tìm kiếm bạn bè</string>
     <string name="search_users_hint">Nhập @username, tên hoặc email…</string>
-    <string name="search_idle_title">Tìm bạn mới trên OTTER</string>
+    <string name="search_idle_title">Tìm bạn mới trên ProsumerChat</string>
     <string name="search_idle_subtitle">Nhập ít nhất 2 ký tự đầu của @username, tên hiển thị hoặc email.</string>
     <string name="search_empty_title">Không tìm thấy người dùng nào</string>
     <string name="search_empty_subtitle">Kiểm tra lại chính tả hoặc thử tìm bằng @username / email chính xác hơn.</string>
@@ -485,7 +485,7 @@
     <string name="profile_menu_block_list">Danh sách đã chặn</string>
     <string name="profile_qr_dialog_title">Thẻ hồ sơ nhanh</string>
     <string name="profile_uid_copied">Đã sao chép UID vào bộ nhớ tạm</string>
-    <string name="profile_share_text_format">Kết nối với %1$s trên OTTER (UID: %2$s)</string>
+    <string name="profile_share_text_format">Kết nối với %1$s trên ProsumerChat (UID: %2$s)</string>
     <string name="profile_avatar_updated">Đã cập nhật ảnh đại diện</string>
     <string name="profile_report_placeholder_toast">Cảm ơn bạn — mục báo cáo sự cố sẽ sớm được mở rộng</string>
 
@@ -495,12 +495,7 @@
     <string name="chat_attach_file">Tệp</string>
     <string name="chat_attach_opt_camera">Camera</string>
     <string name="chat_attach_opt_gallery">Ảnh</string>
-    <string name="notification_channel_messages">Tin nhắn mới</string>
-    <string name="notification_secure_body">🔒 Bạn có một tin nhắn mới</string>
-    <string name="chat_voice_recording">Đang ghi âm %1$s • Chạm mic để gửi</string>
-    <string name="chat_voice_too_short">Tin nhắn quá ngắn (dưới 1 giây)</string>
-    <string name="chat_voice_message">Tin nhắn thoại</string>
-    <string name="chat_voice_permission_denied">Cần quyền micro để ghi âm</string>
+    <string name="chat_voice_coming_soon">Tính năng tin nhắn thoại trong khung chat sẽ sớm ra mắt</string>
     <string name="chat_header_video">Video</string>
     <string name="chat_header_call">Gọi</string>
     <string name="chat_header_info">Thông tin cuộc trò chuyện</string>
@@ -566,7 +561,41 @@
     <string name="chat_multi_count_format">Đã chọn %1$d</string>
     <string name="chat_multi_select_all">Chọn tất cả</string>
     <string name="chat_multi_deselect_all">Bỏ chọn</string>
-    <!-- ── OTTER UI (interface/) ── -->
+
+    <!-- OTTER UI Strings -->
+    <string name="otter_brand_name">OTTER</string>
+    <string name="otter_nav_chats">Tin nhắn</string>
+    <string name="otter_nav_contacts">Danh bạ</string>
+    <string name="otter_nav_settings">Cài đặt</string>
+    <string name="otter_search_hint">Tìm kiếm</string>
+    <string name="otter_filter_all">Tất cả</string>
+    <string name="otter_filter_unread">Chưa đọc</string>
+    <string name="otter_filter_groups">Nhóm</string>
+    <string name="otter_online_header">Trực tuyến</string>
+    <string name="otter_online_active_format">%1$d đang hoạt động</string>
+    <string name="otter_new_message_cd">Tin nhắn mới</string>
+    <string name="otter_view_profile">Xem hồ sơ</string>
+    <string name="otter_e2ee_notice">Được mã hóa đầu cuối</string>
+    <string name="otter_quick_reply_1">Nghe hợp lý đấy!</string>
+    <string name="otter_quick_reply_2">Đang trên đường</string>
+    <string name="otter_quick_reply_3">Đã hiểu</string>
+    <string name="otter_scroll_bottom_cd">Cuộn xuống tin mới nhất</string>
+    <string name="otter_edit_profile_title">Chỉnh sửa hồ sơ</string>
+    <string name="otter_account_section">Tài khoản</string>
+    <string name="otter_appearance">Giao diện</string>
+    <string name="otter_notifications_sounds">Thông báo &amp; Âm thanh</string>
+    <string name="otter_bio_counter_format">%1$d / 120</string>
+    <string name="otter_username_helper">Mọi người có thể tìm bạn qua @username.</string>
+    <string name="otter_apply">Áp dụng</string>
+    <string name="otter_clear">Xóa lọc</string>
+
+    <!-- ── Giữ từ nhánh máy này (feat/dev-b/full-code) khi gộp test-2 ── -->
+    <string name="notification_channel_messages">Tin nhắn mới</string>
+    <string name="notification_secure_body">🔒 Bạn có một tin nhắn mới</string>
+    <string name="chat_voice_recording">Đang ghi âm %1$s • Chạm mic để gửi</string>
+    <string name="chat_voice_too_short">Tin nhắn quá ngắn (dưới 1 giây)</string>
+    <string name="chat_voice_message">Tin nhắn thoại</string>
+    <string name="chat_voice_permission_denied">Cần quyền micro để ghi âm</string>
     <string name="brand_name" translatable="false">OTTER</string>
     <string name="cd_otter_logo">Logo OTTER</string>
     <string name="nav_chats">Tin nhắn</string>
@@ -591,7 +620,6 @@
     <string name="settings_edit_profile_btn">Chỉnh sửa hồ sơ</string>
     <string name="chat_tag_apply_filter">Áp dụng</string>
     <string name="chat_view_profile_pill">Xem hồ sơ</string>
-    <!-- OTTER chat thread: nút gọi, cuộn tới tin mới, nhãn ngày, trả lời nhanh -->
     <string name="cd_chat_call">Gọi thoại</string>
     <string name="chat_call_coming_soon">Tính năng gọi thoại sẽ sớm ra mắt</string>
     <string name="cd_scroll_latest">Cuộn tới tin nhắn mới nhất</string>

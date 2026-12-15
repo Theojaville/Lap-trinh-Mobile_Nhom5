@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Badge chưa đọc OTTER: pill Light Cyan, chữ Deep Navy (Dark: Bright Cyan). -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/bg_otter_unread_badge" />
-</layer-list>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/otter_unread_badge_bg" />
+    <corners android:radius="999dp" />
+</shape>

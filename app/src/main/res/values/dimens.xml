@@ -2,29 +2,29 @@
 <resources>
     <!-- ── Settings spacing & sizing tokens ───────────────────── -->
     <dimen name="settings_screen_padding">16dp</dimen>
-    <dimen name="settings_card_spacing">10dp</dimen>
+    <dimen name="settings_card_spacing">12dp</dimen>
     <dimen name="settings_card_padding">16dp</dimen>
     <dimen name="settings_card_radius">20dp</dimen>
-    <dimen name="settings_card_stroke_width">1dp</dimen>
+    <dimen name="settings_card_stroke_width">0dp</dimen>
     <dimen name="settings_item_padding_horizontal">16dp</dimen>
     <dimen name="settings_item_padding_vertical">14dp</dimen>
     <dimen name="settings_divider_inset">56dp</dimen>
     <dimen name="settings_logout_top_spacing">24dp</dimen>
-    <dimen name="settings_icon_size">24dp</dimen>
-    <dimen name="settings_icon_margin_end">16dp</dimen>
+    <dimen name="settings_icon_size">22dp</dimen>
+    <dimen name="settings_icon_margin_end">14dp</dimen>
     <dimen name="settings_text_spacing">2dp</dimen>
 
     <!-- ── Profile spacing & sizing tokens ────────────────────── -->
-    <dimen name="profile_avatar_size">104dp</dimen>
-    <dimen name="profile_pill_radius">24dp</dimen>
-    <dimen name="profile_action_card_radius">16dp</dimen>
-    <dimen name="profile_section_spacing">16dp</dimen>
+    <dimen name="profile_avatar_size">80dp</dimen>
+    <dimen name="profile_pill_radius">999dp</dimen>
+    <dimen name="profile_action_card_radius">20dp</dimen>
+    <dimen name="profile_section_spacing">20dp</dimen>
 
     <!-- ── Custom Dropdown PopupWindow tokens ─────────────────── -->
-    <dimen name="popup_menu_width">240dp</dimen>
+    <dimen name="popup_menu_width">256dp</dimen>
     <dimen name="popup_menu_vertical_offset">8dp</dimen>
-    <dimen name="popup_menu_end_margin">8dp</dimen>
-    <dimen name="chat_attach_popup_width">220dp</dimen>
-    <dimen name="chat_header_popup_width">276dp</dimen>
-    <dimen name="chat_item_menu_width">252dp</dimen>
+    <dimen name="popup_menu_end_margin">12dp</dimen>
+    <dimen name="chat_attach_popup_width">224dp</dimen>
+    <dimen name="chat_header_popup_width">260dp</dimen>
+    <dimen name="chat_item_menu_width">256dp</dimen>
 </resources>

@@ -2,6 +2,8 @@ package com.prosumerchat.app.ui.friends;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -9,9 +11,11 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -21,18 +25,13 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.snackbar.Snackbar;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.databinding.ActivityFriendsBinding;
-import com.prosumerchat.app.ui.main.MainActivity;
+import com.prosumerchat.app.ui.common.OtterBottomNavHelper;
 import com.prosumerchat.app.ui.search.SearchActivity;
-import com.prosumerchat.app.ui.settings.SettingsActivity;
 import com.prosumerchat.app.viewmodel.FriendViewModel;
 
 /**
- * FriendsActivity — Màn hình Danh bạ OTTER Flat (interface/otter_friends_*_flat):
- * - Header: Logo OTTER + nút tròn tìm kiếm live bạn bè hiện có.
- * - 3 tab dạng pill phẳng: Bạn bè / Lời mời (kèm badge số lượng) / Đã chặn.
- * - Nút nổi tròn 56dp Accent Blue mở SearchActivity (tự ẩn khi tab Bạn bè đang ở trạng thái trống
- *   vì thẻ empty state đã có nút "Tìm bạn mới", tránh trùng lặp nút).
- * - Thanh Bottom Navigation 3 tab xuyên suốt (Tin nhắn / Danh bạ / Cài đặt).
+ * FriendsActivity — OTTER Friends screen with 3 flat pill tabs (Friends / Requests / Blocked),
+ * expandable search bar, circular Add Friend FAB, and minimalist 3-tab bottom navigation.
  */
 public class FriendsActivity extends AppCompatActivity {
 
@@ -47,7 +46,6 @@ public class FriendsActivity extends AppCompatActivity {
     private FriendViewModel viewModel;
     private int currentTab = TAB_FRIENDS;
     private boolean isSearchBarOpen = false;
-    private boolean hasAcceptedFriends = false;
 
     private final OnBackPressedCallback closeSearchBackCallback = new OnBackPressedCallback(false) {
         @Override
@@ -67,7 +65,7 @@ public class FriendsActivity extends AppCompatActivity {
 
         applyWindowInsets();
         setupToolbarAndFab();
-        setupBottomNavigation();
+        OtterBottomNavHelper.bind(this, binding.includeBottomNav.getRoot(), OtterBottomNavHelper.TAB_CONTACTS);
 
         if (savedInstanceState != null) {
             currentTab = savedInstanceState.getInt(STATE_SELECTED_TAB, TAB_FRIENDS);
@@ -80,29 +78,9 @@ public class FriendsActivity extends AppCompatActivity {
     }
 
     @Override
-    protected void onNewIntent(@NonNull Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent.hasExtra(EXTRA_INITIAL_TAB) && binding != null) {
-            int targetTab = intent.getIntExtra(EXTRA_INITIAL_TAB, TAB_FRIENDS);
-            if (targetTab != currentTab) {
-                selectPillTab(targetTab, true);
-            }
-        }
-    }
-
-    @Override
     protected void onStart() {
         super.onStart();
         viewModel.ensureSyncStarted();
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (binding != null) {
-            binding.bottomNavFriends.setSelectedItemId(R.id.nav_contacts);
-        }
     }
 
     @Override
@@ -114,38 +92,19 @@ public class FriendsActivity extends AppCompatActivity {
     private void applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.rootFriends, (v, insets) -> {
             Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(
+                    systemBars.left,
+                    systemBars.top,
+                    systemBars.right,
+                    Math.max(systemBars.bottom, ime.bottom)
+            );
             return insets;
         });
     }
 
-    private void setupBottomNavigation() {
-        binding.bottomNavFriends.setSelectedItemId(R.id.nav_contacts);
-        binding.bottomNavFriends.setOnItemSelectedListener(item -> {
-            int id = item.getItemId();
-            if (id == R.id.nav_chats) {
-                Intent intent = new Intent(this, MainActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                startActivity(intent);
-                overridePendingTransition(0, 0);
-                return false;
-            }
-            if (id == R.id.nav_settings) {
-                Intent intent = new Intent(this, SettingsActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                startActivity(intent);
-                overridePendingTransition(0, 0);
-                return false;
-            }
-            return id == R.id.nav_contacts;
-        });
-        binding.bottomNavFriends.setOnItemReselectedListener(item -> {
-            // Đang ở tab Danh bạ
-        });
-    }
-
     private void setupToolbarAndFab() {
-        binding.btnOpenFriendsSearch.setOnClickListener(v -> openFriendsSearchBar());
+        binding.btnFriendsSearch.setOnClickListener(v -> openFriendsSearchBar());
         binding.btnCloseFriendsSearch.setOnClickListener(v -> closeFriendsSearchBar());
         binding.btnClearFriendsSearch.setOnClickListener(v -> binding.etFriendsSearch.setText(""));
         binding.etFriendsSearch.addTextChangedListener(new TextWatcher() {
@@ -175,7 +134,7 @@ public class FriendsActivity extends AppCompatActivity {
             return;
         }
         if (currentTab != TAB_FRIENDS) {
-            selectPillTab(TAB_FRIENDS, true);
+            selectTab(TAB_FRIENDS, true);
         }
         isSearchBarOpen = true;
         closeSearchBackCallback.setEnabled(true);
@@ -205,42 +164,64 @@ public class FriendsActivity extends AppCompatActivity {
     }
 
     private void setupTabs(boolean attachInitialFragment) {
-        binding.tabPillFriends.setOnClickListener(v -> selectPillTab(TAB_FRIENDS, true));
-        binding.layoutTabPillRequests.setOnClickListener(v -> selectPillTab(TAB_REQUESTS, true));
-        binding.tabPillBlocked.setOnClickListener(v -> selectPillTab(TAB_BLOCKED, true));
+        binding.tabPillFriends.setOnClickListener(v -> selectTab(TAB_FRIENDS, true));
+        binding.tabPillRequests.setOnClickListener(v -> selectTab(TAB_REQUESTS, true));
+        binding.tabPillBlocked.setOnClickListener(v -> selectTab(TAB_BLOCKED, true));
 
-        renderPillTabSelection();
+        renderTabPills();
         if (attachInitialFragment) {
             switchToTabFragment(currentTab);
         }
-        updateFabVisibility();
+        updateFabVisibility(currentTab);
     }
 
-    private void selectPillTab(int position, boolean switchFragment) {
+    private void selectTab(int tabPosition, boolean switchFragment) {
+        boolean changed = currentTab != tabPosition;
+        currentTab = tabPosition;
+        if (tabPosition != TAB_FRIENDS && isSearchBarOpen) {
+            closeFriendsSearchBar();
+        }
+        renderTabPills();
+        if (switchFragment && changed) {
+            switchToTabFragment(tabPosition);
+        }
+    }
+
+    private void renderTabPills() {
         if (binding == null) {
             return;
         }
-        boolean changed = position != currentTab;
-        currentTab = position;
-        renderPillTabSelection();
-        if (changed) {
-            if (position != TAB_FRIENDS && isSearchBarOpen) {
-                closeFriendsSearchBar();
-            }
-            if (switchFragment) {
-                switchToTabFragment(position);
-            }
-        }
-        updateFabVisibility();
-    }
+        @ColorInt int white = Color.WHITE;
+        @ColorInt int inactive = ContextCompat.getColor(this, R.color.otter_text_secondary);
 
-    private void renderPillTabSelection() {
-        if (binding == null) {
-            return;
+        boolean friendsActive = currentTab == TAB_FRIENDS;
+        boolean requestsActive = currentTab == TAB_REQUESTS;
+        boolean blockedActive = currentTab == TAB_BLOCKED;
+
+        binding.tabPillFriends.setBackgroundResource(
+                friendsActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tabPillFriends.setTextColor(friendsActive ? white : inactive);
+
+        binding.tabPillRequests.setBackgroundResource(
+                requestsActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tvTabRequestsLabel.setTextColor(requestsActive ? white : inactive);
+        @ColorInt int errorRed = ContextCompat.getColor(this, R.color.otter_error_red);
+        if (requestsActive) {
+            GradientDrawable badgeBg = new GradientDrawable();
+            badgeBg.setShape(GradientDrawable.RECTANGLE);
+            badgeBg.setCornerRadius(999f);
+            badgeBg.setColor(errorRed);
+            badgeBg.setStroke(Math.round(getResources().getDisplayMetrics().density), Color.WHITE);
+            binding.tvTabRequestsBadge.setBackground(badgeBg);
+            binding.tvTabRequestsBadge.setTextColor(Color.WHITE);
+        } else {
+            binding.tvTabRequestsBadge.setBackgroundResource(R.drawable.bg_red_badge);
+            binding.tvTabRequestsBadge.setTextColor(Color.WHITE);
         }
-        binding.tabPillFriends.setSelected(currentTab == TAB_FRIENDS);
-        binding.layoutTabPillRequests.setSelected(currentTab == TAB_REQUESTS);
-        binding.tabPillBlocked.setSelected(currentTab == TAB_BLOCKED);
+
+        binding.tabPillBlocked.setBackgroundResource(
+                blockedActive ? R.drawable.bg_otter_pill_active : R.drawable.bg_otter_pill_flat);
+        binding.tabPillBlocked.setTextColor(blockedActive ? white : inactive);
     }
 
     private void switchToTabFragment(int tabPosition) {
@@ -257,17 +238,14 @@ public class FriendsActivity extends AppCompatActivity {
                 .beginTransaction()
                 .replace(R.id.friends_fragment_container, fragment)
                 .commit();
-        updateFabVisibility();
+        updateFabVisibility(tabPosition);
     }
 
-    private void updateFabVisibility() {
+    private void updateFabVisibility(int tabPosition) {
         if (binding == null) {
             return;
         }
-        if (currentTab == TAB_BLOCKED) {
-            binding.fabAddFriend.hide();
-        } else if (currentTab == TAB_FRIENDS && !hasAcceptedFriends) {
-            // Tránh hiển thị 2 nút Thêm bạn cùng lúc khi thẻ Empty State đang hiện nút "Tìm bạn mới"
+        if (tabPosition == TAB_BLOCKED) {
             binding.fabAddFriend.hide();
         } else {
             binding.fabAddFriend.show();
@@ -275,22 +253,18 @@ public class FriendsActivity extends AppCompatActivity {
     }
 
     private void observeViewModel() {
-        viewModel.getAcceptedFriends().observe(this, friends -> {
-            hasAcceptedFriends = friends != null && !friends.isEmpty();
-            updateFabVisibility();
-        });
-
         viewModel.getIncomingRequestCount().observe(this, count -> {
             if (binding == null) {
                 return;
             }
             int safeCount = count != null ? count : 0;
             if (safeCount > 0) {
-                binding.tvRequestsBadge.setText(safeCount > 99 ? "99+" : String.valueOf(safeCount));
-                binding.tvRequestsBadge.setVisibility(View.VISIBLE);
+                binding.tvTabRequestsBadge.setVisibility(View.VISIBLE);
+                binding.tvTabRequestsBadge.setText(safeCount > 99 ? "99+" : String.valueOf(safeCount));
             } else {
-                binding.tvRequestsBadge.setVisibility(View.GONE);
+                binding.tvTabRequestsBadge.setVisibility(View.GONE);
             }
+            renderTabPills();
         });
 
         viewModel.isSyncing().observe(this, syncing -> {

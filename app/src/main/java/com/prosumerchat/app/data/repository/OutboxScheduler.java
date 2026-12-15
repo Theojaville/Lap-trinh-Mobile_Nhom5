@@ -34,7 +34,7 @@ public final class OutboxScheduler {
 
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(OutboxWorker.class)
                 .setConstraints(constraints)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
                 .build();
 
         WorkManager.getInstance(context.getApplicationContext())
