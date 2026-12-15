@@ -9,6 +9,7 @@ import androidx.annotation.StringRes;
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.GroupDataSource;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 
 /**
  * UiMessage — Đối tượng gói thông báo UI (Snackbar / lỗi) hỗ trợ đa ngôn ngữ VI/EN
@@ -48,6 +49,16 @@ public final class UiMessage {
      */
     @NonNull
     public static UiMessage fromError(@Nullable Throwable error, @StringRes int fallbackResId) {
+        // Lỗi hạ tầng Firestore: không được rơi xuống thông báo nghiệp vụ mặc định (vd "chưa là bạn bè")
+        if (error instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code firestoreCode = ((FirebaseFirestoreException) error).getCode();
+            if (firestoreCode == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                return of(R.string.friends_error_not_authorized);
+            }
+            if (firestoreCode == FirebaseFirestoreException.Code.UNAVAILABLE) {
+                return of(R.string.error_network);
+            }
+        }
         String code = error != null ? error.getMessage() : null;
         if (code != null) {
             switch (code) {
@@ -74,6 +85,11 @@ public final class UiMessage {
             }
         }
         return of(fallbackResId);
+    }
+
+    @StringRes
+    int getResIdForTest() {
+        return resId;
     }
 
     @NonNull

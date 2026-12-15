@@ -316,7 +316,12 @@ service cloud.firestore {
 
     // ── Dev C + Dev A + Dev D + Phân hệ 4: /chats & subcollections ──────────
     match /chats/{chatId} {
-      allow read: if isChatMemberData(resource.data);
+      // Tài liệu chưa tồn tại (resource == null): cho phép kiểm tra tồn tại nếu người đọc thuộc chatId
+      // (DIRECT = minUid_maxUid, SAVED = saved_{uid}) để luồng "nhắn tin lần đầu" tạo được phòng chat.
+      // Không lộ dữ liệu vì tài liệu còn trống; tài liệu đã có vẫn kiểm tra thành viên như cũ.
+      allow read: if resource == null
+        ? isSignedIn() && request.auth.uid in chatId.split('_')
+        : isChatMemberData(resource.data);
 
       // Tạo phòng chat:
       // - DIRECT: cưỡng chế chatId == minUid_maxUid và tồn tại /friendships/{chatId} ở trạng thái ACCEPTED/FRIEND (FR-02.02)
