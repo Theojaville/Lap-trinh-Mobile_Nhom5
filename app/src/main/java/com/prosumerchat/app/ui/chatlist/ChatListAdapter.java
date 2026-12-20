@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.google.android.material.color.MaterialColors;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.call.model.CallMessageCodec;
 import com.prosumerchat.app.data.local.room.ChatEntity;
 import com.prosumerchat.app.data.local.room.ChatTagEntity;
 import com.prosumerchat.app.databinding.ItemChatBinding;
@@ -348,15 +349,22 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
 
             // 3. Last message preview
             boolean isGroup = "GROUP".equals(chat.getType());
+            String rawPreview = chat.getLastMessagePreview();
+            String displayPreview = CallMessageCodec.isEncodedCallContent(rawPreview)
+                    ? CallMessageCodec.formatSummary(
+                            rawPreview,
+                            false,
+                            Locale.getDefault().getLanguage().startsWith("vi"))
+                    : rawPreview;
             if (!isGroup && chat.isSecureMode()) {
                 binding.tvLastMessage.setText(R.string.secure_message_preview);
-            } else if (!TextUtils.isEmpty(chat.getLastMessagePreview())) {
+            } else if (!TextUtils.isEmpty(displayPreview)) {
                 if (isGroup && !TextUtils.isEmpty(chat.getLastMessageSenderName())) {
                     binding.tvLastMessage.setText(
-                            chat.getLastMessageSenderName() + ": " + chat.getLastMessagePreview()
+                            chat.getLastMessageSenderName() + ": " + displayPreview
                     );
                 } else {
-                    binding.tvLastMessage.setText(chat.getLastMessagePreview());
+                    binding.tvLastMessage.setText(displayPreview);
                 }
             } else {
                 binding.tvLastMessage.setText("");

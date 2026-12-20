@@ -1,0 +1,13 @@
+{
+  "name": "prosumerchat-call-functions",
+  "description": "Cloud Functions v2 cho cuộc gọi 1-1 OTTER (FCM High Priority + Agora RTC Token)",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "agora-token": "^2.0.5",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  }
+}

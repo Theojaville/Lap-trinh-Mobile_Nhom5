@@ -27,6 +27,9 @@ val localProps = Properties().apply {
 
 val cloudinaryCloudName = localProps.getProperty("CLOUDINARY_CLOUD_NAME", "YOUR_CLOUDINARY_CLOUD_NAME")
 val cloudinaryUploadPreset = localProps.getProperty("CLOUDINARY_UPLOAD_PRESET", "prosumerchat_unsigned")
+val agoraAppId = localProps.getProperty("AGORA_APP_ID", "").trim()
+val agoraUseTokenServer = localProps.getProperty("AGORA_USE_TOKEN_SERVER", "false").trim().toBoolean()
+val callServerBaseUrl = localProps.getProperty("CALL_SERVER_BASE_URL", "").trim().trimEnd('/')
 
 android {
     namespace = "com.prosumerchat.app"
@@ -46,6 +49,10 @@ android {
         // Cloudinary Unsigned Upload Preset (TUYỆT ĐỐI KHÔNG đặt api_secret trong APK)
         buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"$cloudinaryCloudName\"")
         buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET", "\"$cloudinaryUploadPreset\"")
+        // Agora RTC App ID & Vercel Call API (0đ, không cần Blaze)
+        buildConfigField("String", "AGORA_APP_ID", "\"$agoraAppId\"")
+        buildConfigField("boolean", "AGORA_USE_TOKEN_SERVER", "$agoraUseTokenServer")
+        buildConfigField("String", "CALL_SERVER_BASE_URL", "\"$callServerBaseUrl\"")
 
         javaCompileOptions {
             annotationProcessorOptions {
@@ -176,6 +183,9 @@ dependencies {
 
     // ── Cloudinary ─────────────────────────────────────────────
     implementation(libs.cloudinary.android)
+
+    // ── Agora RTC (Voice & Video 1-1, Java API, hỗ trợ 16 KB) ──
+    implementation(libs.agora.rtc.basic)
 
     // ── Test ───────────────────────────────────────────────────
     testImplementation(libs.junit)

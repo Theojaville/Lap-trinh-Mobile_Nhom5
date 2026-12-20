@@ -260,15 +260,16 @@ public class AuthRepository {
                                 R.string.error_invalid_credentials, "INVALID_CREDENTIALS"));
                         return;
                     }
-                    // Ghi session mới
+                    // Ghi session mới kèm fcmToken hiện có (nếu đã nhận từ FCM trước khi đăng nhập)
                     String sessionId = UUID.randomUUID().toString();
+                    String fcmToken = mPrefs.getFcmToken();
                     mDataSource.writeSession(
                             firebaseUser.getUid(),
                             sessionId,
                             deviceId,
                             deviceName,
                             osVersion,
-                            "" /* fcmToken — FCM sẽ cập nhật sau */)
+                            fcmToken != null ? fcmToken : "")
                             .addOnCompleteListener(sessionTask -> {
                                 // Lưu sessionId dù task thành công hay lỗi (tránh lock-out)
                                 mPrefs.setCurrentSessionId(sessionId);
@@ -370,6 +371,7 @@ public class AuthRepository {
      * @param clearLocalData true → xóa toàn bộ bảng Room (tính năng "Xóa dữ liệu khi đăng xuất")
      */
     public void logout(boolean clearLocalData) {
+        com.prosumerchat.app.call.IncomingCallListener.getInstance().stop();
         FirebaseUser user = mDataSource.getCurrentUser();
         String sessionId  = mPrefs.getCurrentSessionId();
 

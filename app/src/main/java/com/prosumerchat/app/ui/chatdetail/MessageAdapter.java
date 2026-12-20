@@ -25,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.call.model.CallMessageCodec;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.databinding.ItemMessageReceivedBinding;
 import com.prosumerchat.app.databinding.ItemMessageSentBinding;
@@ -254,6 +255,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.layoutMetaSent.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
+                        true,
                         binding.layoutAttachment,
                         binding.ivAttachmentIcon,
                         binding.tvAttachmentName,
@@ -354,6 +356,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.tvMessageTime.setVisibility(View.VISIBLE);
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
+                        false,
                         binding.layoutAttachment,
                         binding.ivAttachmentIcon,
                         binding.tvAttachmentName,
@@ -434,12 +437,14 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     }
 
     private static boolean bindTextOrFileBubble(@NonNull MessageEntity message,
+                                                boolean isOutgoing,
                                                 @NonNull LinearLayout layoutAttachment,
                                                 @NonNull ImageView ivAttachmentIcon,
                                                 @NonNull TextView tvAttachmentName,
                                                 @NonNull TextView tvAttachmentMeta,
                                                 @NonNull TextView tvContent) {
         Context ctx = tvContent.getContext();
+        ImageViewCompat.setImageTintList(ivAttachmentIcon, null);
         if (message.isRecalled()) {
             layoutAttachment.setVisibility(View.GONE);
             tvContent.setVisibility(View.VISIBLE);
@@ -447,6 +452,21 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             return false;
         }
         String type = message.getType();
+        if ("CALL".equals(type)) {
+            layoutAttachment.setVisibility(View.VISIBLE);
+            tvContent.setVisibility(View.GONE);
+            CallMessageCodec.DecodedCall decoded = CallMessageCodec.decode(message.getContent());
+            ivAttachmentIcon.setImageResource(
+                    decoded.isVideo() ? R.drawable.ic_videocam_outline : R.drawable.ic_phone_outline_24);
+            int iconColor = (!isOutgoing && decoded.isMissedOrDeclined())
+                    ? ContextCompat.getColor(ctx, R.color.otter_error_red)
+                    : (isOutgoing ? Color.WHITE : ContextCompat.getColor(ctx, R.color.otter_accent_blue));
+            ImageViewCompat.setImageTintList(ivAttachmentIcon, ColorStateList.valueOf(iconColor));
+            boolean isVi = Locale.getDefault().getLanguage().startsWith("vi");
+            tvAttachmentName.setText(CallMessageCodec.formatSummary(message.getContent(), isOutgoing, isVi));
+            tvAttachmentMeta.setText(R.string.call_tap_to_callback);
+            return true;
+        }
         if ("VOICE".equals(type)) {
             layoutAttachment.setVisibility(View.VISIBLE);
             tvContent.setVisibility(View.GONE);

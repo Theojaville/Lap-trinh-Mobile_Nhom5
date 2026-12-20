@@ -64,3 +64,7 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 -dontwarn androidx.work.**
+
+# ── Agora RTC SDK (JNI callbacks) ────────────────────────────
+-keep class io.agora.** { *; }
+-dontwarn io.agora.**

@@ -146,6 +146,7 @@ public class SessionManager {
      */
     private void handleRevoke() {
         stopListening();
+        com.prosumerchat.app.call.IncomingCallListener.getInstance().stop();
 
         // signOut trên Main Thread (FirebaseAuth.signOut() là an toàn)
         FirebaseAuth.getInstance().signOut();

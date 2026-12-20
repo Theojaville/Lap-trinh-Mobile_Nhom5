@@ -43,7 +43,15 @@ import androidx.recyclerview.widget.SimpleItemAnimator;
 import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
+import com.prosumerchat.app.BuildConfig;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.call.CallService;
+import com.prosumerchat.app.call.CallSignalingRepository;
+import com.prosumerchat.app.call.model.CallSession;
+import com.prosumerchat.app.call.model.CallType;
+import com.prosumerchat.app.call.policy.CallStatePolicy;
+import com.prosumerchat.app.data.local.room.FriendEntity;
+import com.prosumerchat.app.ui.call.InCallActivity;
 import com.prosumerchat.app.ui.sharedmedia.SharedMediaActivity;
 import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.local.room.ChatEntity;
@@ -91,8 +99,11 @@ public class ChatDetailFragment extends Fragment {
 
     private static final String ARG_CHAT_ID = "arg_chat_id";
     private static final String ARG_CHAT_TITLE = "arg_chat_title";
-    // Chưa tích hợp engine gọi thoại/video (WebRTC) nên disable 2 mục Video / Gọi trong popup header
-    private static final boolean CALL_FEATURE_AVAILABLE = false;
+    // Đã tích hợp Agora RTC (Thẻ 9)
+    private static final boolean CALL_FEATURE_AVAILABLE = true;
+    private boolean canPlaceDirectCall = false;
+    @Nullable
+    private String pendingCallType;
 
     private FragmentChatDetailBinding binding;
     private ChatDetailViewModel viewModel;
@@ -191,6 +202,31 @@ public class ChatDetailFragment extends Fragment {
                 } else if (binding != null) {
                     Snackbar.make(binding.getRoot(), R.string.chat_attach_permission_media_denied, Snackbar.LENGTH_SHORT).show();
                 }
+            });
+
+    private final ActivityResultLauncher<String[]> requestCallPermissionsLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                if (!isAdded() || pendingCallType == null) {
+                    return;
+                }
+                String requested = pendingCallType;
+                pendingCallType = null;
+                boolean audioGranted = ContextCompat.checkSelfPermission(
+                        requireContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+                if (!audioGranted) {
+                    if (binding != null) {
+                        Snackbar.make(binding.getRoot(), R.string.call_permission_audio_denied, Snackbar.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+                if (CallType.VIDEO.equals(requested) && ContextCompat.checkSelfPermission(
+                        requireContext(), Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    if (binding != null) {
+                        Snackbar.make(binding.getRoot(), R.string.call_permission_camera_fallback_voice, Snackbar.LENGTH_SHORT).show();
+                    }
+                    requested = CallType.VOICE;
+                }
+                launchOutgoingCall(requested);
             });
 
     private final RecyclerView.AdapterDataObserver scrollToBottomObserver =
@@ -299,6 +335,8 @@ public class ChatDetailFragment extends Fragment {
                 OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
         binding.btnChatCall.setBackground(
                 OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
+        binding.btnChatVideo.setBackground(
+                OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
         binding.btnChatMore.setBackground(
                 OtterRimDrawable.createWithRipple(ctx, OtterRimDrawable.Mode.CIRCLE_RIM));
         binding.btnScrollToBottom.setBackground(
@@ -324,11 +362,8 @@ public class ChatDetailFragment extends Fragment {
 
         binding.layoutChatHeaderInfo.setOnClickListener(v -> openChatInfo());
         binding.btnEmptyViewProfile.setOnClickListener(v -> openChatInfo());
-        binding.btnChatCall.setOnClickListener(v -> {
-            if (!CALL_FEATURE_AVAILABLE && binding != null) {
-                Snackbar.make(binding.getRoot(), R.string.chat_header_call, Snackbar.LENGTH_SHORT).show();
-            }
-        });
+        binding.btnChatCall.setOnClickListener(v -> initiateCall(CallType.VOICE));
+        binding.btnChatVideo.setOnClickListener(v -> initiateCall(CallType.VIDEO));
         binding.btnChatMore.setOnClickListener(this::showHeaderMenu);
     }
 
@@ -745,19 +780,26 @@ public class ChatDetailFragment extends Fragment {
         popupWindow.setElevation(16f);
         popupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
 
+        boolean canCallInPopup = CALL_FEATURE_AVAILABLE && canPlaceDirectCall;
         bindHeaderOption(
                 popupView.findViewById(R.id.optVideo),
                 R.drawable.ic_videocam_outline,
                 getString(R.string.chat_header_video),
-                CALL_FEATURE_AVAILABLE,
-                popupWindow::dismiss
+                canCallInPopup,
+                () -> {
+                    popupWindow.dismiss();
+                    initiateCall(CallType.VIDEO);
+                }
         );
         bindHeaderOption(
                 popupView.findViewById(R.id.optCall),
                 R.drawable.ic_phone_outline_24,
                 getString(R.string.chat_header_call),
-                CALL_FEATURE_AVAILABLE,
-                popupWindow::dismiss
+                canCallInPopup,
+                () -> {
+                    popupWindow.dismiss();
+                    initiateCall(CallType.VOICE);
+                }
         );
         bindHeaderOption(
                 popupView.findViewById(R.id.optChatInfo),
@@ -945,6 +987,12 @@ public class ChatDetailFragment extends Fragment {
             return;
         }
         String type = message.getType();
+        if ("CALL".equals(type)) {
+            com.prosumerchat.app.call.model.CallMessageCodec.DecodedCall decoded =
+                    com.prosumerchat.app.call.model.CallMessageCodec.decode(message.getContent());
+            initiateCall(decoded.callType);
+            return;
+        }
         if ("IMAGE".equals(type)) {
             Intent intent = new Intent(requireContext(), ImageViewerActivity.class);
             intent.putExtra(ImageViewerActivity.EXTRA_MESSAGE_ID, message.getMessageId());
@@ -1028,8 +1076,15 @@ public class ChatDetailFragment extends Fragment {
             bindHeaderIdentity(resolvedTitle, chat.getAvatarUrl());
             boolean isGroup = "GROUP".equals(chat.getType());
             messageAdapter.setGroupChat(isGroup);
-            // Nút Gọi chỉ dành cho chat 1-1 (ẩn ở nhóm và "Tin nhắn đã lưu" — type SAVED)
-            binding.btnChatCall.setVisibility("DIRECT".equals(chat.getType()) ? View.VISIBLE : View.GONE);
+            // Nút Gọi chỉ dành cho chat 1-1 đã kết bạn (ẩn ở nhóm, SAVED, hoặc khi bị chặn)
+            boolean isDirect = "DIRECT".equals(chat.getType());
+            if (!isDirect) {
+                canPlaceDirectCall = false;
+                binding.btnChatCall.setVisibility(View.GONE);
+                binding.btnChatVideo.setVisibility(View.GONE);
+            } else {
+                refreshDirectCallEligibility(chat);
+            }
 
             // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE / FLAG_SECURE)
             applySecureWindowFlag(!isGroup && chat.isSecureMode());
@@ -1390,6 +1445,104 @@ public class ChatDetailFragment extends Fragment {
         binding.includeInputBar.btnMic.setImageResource(R.drawable.ic_mic);
         binding.includeInputBar.etMessageInput.setEnabled(true);
         binding.includeInputBar.etMessageInput.setHint(R.string.chat_input_hint_short);
+    }
+
+    private void refreshDirectCallEligibility(@NonNull ChatEntity chat) {
+        String myUid = viewModel != null ? viewModel.getCurrentUserId() : "";
+        String peerUid = viewModel != null ? viewModel.getDirectPeerUid() : null;
+        if (TextUtils.isEmpty(myUid) || TextUtils.isEmpty(peerUid)) {
+            canPlaceDirectCall = false;
+            if (binding != null) {
+                binding.btnChatCall.setVisibility(View.GONE);
+                binding.btnChatVideo.setVisibility(View.GONE);
+            }
+            return;
+        }
+        Context appCtx = requireContext().getApplicationContext();
+        AppExecutors.getInstance().diskIO().execute(() -> {
+            FriendEntity friend = AppDatabase.getInstance(appCtx)
+                    .friendDao()
+                    .getFriendshipWithUserSync(myUid, peerUid);
+            String status = friend != null ? friend.getStatus() : null;
+            boolean eligible = CallStatePolicy.canInitiateCall(chat.getType(), status, myUid, peerUid);
+            if (getActivity() != null) {
+                getActivity().runOnUiThread(() -> {
+                    canPlaceDirectCall = eligible;
+                    if (binding != null) {
+                        int vis = eligible ? View.VISIBLE : View.GONE;
+                        binding.btnChatCall.setVisibility(vis);
+                        binding.btnChatVideo.setVisibility(vis);
+                    }
+                });
+            }
+        });
+    }
+
+    private void initiateCall(@NonNull String callType) {
+        if (!isAdded() || binding == null || latestChat == null) {
+            return;
+        }
+        if (BuildConfig.AGORA_APP_ID == null || BuildConfig.AGORA_APP_ID.trim().isEmpty()) {
+            Snackbar.make(binding.getRoot(), R.string.call_not_configured, Snackbar.LENGTH_LONG).show();
+            return;
+        }
+        if (!canPlaceDirectCall || !"DIRECT".equals(latestChat.getType())) {
+            Snackbar.make(binding.getRoot(), R.string.call_not_friends_or_blocked, Snackbar.LENGTH_SHORT).show();
+            return;
+        }
+        List<String> needed = new ArrayList<>();
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (CallType.VIDEO.equals(callType)
+                && ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.CAMERA);
+        }
+        if (!needed.isEmpty()) {
+            pendingCallType = callType;
+            requestCallPermissionsLauncher.launch(needed.toArray(new String[0]));
+            return;
+        }
+        launchOutgoingCall(callType);
+    }
+
+    private void launchOutgoingCall(@NonNull String callType) {
+        if (!isAdded() || latestChat == null || viewModel == null || TextUtils.isEmpty(chatId)) {
+            return;
+        }
+        String myUid = viewModel.getCurrentUserId();
+        String peerUid = viewModel.getDirectPeerUid();
+        if (TextUtils.isEmpty(myUid) || TextUtils.isEmpty(peerUid)) {
+            return;
+        }
+        com.google.firebase.auth.FirebaseUser fbUser =
+                com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+        String myName = fbUser != null && !TextUtils.isEmpty(fbUser.getDisplayName())
+                ? fbUser.getDisplayName()
+                : getString(R.string.app_name);
+        String myAvatar = fbUser != null && fbUser.getPhotoUrl() != null
+                ? fbUser.getPhotoUrl().toString()
+                : null;
+        String peerName = !TextUtils.isEmpty(latestChat.getTitle())
+                ? latestChat.getTitle()
+                : (!TextUtils.isEmpty(chatTitle) ? chatTitle : peerUid);
+        String peerAvatar = latestChat.getAvatarUrl();
+
+        CallSession session = CallSignalingRepository.getInstance().createOutgoingSession(
+                chatId,
+                myUid,
+                myName,
+                myAvatar,
+                peerUid,
+                peerName,
+                peerAvatar,
+                callType
+        );
+        boolean isSecure = latestChat.isSecureMode();
+        CallService.startOutgoing(requireContext(), session, isSecure);
+        startActivity(InCallActivity.createOutgoingIntent(requireContext(), session, isSecure));
     }
 
     @Override

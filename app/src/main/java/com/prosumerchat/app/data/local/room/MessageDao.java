@@ -73,6 +73,7 @@ public interface MessageDao {
     LiveData<List<MessageEntity>> observeTextMessagesWithLinks(String chatId, String keyword1, String keyword2);
 
     @Query("SELECT * FROM messages WHERE chatId = :chatId AND isRecalled = 0 "
+            + "AND type != 'CALL' "
             + "AND content LIKE '%' || :query || '%' ORDER BY timestamp DESC")
     List<MessageEntity> searchMessagesInChatSync(String chatId, String query);
 

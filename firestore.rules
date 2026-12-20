@@ -438,5 +438,90 @@ service cloud.firestore {
           && isChatAdminData(getChatData(chatId));
       }
     }
+
+    // ── Thẻ 9: /calls/{callId} (Báo hiệu gọi thoại & video 1-1 Agora) ─────────
+    match /calls/{callId} {
+      allow get: if isSignedIn()
+        && (resource == null
+          || request.auth.uid == resource.data.callerId
+          || request.auth.uid == resource.data.calleeId);
+
+      allow list: if isSignedIn()
+        && (request.auth.uid == resource.data.callerId
+          || request.auth.uid == resource.data.calleeId);
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'callId', 'channelName', 'chatId',
+          'callerId', 'calleeId',
+          'callerName', 'callerAvatarUrl',
+          'calleeName', 'calleeAvatarUrl',
+          'callerAgoraUid', 'calleeAgoraUid',
+          'type', 'status', 'createdAt', 'durationSec'
+        ])
+        && request.resource.data.callId == callId
+        && request.resource.data.channelName == ('call_' + callId)
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId is string
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.chatId == canonicalPairId(request.auth.uid, request.resource.data.calleeId)
+        && isAcceptedFriendship(request.resource.data.chatId, request.auth.uid, request.resource.data.calleeId)
+        && request.resource.data.callerAgoraUid == 1
+        && request.resource.data.calleeAgoraUid == 2
+        && request.resource.data.type in ['VOICE', 'VIDEO']
+        && request.resource.data.status == 'RINGING'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.get('durationSec', 0) == 0;
+
+      allow update: if isSignedIn()
+        && (request.auth.uid == resource.data.callerId
+          || request.auth.uid == resource.data.calleeId)
+        && request.resource.data.callId == resource.data.callId
+        && request.resource.data.channelName == resource.data.channelName
+        && request.resource.data.chatId == resource.data.chatId
+        && request.resource.data.callerId == resource.data.callerId
+        && request.resource.data.calleeId == resource.data.calleeId
+        && request.resource.data.callerAgoraUid == resource.data.callerAgoraUid
+        && request.resource.data.calleeAgoraUid == resource.data.calleeAgoraUid
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.createdAt == resource.data.createdAt
+        && !(resource.data.status in ['DECLINED', 'MISSED', 'BUSY', 'ENDED', 'FAILED'])
+        && request.resource.data.fromStatus == resource.data.status
+        && (
+          (
+            resource.data.status == 'RINGING'
+            && (
+              (
+                request.auth.uid == resource.data.calleeId
+                && (
+                  request.resource.data.status in ['ACCEPTED', 'DECLINED', 'BUSY']
+                  || (
+                    request.resource.data.status == 'MISSED'
+                    && request.time > resource.data.createdAt + duration.value(30, 's')
+                  )
+                )
+              )
+              || (
+                request.auth.uid == resource.data.callerId
+                && request.resource.data.status in ['MISSED', 'ENDED', 'FAILED']
+              )
+            )
+          )
+          || (
+            resource.data.status == 'ACCEPTED'
+            && request.resource.data.status in ['ENDED', 'FAILED']
+          )
+        )
+        && (
+          request.resource.data.status != 'ACCEPTED'
+          || request.resource.data.answeredAt == request.time
+        )
+        && (
+          !(request.resource.data.status in ['DECLINED', 'MISSED', 'BUSY', 'ENDED', 'FAILED'])
+          || request.resource.data.endedAt == request.time
+        );
+
+      allow delete: if false;
+    }
   }
 }

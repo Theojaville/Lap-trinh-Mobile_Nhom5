@@ -1,0 +1,12 @@
+{
+  "name": "otter-call-api",
+  "version": "1.0.0",
+  "description": "Vercel Serverless API (0đ, không cần thẻ) cấp Agora RTC Token và gửi FCM cuộc gọi đến cho OTTER",
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "agora-token": "^2.0.5",
+    "firebase-admin": "^13.0.0"
+  }
+}

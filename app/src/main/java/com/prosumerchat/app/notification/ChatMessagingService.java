@@ -16,8 +16,8 @@ import androidx.core.content.ContextCompat;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.SetOptions;
 import com.google.firebase.messaging.FirebaseMessagingService;
 import com.google.firebase.messaging.RemoteMessage;
 import com.prosumerchat.app.R;
@@ -50,16 +50,33 @@ public class ChatMessagingService extends FirebaseMessagingService {
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
-    /** Lưu token vào /users/{uid}.fcmToken để backend biết gửi push tới máy nào. */
+    /**
+     * Lưu token vào phiên hiện tại (/users/{uid}/sessions/{sessionId}.fcmToken).
+     * Bắt buộc dùng update() — cấm set(..., merge) để không tạo lại phiên đã bị thu hồi/xoá.
+     * Đồng thời xoá trường cũ /users/{uid}.fcmToken để tránh lộ token qua rule đọc /users/{uid}.
+     */
     public static void saveToken(@NonNull Context context, @Nullable String token) {
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null || token == null || token.isEmpty()) {
+        if (token == null || token.trim().isEmpty()) {
             return;
         }
-        SecurePreferencesManager.getInstance(context).setFcmToken(token);
-        Map<String, Object> data = Collections.singletonMap("fcmToken", token);
-        FirebaseFirestore.getInstance().collection("users").document(user.getUid())
-                .set(data, SetOptions.merge());
+        String cleanToken = token.trim();
+        SecurePreferencesManager prefs = SecurePreferencesManager.getInstance(context);
+        prefs.setFcmToken(cleanToken);
+
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            return;
+        }
+        FirebaseFirestore db = FirebaseFirestore.getInstance();
+        String sessionId = prefs.getCurrentSessionId();
+        if (sessionId != null && !sessionId.isEmpty()) {
+            db.collection("users").document(user.getUid())
+                    .collection("sessions").document(sessionId)
+                    .update("fcmToken", cleanToken);
+        }
+        // Dọn trường legacy /users/{uid}.fcmToken nếu còn tồn tại
+        db.collection("users").document(user.getUid())
+                .update("fcmToken", FieldValue.delete());
     }
 
     @Override
@@ -86,17 +103,34 @@ public class ChatMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
+        Map<String, String> data = message.getData();
+        String pushType = data.get("type");
+        if ("INCOMING_CALL".equals(pushType)) {
+            handleIncomingCallPush(data);
+            return;
+        }
+        if ("CALL_CANCELLED".equals(pushType)) {
+            String callId = data.get("callId");
+            if (callId != null && !callId.isEmpty()) {
+                com.prosumerchat.app.call.IncomingCallHandler.dismissIncomingCall(this, callId);
+            }
+            return;
+        }
+
         if (!SecurePreferencesManager.getInstance(this).isNotificationsEnabled()
                 || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED)) {
             return;
         }
-        Map<String, String> data = message.getData();
         RemoteMessage.Notification n = message.getNotification();
         String chatId = data.get("chatId");
         String title = data.containsKey("title") ? data.get("title") : (n != null ? n.getTitle() : null);
         String body = data.containsKey("body") ? data.get("body") : (n != null ? n.getBody() : null);
+        if (com.prosumerchat.app.call.model.CallMessageCodec.isEncodedCallContent(body)) {
+            boolean isVi = java.util.Locale.getDefault().getLanguage().startsWith("vi");
+            body = com.prosumerchat.app.call.model.CallMessageCodec.formatSummary(body, false, isVi);
+        }
         if (isSecure(chatId)) {
             // FR-06.02: chat bảo mật → không lộ tên người gửi / nội dung trên màn khoá
             title = getString(R.string.app_name);
@@ -117,5 +151,43 @@ public class ChatMessagingService extends FirebaseMessagingService {
         }
         // Mỗi hội thoại 1 notification (tin mới thay tin cũ của cùng chat)
         NotificationManagerCompat.from(this).notify(chatId != null ? chatId.hashCode() : 0, builder.build());
+    }
+
+    private void handleIncomingCallPush(@NonNull Map<String, String> data) {
+        String callId = data.get("callId");
+        String callerId = data.get("callerId");
+        String calleeId = data.get("calleeId");
+        if (callId == null || callId.isEmpty() || callerId == null || calleeId == null) {
+            return;
+        }
+        long createdAtMs = System.currentTimeMillis();
+        try {
+            String rawTs = data.get("createdAtMs");
+            if (rawTs != null && !rawTs.isEmpty()) {
+                createdAtMs = Long.parseLong(rawTs);
+            }
+        } catch (NumberFormatException ignored) {
+        }
+        if (!com.prosumerchat.app.call.policy.CallStatePolicy.isIncomingCallFresh(
+                createdAtMs, System.currentTimeMillis())) {
+            return;
+        }
+        com.prosumerchat.app.call.model.CallSession session = new com.prosumerchat.app.call.model.CallSession();
+        session.setCallId(callId);
+        String channel = data.get("channelName");
+        session.setChannelName(channel != null && !channel.isEmpty()
+                ? channel
+                : com.prosumerchat.app.call.model.CallSession.buildChannelName(callId));
+        String chatId = data.get("chatId");
+        session.setChatId(chatId != null ? chatId : "");
+        session.setCallerId(callerId);
+        String callerName = data.get("callerName");
+        session.setCallerName(callerName != null ? callerName : "");
+        session.setCallerAvatarUrl(data.get("callerAvatarUrl"));
+        session.setCalleeId(calleeId);
+        session.setType(com.prosumerchat.app.call.model.CallType.normalize(data.get("callType")));
+        session.setStatus(com.prosumerchat.app.call.model.CallStatus.RINGING);
+        session.setCreatedAtMs(createdAtMs);
+        com.prosumerchat.app.call.IncomingCallHandler.handleIncomingCall(getApplicationContext(), session);
     }
 }

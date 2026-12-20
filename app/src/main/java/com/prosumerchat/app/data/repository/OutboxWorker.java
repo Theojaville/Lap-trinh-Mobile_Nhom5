@@ -319,7 +319,7 @@ public class OutboxWorker extends Worker {
         msgData.put("senderName", message.getSenderName() != null ? message.getSenderName() : "");
         msgData.put("type", messageType);
         msgData.put("content", content != null ? content : "");
-        if (!"TEXT".equals(messageType)) {
+        if (!"TEXT".equals(messageType) && !"CALL".equals(messageType)) {
             String mediaId = !isBlank(message.getMediaId()) ? message.getMediaId() : outbox.getMediaId();
             String mediaUrl = !isBlank(message.getMediaUrl()) ? message.getMediaUrl() : outbox.getMediaUrl();
             msgData.put("mediaId", mediaId);

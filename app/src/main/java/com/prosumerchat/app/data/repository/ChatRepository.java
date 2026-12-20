@@ -833,6 +833,68 @@ public class ChatRepository implements MessageRepository {
         return clientTempId;
     }
 
+    /**
+     * Ghi tin nhắn lịch sử cuộc gọi (type = "CALL", id cố định "call_" + callId) qua Outbox.
+     * Chỉ phía người gọi gọi hàm này (thoả mãn rule senderId == auth.uid).
+     */
+    public void enqueueCallHistoryMessage(@NonNull String chatId,
+                                          @NonNull String callId,
+                                          @NonNull String callerId,
+                                          @NonNull String callerName,
+                                          @NonNull String callType,
+                                          @NonNull String outcomeStatus,
+                                          long durationSec) {
+        if (isEmpty(chatId) || isEmpty(callId) || isEmpty(callerId)) {
+            return;
+        }
+        final String messageId = "call_" + callId;
+        final String encodedContent = com.prosumerchat.app.call.model.CallMessageCodec.encode(
+                callType, outcomeStatus, durationSec);
+        final long localTimestamp = System.currentTimeMillis();
+
+        MessageEntity message = new MessageEntity(
+                messageId,
+                messageId,
+                chatId,
+                callerId,
+                callerName,
+                encodedContent,
+                localTimestamp,
+                "PENDING",
+                0L,
+                0,
+                0L
+        );
+        message.setType("CALL");
+
+        OutboxEntity outbox = new OutboxEntity(
+                messageId,
+                chatId,
+                0L,
+                "SEND_TEXT",
+                encodedContent,
+                "PENDING",
+                0,
+                0L,
+                0L
+        );
+
+        getPerChatSendExecutor(chatId).execute(() -> {
+            if (outboxDao != null) {
+                messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, message, outbox);
+                if (appContext != null) {
+                    OutboxScheduler.enqueueOneTimeSync(appContext);
+                } else if (onOutboxEnqueued != null) {
+                    onOutboxEnqueued.run();
+                }
+            } else {
+                ensureChatExistsSync(chatId);
+                messageDao.insert(message);
+                updateLocalChatPreviewSync(chatId, encodedContent, callerName, localTimestamp);
+            }
+        });
+    }
+
     @Override
     public void retryFailedMessage(@NonNull String clientTempId) {
         if (isEmpty(clientTempId) || outboxDao == null) {

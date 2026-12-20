@@ -57,7 +57,7 @@ public class MessageEntity {
     // ── Dev D / SRS 4.3: Media, Voice, Reply, Reaction, Edit/Recall fields ──
     @NonNull
     @ColumnInfo(defaultValue = "'TEXT'")
-    private String type = "TEXT"; // TEXT | IMAGE | FILE | VOICE | SYSTEM
+    private String type = "TEXT"; // TEXT | IMAGE | FILE | VOICE | SYSTEM | CALL
     @Nullable
     private String mediaId;
     @Nullable

@@ -185,6 +185,19 @@
                 android:src="@drawable/ic_phone_outline_24"
                 app:tint="@color/otter_text_on_flat" />
 
+            <!-- Video call circular rim button -->
+            <ImageButton
+                android:id="@+id/btn_chat_video"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_otter_circle_rim"
+                android:contentDescription="@string/cd_chat_video_call"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_videocam_outline"
+                app:tint="@color/otter_text_on_flat" />
+
             <!-- More options circular rim button -->
             <ImageButton
                 android:id="@+id/btn_chat_more"

@@ -46,6 +46,22 @@ public class ChatApplication extends Application {
         // 1b. Khởi tạo Presence RTDB (.info/connected + onDisconnect + ProcessLifecycleOwner — Dev B)
         PresenceRepository.getInstance().initialize();
 
+        // 1c. Khởi tạo IncomingCallListener theo vòng đời đăng nhập (Thẻ 9)
+        com.prosumerchat.app.call.IncomingCallListener.getInstance()
+                .setDispatcher(com.prosumerchat.app.call.IncomingCallHandler::handleIncomingCall);
+        com.prosumerchat.app.call.IncomingCallListener.getInstance().initialize(this);
+        com.prosumerchat.app.call.CallService.setHistoryRecorder((session, durationSec) ->
+                com.prosumerchat.app.data.repository.ChatRepository.getInstance(this)
+                        .enqueueCallHistoryMessage(
+                                session.getChatId(),
+                                session.getCallId(),
+                                session.getCallerId(),
+                                session.getCallerName(),
+                                session.getType(),
+                                session.getStatus(),
+                                durationSec
+                        ));
+
         // 2. Cấu hình Firebase Crashlytics
         boolean isDebug = BuildConfig.DEBUG;
         FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(!isDebug);
