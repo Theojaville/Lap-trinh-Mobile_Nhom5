@@ -625,4 +625,45 @@
     <string name="call_label_switch">Flip</string>
     <string name="call_label_end">End</string>
     <string name="call_tap_to_callback">Tap to call back</string>
+    <!-- Message Actions (Card 1) -->
+    <string name="msg_action_reply">Reply</string>
+    <string name="msg_action_copy">Copy</string>
+    <string name="msg_action_forward">Forward</string>
+    <string name="msg_copied_toast">Copied to clipboard</string>
+    <string name="msg_replying_to_format">Replying to %1$s</string>
+    <string name="msg_forwarded_label">Forwarded</string>
+    <string name="msg_forward_title">Forward message</string>
+    <string name="msg_forward_search_hint">Search conversations…</string>
+    <string name="msg_forward_send">Send</string>
+    <string name="msg_forward_sent">Sent ✓</string>
+    <string name="msg_forward_empty">No matching conversations</string>
+    <string name="msg_reply_cd_cancel">Cancel reply</string>
+    <!-- Group Security & Anti-Forward (Card 2) -->
+    <string name="group_secure_mode_title">Secure group mode</string>
+    <string name="group_secure_mode_subtitle">Block screenshots, hide message previews, and require unlock</string>
+    <string name="group_no_forward_title">Block copy &amp; forward</string>
+    <string name="group_no_forward_subtitle">Regular members cannot copy or forward messages</string>
+    <string name="group_feedback_secure_on">Secure group mode enabled</string>
+    <string name="group_feedback_secure_off">Secure group mode disabled</string>
+    <string name="group_feedback_no_forward_on">Copy &amp; forward blocked for members</string>
+    <string name="group_feedback_no_forward_off">Copy &amp; forward allowed</string>
+    <string name="group_secure_announcement_badge">Secure mode · Admin only</string>
+    <!-- Biometric App Lock & Secure Chat Gate (Card 3) -->
+    <string name="app_lock_title">ProsumerChat is locked</string>
+    <string name="app_lock_subtitle">Authenticate to continue to your messages</string>
+    <string name="app_lock_unlock_action">Unlock</string>
+    <string name="app_lock_prompt_title">Unlock ProsumerChat</string>
+    <string name="app_lock_prompt_subtitle">Use fingerprint, face, or device PIN</string>
+    <string name="biometric_confirm_enable_title">Confirm enabling app lock</string>
+    <string name="biometric_not_enrolled_subtitle">No biometric or screen lock (PIN/Pattern) configured on this device</string>
+    <string name="biometric_timeout_title">Auto-lock timeout</string>
+    <string name="biometric_timeout_immediate">Immediately</string>
+    <string name="biometric_timeout_1m">After 1 minute</string>
+    <string name="biometric_timeout_5m">After 5 minutes</string>
+    <string name="biometric_timeout_15m">After 15 minutes</string>
+    <string name="secure_chat_prompt_title">Open secure chat</string>
+    <string name="secure_chat_prompt_subtitle">Authenticate to view this conversation</string>
+    <string name="secure_chat_overlay_title">Protected conversation</string>
+    <string name="secure_chat_overlay_subtitle">Tap to authenticate and unlock this conversation</string>
+    <string name="secure_chat_no_device_lock_warning">Set up a device screen lock to protect secure chats</string>
 </resources>

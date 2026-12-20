@@ -61,6 +61,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         void onMessageMediaClick(@NonNull MessageEntity message);
     }
 
+    public interface OnReplyQuoteClickListener {
+        void onReplyQuoteClick(@NonNull String replyToMessageId);
+    }
+
     private static final int VIEW_TYPE_SENT = 1;
     private static final int VIEW_TYPE_RECEIVED = 2;
     private static final String PAYLOAD_GROUP_MODE = "payload_group_mode";
@@ -79,6 +83,8 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     private OnMessageLongClickListener longClickListener;
     @Nullable
     private OnMessageMediaClickListener mediaClickListener;
+    @Nullable
+    private OnReplyQuoteClickListener replyQuoteClickListener;
     private boolean isGroupChat = false;
 
     public MessageAdapter(@NonNull String currentUserId,
@@ -94,6 +100,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
     public void setOnMessageMediaClickListener(@Nullable OnMessageMediaClickListener listener) {
         this.mediaClickListener = listener;
+    }
+
+    public void setOnReplyQuoteClickListener(@Nullable OnReplyQuoteClickListener listener) {
+        this.replyQuoteClickListener = listener;
     }
 
     public int findPositionByMessageId(@NonNull String targetMessageId) {
@@ -139,6 +149,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                             && Objects.equals(oldItem.getMediaUrl(), newItem.getMediaUrl())
                             && Objects.equals(oldItem.getLocalCachePath(), newItem.getLocalCachePath())
                             && Objects.equals(oldItem.getFileName(), newItem.getFileName())
+                            && Objects.equals(oldItem.getReplyToMessageId(), newItem.getReplyToMessageId())
+                            && Objects.equals(oldItem.getReplyToSenderName(), newItem.getReplyToSenderName())
+                            && Objects.equals(oldItem.getReplyToPreview(), newItem.getReplyToPreview())
+                            && oldItem.isForwarded() == newItem.isForwarded()
                             && oldItem.isRecalled() == newItem.isRecalled();
                 }
             };
@@ -197,9 +211,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             return;
         }
         if (holder instanceof SentMessageViewHolder) {
-            ((SentMessageViewHolder) holder).bind(message, retryListener, longClickListener, mediaClickListener);
+            ((SentMessageViewHolder) holder).bind(message, retryListener, longClickListener, mediaClickListener, replyQuoteClickListener);
         } else if (holder instanceof ReceivedMessageViewHolder) {
-            ((ReceivedMessageViewHolder) holder).bind(message, isGroupChat, longClickListener, mediaClickListener);
+            ((ReceivedMessageViewHolder) holder).bind(message, isGroupChat, longClickListener, mediaClickListener, replyQuoteClickListener);
         }
     }
 
@@ -235,7 +249,8 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         void bind(@NonNull MessageEntity message,
                   @Nullable OnMessageRetryListener retryListener,
                   @Nullable OnMessageLongClickListener longClickListener,
-                  @Nullable OnMessageMediaClickListener mediaClickListener) {
+                  @Nullable OnMessageMediaClickListener mediaClickListener,
+                  @Nullable OnReplyQuoteClickListener replyQuoteClickListener) {
             String formattedTime = formatMessageTime(message.getTimestamp(), reusableDate);
             boolean visualMedia = isVisualMedia(message);
 
@@ -243,6 +258,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.layoutBubble.setVisibility(View.GONE);
                 binding.layoutMetaSent.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
+                binding.tvMediaForwarded.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
                 bindStatus(binding.ivMediaStatus, message.getStatus(), true);
@@ -253,6 +269,14 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.cardMediaBubble.setVisibility(View.GONE);
                 binding.layoutBubble.setVisibility(View.VISIBLE);
                 binding.layoutMetaSent.setVisibility(View.VISIBLE);
+                bindReplyAndForwardMeta(
+                        message,
+                        binding.tvForwardedLabel,
+                        binding.layoutReplyQuote,
+                        binding.tvReplySender,
+                        binding.tvReplyPreview,
+                        replyQuoteClickListener
+                );
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         true,
@@ -336,7 +360,8 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         void bind(@NonNull MessageEntity message,
                   boolean isGroupChat,
                   @Nullable OnMessageLongClickListener longClickListener,
-                  @Nullable OnMessageMediaClickListener mediaClickListener) {
+                  @Nullable OnMessageMediaClickListener mediaClickListener,
+                  @Nullable OnReplyQuoteClickListener replyQuoteClickListener) {
             bindSenderName(message, isGroupChat);
             String formattedTime = formatMessageTime(message.getTimestamp(), reusableDate);
             boolean visualMedia = isVisualMedia(message);
@@ -345,6 +370,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.layoutBubble.setVisibility(View.GONE);
                 binding.tvMessageTime.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
+                binding.tvMediaForwarded.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
                 attachInteractions(binding.cardMediaBubble, message, true, longClickListener, mediaClickListener);
@@ -354,6 +380,14 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.cardMediaBubble.setVisibility(View.GONE);
                 binding.layoutBubble.setVisibility(View.VISIBLE);
                 binding.tvMessageTime.setVisibility(View.VISIBLE);
+                bindReplyAndForwardMeta(
+                        message,
+                        binding.tvForwardedLabel,
+                        binding.layoutReplyQuote,
+                        binding.tvReplySender,
+                        binding.tvReplyPreview,
+                        replyQuoteClickListener
+                );
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         false,
@@ -500,6 +534,38 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         tvContent.setVisibility(View.VISIBLE);
         tvContent.setText(message.getContent());
         return false;
+    }
+
+    private static void bindReplyAndForwardMeta(@NonNull MessageEntity message,
+                                                @NonNull TextView tvForwardedLabel,
+                                                @NonNull LinearLayout layoutReplyQuote,
+                                                @NonNull TextView tvReplySender,
+                                                @NonNull TextView tvReplyPreview,
+                                                @Nullable OnReplyQuoteClickListener replyQuoteClickListener) {
+        if (message.isRecalled()) {
+            tvForwardedLabel.setVisibility(View.GONE);
+            layoutReplyQuote.setVisibility(View.GONE);
+            layoutReplyQuote.setOnClickListener(null);
+            return;
+        }
+        tvForwardedLabel.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
+        String replyId = message.getReplyToMessageId();
+        if (!TextUtils.isEmpty(replyId)) {
+            layoutReplyQuote.setVisibility(View.VISIBLE);
+            String sender = !TextUtils.isEmpty(message.getReplyToSenderName())
+                    ? message.getReplyToSenderName()
+                    : tvReplySender.getContext().getString(R.string.app_name);
+            tvReplySender.setText(sender);
+            tvReplyPreview.setText(message.getReplyToPreview() != null ? message.getReplyToPreview() : "");
+            layoutReplyQuote.setOnClickListener(v -> {
+                if (replyQuoteClickListener != null) {
+                    replyQuoteClickListener.onReplyQuoteClick(replyId);
+                }
+            });
+        } else {
+            layoutReplyQuote.setVisibility(View.GONE);
+            layoutReplyQuote.setOnClickListener(null);
+        }
     }
 
     private static String formatMessageTime(long timestamp, @NonNull Date reusableDate) {

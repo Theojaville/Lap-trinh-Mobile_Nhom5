@@ -311,6 +311,7 @@ public class GroupRepository {
             if (existing != null) {
                 chat.setPinned(existing.isPinned());
                 chat.setMuted(existing.isMuted());
+                chat.setMutedUntil(existing.getMutedUntil());
                 chat.setArchived(existing.isArchived());
                 chat.setWorkTab(existing.isWorkTab());
                 chat.setUnreadCount(existing.getUnreadCount());
@@ -320,10 +321,8 @@ public class GroupRepository {
                     chat.setLastMessageTimestamp(existing.getLastMessageTimestamp());
                 }
             }
-            // FR-04.02: Nhóm chat luôn văn bản thường
-            if ("GROUP".equals(chat.getType())) {
-                chat.setSecureMode(false);
-            }
+            com.prosumerchat.app.security.SecureModeStore.getInstance(appContext)
+                    .syncFlagFromRemote(chat.getChatId(), chat.isSecureMode());
 
             chatDao.upsertPreservingMessages(chat);
             memberDao.deleteAllForChat(chat.getChatId());
@@ -448,6 +447,50 @@ public class GroupRepository {
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
         dataSource.setAnnouncementOnly(chatId, announcementOnly, callback);
+    }
+
+    public void setGroupSecureMode(
+            @NonNull String chatId,
+            boolean secureMode,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        dataSource.setGroupSecureMode(chatId, secureMode, new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                com.prosumerchat.app.security.SecureModeStore.getInstance(appContext)
+                        .syncFlagFromRemote(chatId, secureMode);
+                ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
+                        .chatDao()
+                        .updateSecureMode(chatId, secureMode, System.currentTimeMillis()));
+                callback.onSuccess(null);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
+    }
+
+    public void setGroupNoForward(
+            @NonNull String chatId,
+            boolean noForward,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        dataSource.setGroupNoForward(chatId, noForward, new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
+                        .chatDao()
+                        .updateNoForward(chatId, noForward, System.currentTimeMillis()));
+                callback.onSuccess(null);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
     }
 
     public void addMembers(

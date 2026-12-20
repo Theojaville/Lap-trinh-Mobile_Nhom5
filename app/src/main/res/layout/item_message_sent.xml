@@ -23,6 +23,69 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintWidth_max="288dp">
 
+        <!-- Forwarded Label (Thẻ 1) -->
+        <TextView
+            android:id="@+id/tv_forwarded_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:drawablePadding="4dp"
+            android:gravity="center_vertical"
+            android:text="@string/msg_forwarded_label"
+            android:textColor="@color/chat_sent_meta_text"
+            android:textSize="11sp"
+            android:textStyle="italic"
+            android:visibility="gone"
+            app:drawableStartCompat="@drawable/ic_forward_24"
+            app:drawableTint="@color/chat_sent_meta_text" />
+
+        <!-- Reply Quote Block (Thẻ 1) -->
+        <LinearLayout
+            android:id="@+id/layout_reply_quote"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_reply_quote_sent"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="3dp"
+                android:layout_height="match_parent"
+                android:minHeight="28dp"
+                android:background="@android:color/white" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_reply_sender"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@android:color/white"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tv_reply_preview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="@color/chat_sent_meta_text"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/layout_attachment"
             android:layout_width="wrap_content"
@@ -133,6 +196,21 @@
                 android:layout_height="match_parent"
                 android:contentDescription="@string/tab_images"
                 android:scaleType="centerCrop" />
+
+            <TextView
+                android:id="@+id/tv_media_forwarded"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="8dp"
+                android:background="#80000000"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="@string/msg_forwarded_label"
+                android:textColor="@android:color/white"
+                android:textSize="10sp"
+                android:textStyle="italic"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:id="@+id/layout_video_play_badge"

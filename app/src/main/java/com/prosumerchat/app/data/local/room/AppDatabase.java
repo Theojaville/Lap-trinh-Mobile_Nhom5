@@ -57,7 +57,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
                 ChatTagEntity.class,
                 ChatTagCrossRef.class
         },
-        version = 8,
+        version = 10,
         exportSchema = true
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -304,6 +304,28 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /**
+     * Migration v8 → v9 (Thẻ 1): bổ sung metadata trích dẫn trả lời và cờ chuyển tiếp trên bảng messages.
+     */
+    public static final Migration MIGRATION_8_9 = new Migration(8, 9) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN replyToSenderName TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN replyToPreview TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN isForwarded INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
+    /**
+     * Migration v9 → v10 (Thẻ 2): bổ sung cột isNoForward (chặn sao chép & chuyển tiếp) trên bảng chats.
+     */
+    public static final Migration MIGRATION_9_10 = new Migration(9, 10) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE chats ADD COLUMN isNoForward INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
     // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
@@ -357,7 +379,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

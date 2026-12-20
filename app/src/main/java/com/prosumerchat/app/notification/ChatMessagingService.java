@@ -131,7 +131,7 @@ public class ChatMessagingService extends FirebaseMessagingService {
             boolean isVi = java.util.Locale.getDefault().getLanguage().startsWith("vi");
             body = com.prosumerchat.app.call.model.CallMessageCodec.formatSummary(body, false, isVi);
         }
-        if (isSecure(chatId)) {
+        if (isSecure(chatId) || "true".equalsIgnoreCase(data.get("isSecureMode"))) {
             // FR-06.02: chat bảo mật → không lộ tên người gửi / nội dung trên màn khoá
             title = getString(R.string.app_name);
             body = getString(R.string.notification_secure_body);

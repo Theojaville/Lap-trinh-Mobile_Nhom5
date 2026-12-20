@@ -634,4 +634,45 @@
     <string name="call_label_switch">Lật cam</string>
     <string name="call_label_end">Kết thúc</string>
     <string name="call_tap_to_callback">Chạm để gọi lại</string>
+    <!-- Message Actions (Thẻ 1) -->
+    <string name="msg_action_reply">Trả lời</string>
+    <string name="msg_action_copy">Sao chép</string>
+    <string name="msg_action_forward">Chuyển tiếp</string>
+    <string name="msg_copied_toast">Đã sao chép</string>
+    <string name="msg_replying_to_format">Đang trả lời %1$s</string>
+    <string name="msg_forwarded_label">Đã chuyển tiếp</string>
+    <string name="msg_forward_title">Chuyển tiếp tin nhắn</string>
+    <string name="msg_forward_search_hint">Tìm cuộc trò chuyện…</string>
+    <string name="msg_forward_send">Gửi</string>
+    <string name="msg_forward_sent">Đã gửi ✓</string>
+    <string name="msg_forward_empty">Không có cuộc trò chuyện phù hợp</string>
+    <string name="msg_reply_cd_cancel">Huỷ trả lời</string>
+    <!-- Group Security & Anti-Forward (Thẻ 2) -->
+    <string name="group_secure_mode_title">Chế độ nhóm bảo mật</string>
+    <string name="group_secure_mode_subtitle">Chặn chụp/quay màn hình, ẩn xem trước tin nhắn và yêu cầu mở khoá</string>
+    <string name="group_no_forward_title">Chặn sao chép &amp; chuyển tiếp</string>
+    <string name="group_no_forward_subtitle">Thành viên thường không thể sao chép hoặc chuyển tiếp tin nhắn</string>
+    <string name="group_feedback_secure_on">Đã bật chế độ nhóm bảo mật</string>
+    <string name="group_feedback_secure_off">Đã tắt chế độ nhóm bảo mật</string>
+    <string name="group_feedback_no_forward_on">Đã bật chặn sao chép &amp; chuyển tiếp</string>
+    <string name="group_feedback_no_forward_off">Đã tắt chặn sao chép &amp; chuyển tiếp</string>
+    <string name="group_secure_announcement_badge">Chế độ bảo mật · Chỉ quản trị viên</string>
+    <!-- Biometric App Lock & Secure Chat Gate (Thẻ 3) -->
+    <string name="app_lock_title">ProsumerChat đang khoá</string>
+    <string name="app_lock_subtitle">Xác thực để tiếp tục truy cập tin nhắn của bạn</string>
+    <string name="app_lock_unlock_action">Mở khoá</string>
+    <string name="app_lock_prompt_title">Mở khoá ProsumerChat</string>
+    <string name="app_lock_prompt_subtitle">Sử dụng vân tay, khuôn mặt hoặc mã PIN thiết bị</string>
+    <string name="biometric_confirm_enable_title">Xác nhận bật khoá ứng dụng</string>
+    <string name="biometric_not_enrolled_subtitle">Thiết bị chưa thiết lập vân tay hoặc khoá màn hình (PIN/Mẫu hình)</string>
+    <string name="biometric_timeout_title">Thời gian tự động khoá</string>
+    <string name="biometric_timeout_immediate">Ngay lập tức</string>
+    <string name="biometric_timeout_1m">Sau 1 phút</string>
+    <string name="biometric_timeout_5m">Sau 5 phút</string>
+    <string name="biometric_timeout_15m">Sau 15 phút</string>
+    <string name="secure_chat_prompt_title">Mở cuộc trò chuyện bảo mật</string>
+    <string name="secure_chat_prompt_subtitle">Xác thực để xem nội dung cuộc trò chuyện này</string>
+    <string name="secure_chat_overlay_title">Nội dung bảo mật</string>
+    <string name="secure_chat_overlay_subtitle">Chạm để xác thực và mở khoá cuộc trò chuyện</string>
+    <string name="secure_chat_no_device_lock_warning">Thiết bị chưa cài đặt khoá màn hình để bảo vệ chat mật</string>
 </resources>

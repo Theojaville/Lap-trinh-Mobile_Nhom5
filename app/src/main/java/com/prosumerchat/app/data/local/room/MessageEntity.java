@@ -77,6 +77,11 @@ public class MessageEntity {
     @Nullable
     private String replyToMessageId;
     @Nullable
+    private String replyToSenderName;
+    @Nullable
+    private String replyToPreview;
+    private boolean isForwarded;
+    @Nullable
     private String reactionsJson;
     private boolean isEdited;
     private boolean isRecalled;
@@ -293,6 +298,32 @@ public class MessageEntity {
 
     public void setReplyToMessageId(@Nullable String replyToMessageId) {
         this.replyToMessageId = replyToMessageId;
+    }
+
+    @Nullable
+    public String getReplyToSenderName() {
+        return replyToSenderName;
+    }
+
+    public void setReplyToSenderName(@Nullable String replyToSenderName) {
+        this.replyToSenderName = replyToSenderName;
+    }
+
+    @Nullable
+    public String getReplyToPreview() {
+        return replyToPreview;
+    }
+
+    public void setReplyToPreview(@Nullable String replyToPreview) {
+        this.replyToPreview = replyToPreview;
+    }
+
+    public boolean isForwarded() {
+        return isForwarded;
+    }
+
+    public void setForwarded(boolean forwarded) {
+        isForwarded = forwarded;
     }
 
     @Nullable

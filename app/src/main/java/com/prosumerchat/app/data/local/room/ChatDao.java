@@ -56,6 +56,9 @@ public interface ChatDao {
     @Query("UPDATE chats SET isSecureMode = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
     void updateSecureMode(String chatId, boolean enabled, long updatedAt);
 
+    @Query("UPDATE chats SET isNoForward = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
+    void updateNoForward(String chatId, boolean enabled, long updatedAt);
+
     /**
      * Lấy đồng bộ một cuộc hội thoại theo ID (dùng cho worker hoặc background task).
      */
@@ -134,4 +137,20 @@ public interface ChatDao {
      */
     @Query("UPDATE chats SET unreadCount = :unreadCount WHERE chatId = :chatId")
     void updateUnreadCount(String chatId, int unreadCount);
+
+    /**
+     * Lấy danh sách hội thoại đích hợp lệ để chuyển tiếp (1 câu SQL, chống N+1):
+     * loại trừ chat hiện tại, chat đã lưu trữ và nhóm chỉ quản trị viên nhắn khi mình là MEMBER.
+     */
+    @Query("SELECT c.* FROM chats c "
+            + "LEFT JOIN chat_members m ON m.chat_id = c.chatId AND m.user_id = :currentUserId "
+            + "WHERE c.isArchived = 0 "
+            + "AND c.chatId != :excludeChatId "
+            + "AND ("
+            + "  c.type != 'GROUP' "
+            + "  OR c.isAnnouncementOnly = 0 "
+            + "  OR COALESCE(m.role, 'MEMBER') IN ('OWNER', 'MODERATOR', 'ADMIN')"
+            + ") "
+            + "ORDER BY c.isPinned DESC, c.lastMessageTimestamp DESC")
+    List<ChatEntity> getForwardableChatsSync(@NonNull String currentUserId, @NonNull String excludeChatId);
 }

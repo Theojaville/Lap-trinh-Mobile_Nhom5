@@ -83,6 +83,8 @@ public class ChatDetailViewModel extends AndroidViewModel {
 
     // Hook trạng thái "Đang nhập..." cho Dev B (FR-03.05)
     private final MutableLiveData<Boolean> typingStatus = new MutableLiveData<>(false);
+    // Thẻ 1: Tin nhắn đang được chọn để Trả lời (giữ qua xoay màn hình)
+    private final MutableLiveData<MessageEntity> replyingToMessage = new MutableLiveData<>(null);
 
     @Nullable
     private ListenerRegistration messageListener;
@@ -215,6 +217,7 @@ public class ChatDetailViewModel extends AndroidViewModel {
         isLoadingOlder = false;
         hasMoreRemoteHistory = true;
         typingStatus.setValue(false);
+        replyingToMessage.setValue(null);
         currentChatId.setValue(chatId);
 
         String extractedPeer = PublicProfilePolicy.extractDirectChatPeerUid(chatId, getCurrentUserId());
@@ -469,6 +472,51 @@ public class ChatDetailViewModel extends AndroidViewModel {
     @NonNull
     public LiveData<Boolean> getTypingStatus() {
         return typingStatus;
+    }
+
+    public LiveData<MessageEntity> getReplyingToMessage() {
+        return replyingToMessage;
+    }
+
+    public void setReplyingToMessage(@Nullable MessageEntity message) {
+        replyingToMessage.setValue(message);
+    }
+
+    public void clearReplyingToMessage() {
+        replyingToMessage.setValue(null);
+    }
+
+    public void sendMessageOrReply(@NonNull String rawContent) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId)) {
+            return;
+        }
+        MessageEntity replyTarget = replyingToMessage.getValue();
+        if (replyTarget != null && !TextUtils.isEmpty(replyTarget.getMessageId())) {
+            messageRepository.sendReplyMessage(chatId, rawContent, replyTarget.getMessageId());
+            replyingToMessage.setValue(null);
+        } else {
+            messageRepository.sendTextMessage(chatId, rawContent);
+        }
+        onLocalUserStoppedTyping();
+    }
+
+    public void forwardMessageToChat(@NonNull String messageId, @NonNull String targetChatId) {
+        messageRepository.forwardMessages(Collections.singletonList(messageId), targetChatId);
+    }
+
+    public interface ForwardTargetsCallback {
+        void onLoaded(@NonNull List<ChatEntity> targets);
+    }
+
+    public void loadForwardTargets(@NonNull ForwardTargetsCallback callback) {
+        String chatId = currentChatId.getValue();
+        String exclude = chatId != null ? chatId : "";
+        com.prosumerchat.app.util.AppExecutors.getInstance().diskIO().execute(() -> {
+            List<ChatEntity> targets = chatRepository.getForwardableChatsSync(exclude);
+            com.prosumerchat.app.util.AppExecutors.getInstance().mainThread().execute(() ->
+                    callback.onLoaded(targets));
+        });
     }
 
     public void setTypingStatus(boolean isTyping) {

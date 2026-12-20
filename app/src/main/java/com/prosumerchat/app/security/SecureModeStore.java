@@ -59,6 +59,15 @@ public final class SecureModeStore implements SecureModeProvider {
         }
     }
 
+    /**
+     * Đồng bộ cờ từ Firestore vào SharedPreferences O(1) mà không ghi ngược lại Room.
+     */
+    public void syncFlagFromRemote(@NonNull String chatId, boolean enabled) {
+        if (!GLOBAL_DEFAULT_KEY.equals(chatId)) {
+            prefs.edit().putBoolean(KEY_PREFIX + chatId, enabled).apply();
+        }
+    }
+
     public boolean isGlobalSecureMode() {
         return isSecureMode(GLOBAL_DEFAULT_KEY);
     }

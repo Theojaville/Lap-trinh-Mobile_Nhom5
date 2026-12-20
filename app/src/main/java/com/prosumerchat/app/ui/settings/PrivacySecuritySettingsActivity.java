@@ -8,7 +8,11 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.prosumerchat.app.R;
 import com.prosumerchat.app.databinding.ActivityPrivacySecuritySettingsBinding;
+import com.prosumerchat.app.security.BiometricLockHelper;
+import com.prosumerchat.app.security.BiometricTimeoutPolicy;
 import com.prosumerchat.app.security.SecureModeStore;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.security.SecureScreenHelper;
@@ -16,10 +20,17 @@ import com.prosumerchat.app.security.SecureScreenHelper;
 /**
  * Màn hình Riêng tư & Bảo mật:
  * - Chế độ bảo mật màn hình toàn cục (FLAG_SECURE via SecureModeStore).
- * - Khóa sinh trắc học (Biometric Lock preference).
+ * - Khóa sinh trắc học (Biometric Lock + chọn thời gian tự động khoá — Thẻ 3).
  * - Xóa dữ liệu cục bộ khi đăng xuất (Clear Data on Logout preference).
  */
 public class PrivacySecuritySettingsActivity extends AppCompatActivity {
+
+    private static final int[] TIMEOUT_OPTIONS = new int[]{
+            BiometricTimeoutPolicy.TIMEOUT_IMMEDIATE,
+            BiometricTimeoutPolicy.TIMEOUT_1_MIN,
+            BiometricTimeoutPolicy.TIMEOUT_5_MIN,
+            BiometricTimeoutPolicy.TIMEOUT_15_MIN
+    };
 
     private ActivityPrivacySecuritySettingsBinding binding;
     private SecureModeStore secureModeStore;
@@ -58,9 +69,39 @@ public class PrivacySecuritySettingsActivity extends AppCompatActivity {
             if (bindingSwitches) {
                 return;
             }
-            securePrefs.setBiometricEnabled(isChecked);
+            if (!isChecked) {
+                securePrefs.setBiometricEnabled(false);
+                updateBiometricTimeoutRowState();
+                return;
+            }
+            if (!BiometricLockHelper.canAuthenticate(this)) {
+                revertBiometricSwitch(false);
+                return;
+            }
+            BiometricLockHelper.authenticate(
+                    this,
+                    getString(R.string.biometric_confirm_enable_title),
+                    getString(R.string.app_lock_prompt_subtitle),
+                    new BiometricLockHelper.AuthCallback() {
+                        @Override
+                        public void onSucceeded() {
+                            securePrefs.setBiometricEnabled(true);
+                            updateBiometricTimeoutRowState();
+                        }
+
+                        @Override
+                        public void onCancelledOrFailed() {
+                            revertBiometricSwitch(false);
+                        }
+                    }
+            );
         });
-        binding.cardBiometricLock.setOnClickListener(v -> binding.switchBiometricLock.toggle());
+        binding.cardBiometricLock.setOnClickListener(v -> {
+            if (binding.switchBiometricLock.isEnabled()) {
+                binding.switchBiometricLock.toggle();
+            }
+        });
+        binding.cardBiometricTimeout.setOnClickListener(v -> showTimeoutPickerDialog());
 
         binding.switchClearDataOnLogout.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (bindingSwitches) {
@@ -79,11 +120,76 @@ public class PrivacySecuritySettingsActivity extends AppCompatActivity {
 
     private void syncSwitchStates() {
         boolean isGlobalSecure = secureModeStore.isGlobalSecureMode();
+        boolean canAuth = BiometricLockHelper.canAuthenticate(this);
+        if (!canAuth && securePrefs.isBiometricEnabled()) {
+            securePrefs.setBiometricEnabled(false);
+        }
+
         bindingSwitches = true;
         binding.switchSecureMode.setChecked(isGlobalSecure);
-        binding.switchBiometricLock.setChecked(securePrefs.isBiometricEnabled());
+        binding.switchBiometricLock.setEnabled(canAuth);
+        binding.switchBiometricLock.setChecked(canAuth && securePrefs.isBiometricEnabled());
+        binding.tvBiometricLockDesc.setText(
+                canAuth ? R.string.settings_biometric_lock_desc : R.string.biometric_not_enrolled_subtitle
+        );
         binding.switchClearDataOnLogout.setChecked(securePrefs.isClearDataOnLogout());
         bindingSwitches = false;
+
+        updateBiometricTimeoutRowState();
         SecureScreenHelper.applySecureMode(this, isGlobalSecure);
+    }
+
+    private void revertBiometricSwitch(boolean checked) {
+        bindingSwitches = true;
+        binding.switchBiometricLock.setChecked(checked);
+        bindingSwitches = false;
+        updateBiometricTimeoutRowState();
+    }
+
+    private void updateBiometricTimeoutRowState() {
+        boolean canAuth = BiometricLockHelper.canAuthenticate(this);
+        binding.cardBiometricTimeout.setEnabled(canAuth);
+        binding.cardBiometricTimeout.setAlpha(canAuth ? 1.0f : 0.5f);
+        binding.tvBiometricTimeoutValue.setText(
+                formatTimeoutLabel(securePrefs.getBiometricTimeoutSeconds())
+        );
+    }
+
+    private String formatTimeoutLabel(int seconds) {
+        int normalized = BiometricTimeoutPolicy.normalizeTimeoutSeconds(seconds);
+        if (normalized == BiometricTimeoutPolicy.TIMEOUT_IMMEDIATE) {
+            return getString(R.string.biometric_timeout_immediate);
+        }
+        if (normalized == BiometricTimeoutPolicy.TIMEOUT_5_MIN) {
+            return getString(R.string.biometric_timeout_5m);
+        }
+        if (normalized == BiometricTimeoutPolicy.TIMEOUT_15_MIN) {
+            return getString(R.string.biometric_timeout_15m);
+        }
+        return getString(R.string.biometric_timeout_1m);
+    }
+
+    private void showTimeoutPickerDialog() {
+        if (!BiometricLockHelper.canAuthenticate(this)) {
+            return;
+        }
+        String[] labels = new String[TIMEOUT_OPTIONS.length];
+        int current = BiometricTimeoutPolicy.normalizeTimeoutSeconds(securePrefs.getBiometricTimeoutSeconds());
+        int checkedIndex = 1;
+        for (int i = 0; i < TIMEOUT_OPTIONS.length; i++) {
+            labels[i] = formatTimeoutLabel(TIMEOUT_OPTIONS[i]);
+            if (TIMEOUT_OPTIONS[i] == current) {
+                checkedIndex = i;
+            }
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.biometric_timeout_title)
+                .setSingleChoiceItems(labels, checkedIndex, (dialog, which) -> {
+                    securePrefs.setBiometricTimeoutSeconds(TIMEOUT_OPTIONS[which]);
+                    updateBiometricTimeoutRowState();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.common_cancel, null)
+                .show();
     }
 }

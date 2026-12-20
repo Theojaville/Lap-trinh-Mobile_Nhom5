@@ -120,6 +120,7 @@ service cloud.firestore {
         && roles is map
         && roles.get(request.auth.uid, '') == 'OWNER'
         && data.get('isSecureMode', false) == false
+        && data.get('isNoForward', false) == false
         && (avatar == null || avatar == '' || isValidCloudinaryUrl(avatar));
     }
 
@@ -171,16 +172,17 @@ service cloud.firestore {
         && roleDiff.removedKeys().hasOnly(removed);
     }
 
-    // OWNER cập nhật thông tin & phân quyền nhóm (FR-04.01):
+    // OWNER cập nhật thông tin & phân quyền nhóm (FR-04.01, Thẻ 2):
     // đổi tên/ảnh nhóm, thêm/xóa thành viên, bổ nhiệm/bãi nhiệm MODERATOR,
-    // bật/tắt Announcement Mode, chuyển quyền OWNER.
+    // bật/tắt Announcement Mode, Chế độ bảo mật (isSecureMode), Chặn chuyển tiếp (isNoForward), chuyển quyền OWNER.
     // Không cho phép OWNER tự xóa mình khỏi memberIds (phải chuyển quyền trước hoặc giải tán nhóm).
     function isOwnerManagingGroup(oldData, newData) {
       let avatar = newData.get('avatarUrl', null);
       return oldData.get('type', '') == 'GROUP'
         && isGroupOwner(oldData)
         && request.auth.uid in newData.memberIds
-        && newData.get('isSecureMode', false) == false
+        && newData.get('isSecureMode', false) is bool
+        && newData.get('isNoForward', false) is bool
         && (avatar == null || avatar == '' || isValidCloudinaryUrl(avatar));
     }
 
@@ -355,7 +357,8 @@ service cloud.firestore {
         && request.resource.data.get('type', '') == resource.data.get('type', '')
         && (
           resource.data.get('type', '') != 'GROUP'
-          || request.resource.data.get('isSecureMode', false) == false
+          || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSecureMode', 'isNoForward'])
+          || isGroupOwner(resource.data)
         )
         && (
           request.resource.data.diff(resource.data).affectedKeys()
@@ -396,7 +399,10 @@ service cloud.firestore {
               isValidCloudinaryUrl(request.resource.data.mediaUrl)
               && isValidMediaSize(request.resource.data.fileSize)
             )
-          );
+          )
+          && (!('replyToSenderName' in request.resource.data) || (request.resource.data.replyToSenderName is string && request.resource.data.replyToSenderName.size() <= 100))
+          && (!('replyToPreview' in request.resource.data) || (request.resource.data.replyToPreview is string && request.resource.data.replyToPreview.size() <= 200))
+          && (!('forwarded' in request.resource.data) || request.resource.data.forwarded is bool);
 
         allow update: if isChatMember(chatId)
           && request.resource.data.senderId == resource.data.senderId
@@ -404,6 +410,10 @@ service cloud.firestore {
           && request.resource.data.chatId == resource.data.chatId
           && request.resource.data.get('clientTempId', messageId)
              == resource.data.get('clientTempId', messageId)
+          && request.resource.data.get('replyToMessageId', null) == resource.data.get('replyToMessageId', null)
+          && request.resource.data.get('replyToSenderName', null) == resource.data.get('replyToSenderName', null)
+          && request.resource.data.get('replyToPreview', null) == resource.data.get('replyToPreview', null)
+          && request.resource.data.get('forwarded', false) == resource.data.get('forwarded', false)
           && (
             (
               request.resource.data.diff(resource.data).affectedKeys()

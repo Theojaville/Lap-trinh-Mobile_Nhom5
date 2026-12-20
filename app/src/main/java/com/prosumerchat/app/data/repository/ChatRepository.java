@@ -633,10 +633,18 @@ public class ChatRepository implements MessageRepository {
                 }
             }
 
-            // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE / Secure Mode)
-            boolean isSecureMode = !"GROUP".equals(type) && Boolean.TRUE.equals(doc.getBoolean("isSecureMode"));
-            boolean isAnnouncementOnly = "GROUP".equals(type)
+            boolean isGroup = "GROUP".equals(type);
+            boolean isSecureMode = isGroup
+                    ? Boolean.TRUE.equals(doc.getBoolean("isSecureMode"))
+                    : (Boolean.TRUE.equals(doc.getBoolean("isSecureMode"))
+                    || (existing != null && existing.isSecureMode()));
+            boolean isNoForward = isGroup && Boolean.TRUE.equals(doc.getBoolean("isNoForward"));
+            boolean isAnnouncementOnly = isGroup
                     && Boolean.TRUE.equals(doc.getBoolean("isAnnouncementOnly"));
+            if (isGroup) {
+                com.prosumerchat.app.security.SecureModeStore.getInstance(appContext)
+                        .syncFlagFromRemote(chatId, isSecureMode);
+            }
 
             boolean preservedMuted = existing != null && existing.isEffectivelyMuted(now);
             long preservedMutedUntil = preservedMuted && existing != null ? existing.getMutedUntil() : 0L;
@@ -657,6 +665,7 @@ public class ChatRepository implements MessageRepository {
                     isAnnouncementOnly,
                     updatedAt
             );
+            merged.setNoForward(isNoForward);
             merged.setMutedUntil(preservedMutedUntil);
             chatDao.upsertPreservingMessages(merged);
         }
@@ -1022,8 +1031,71 @@ public class ChatRepository implements MessageRepository {
     public void sendReplyMessage(@NonNull String chatId,
                                  @NonNull String rawContent,
                                  @NonNull String replyToMessageId) {
-        // TODO Dev B: Implement Reply message (FR-03.04)
-        throw new UnsupportedOperationException("TODO Dev B: Reply message chưa được implement.");
+        String content = rawContent.trim();
+        if (isEmpty(chatId) || isEmpty(content) || isEmpty(replyToMessageId)) {
+            return;
+        }
+        final String clientTempId = UUID.randomUUID().toString();
+        final String senderId = getCurrentUserId();
+        final String senderName = getCurrentUserDisplayName();
+        final long localTimestamp = System.currentTimeMillis();
+        final boolean isVietnamese = java.util.Locale.getDefault().getLanguage().startsWith("vi");
+
+        getPerChatSendExecutor(chatId).execute(() -> {
+            MessageEntity original = messageDao.getMessageByIdSync(replyToMessageId);
+            String quoteSender = original != null && !isEmpty(original.getSenderName())
+                    ? original.getSenderName()
+                    : "";
+            String quotePreview = original != null
+                    ? com.prosumerchat.app.ui.chatdetail.MessageActionPolicy.buildReplyPreview(
+                            original.getType(),
+                            original.getContent(),
+                            original.getFileName(),
+                            isVietnamese)
+                    : "";
+
+            MessageEntity message = new MessageEntity(
+                    clientTempId,
+                    clientTempId,
+                    chatId,
+                    senderId,
+                    senderName,
+                    content,
+                    localTimestamp,
+                    "PENDING",
+                    0L,
+                    0,
+                    0L
+            );
+            message.setReplyToMessageId(replyToMessageId);
+            message.setReplyToSenderName(quoteSender);
+            message.setReplyToPreview(quotePreview);
+
+            OutboxEntity outbox = new OutboxEntity(
+                    clientTempId,
+                    chatId,
+                    0L,
+                    "SEND_TEXT",
+                    content,
+                    "PENDING",
+                    0,
+                    0L,
+                    0L
+            );
+
+            if (outboxDao != null) {
+                messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, message, outbox);
+                if (appContext != null) {
+                    OutboxScheduler.enqueueOneTimeSync(appContext);
+                } else if (onOutboxEnqueued != null) {
+                    onOutboxEnqueued.run();
+                }
+            } else {
+                ensureChatExistsSync(chatId);
+                messageDao.insert(message);
+                updateLocalChatPreviewSync(chatId, content, senderName, localTimestamp);
+            }
+        });
     }
 
     @Override
@@ -1036,8 +1108,127 @@ public class ChatRepository implements MessageRepository {
 
     @Override
     public void forwardMessages(@NonNull List<String> messageIds, @NonNull String targetChatId) {
-        // TODO Dev B: Implement Forward messages (FR-03.04)
-        throw new UnsupportedOperationException("TODO Dev B: Forward messages chưa được implement.");
+        if (messageIds == null || messageIds.isEmpty() || isEmpty(targetChatId)) {
+            return;
+        }
+        final String senderId = getCurrentUserId();
+        final String senderName = getCurrentUserDisplayName();
+        final List<String> idsCopy = new ArrayList<>(messageIds);
+
+        getPerChatSendExecutor(targetChatId).execute(() -> {
+            boolean anyEnqueued = false;
+            for (String sourceId : idsCopy) {
+                if (isEmpty(sourceId)) {
+                    continue;
+                }
+                MessageEntity src = messageDao.getMessageByIdSync(sourceId);
+                if (src == null || src.isRecalled()) {
+                    continue;
+                }
+                String type = !isEmpty(src.getType()) ? src.getType() : "TEXT";
+                String content = src.getContent() != null ? src.getContent() : "";
+                if ("TEXT".equals(type) && content.trim().isEmpty()) {
+                    continue;
+                }
+
+                String clientTempId = UUID.randomUUID().toString();
+                long now = System.currentTimeMillis();
+
+                MessageEntity forwarded = new MessageEntity(
+                        clientTempId,
+                        clientTempId,
+                        targetChatId,
+                        senderId,
+                        senderName,
+                        content,
+                        now,
+                        "PENDING",
+                        0L,
+                        0,
+                        0L
+                );
+                forwarded.setType(type);
+                forwarded.setForwarded(true);
+                if (!"TEXT".equals(type)) {
+                    forwarded.setMediaId(src.getMediaId());
+                    forwarded.setMediaUrl(src.getMediaUrl());
+                    forwarded.setThumbnailBase64(src.getThumbnailBase64());
+                    forwarded.setFileName(src.getFileName());
+                    forwarded.setFileSize(src.getFileSize());
+                    forwarded.setMimeType(src.getMimeType());
+                    forwarded.setVoiceDurationMs(src.getVoiceDurationMs());
+                    forwarded.setWaveformData(src.getWaveformData());
+                }
+
+                OutboxEntity outbox = new OutboxEntity(
+                        clientTempId,
+                        targetChatId,
+                        0L,
+                        "SEND_TEXT",
+                        content,
+                        "PENDING",
+                        0,
+                        0L,
+                        0L
+                );
+                outbox.setMediaId(src.getMediaId());
+                outbox.setMediaUrl(src.getMediaUrl());
+                outbox.setMimeType(src.getMimeType());
+
+                if (outboxDao != null) {
+                    messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, forwarded, outbox);
+                } else {
+                    ensureChatExistsSync(targetChatId);
+                    messageDao.insert(forwarded);
+                    updateLocalChatPreviewSync(targetChatId, content, senderName, now);
+                }
+                anyEnqueued = true;
+            }
+            if (anyEnqueued) {
+                if (appContext != null) {
+                    OutboxScheduler.enqueueOneTimeSync(appContext);
+                } else if (onOutboxEnqueued != null) {
+                    onOutboxEnqueued.run();
+                }
+            }
+        });
+    }
+
+    /**
+     * Lấy danh sách hội thoại đích hợp lệ để chuyển tiếp (lọc trên SQL + FriendDao).
+     */
+    @NonNull
+    public List<ChatEntity> getForwardableChatsSync(@NonNull String excludeChatId) {
+        String myUid = getCurrentUserId();
+        if (isEmpty(myUid)) {
+            return Collections.emptyList();
+        }
+        List<ChatEntity> candidates = chatDao.getForwardableChatsSync(myUid, excludeChatId);
+        if (candidates == null || candidates.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ChatEntity> eligible = new ArrayList<>(candidates.size());
+        for (ChatEntity chat : candidates) {
+            String peerStatus = null;
+            if ("DIRECT".equals(chat.getType()) && friendDao != null) {
+                String peerUid = PublicProfilePolicy.extractDirectChatPeerUid(chat.getChatId(), myUid);
+                if (!isEmpty(peerUid)) {
+                    FriendEntity f = friendDao.getFriendshipWithUserSync(myUid, peerUid);
+                    peerStatus = f != null ? f.getStatus() : null;
+                }
+            }
+            if (com.prosumerchat.app.ui.chatdetail.MessageActionPolicy.isEligibleForwardTarget(
+                    chat.getChatId(),
+                    excludeChatId,
+                    chat.getType(),
+                    chat.isArchived(),
+                    false,
+                    null,
+                    peerStatus)) {
+                eligible.add(chat);
+            }
+        }
+        return eligible;
     }
 
     @Override
@@ -1227,6 +1418,9 @@ public class ChatRepository implements MessageRepository {
         }
         entity.setWaveformData(doc.getString("waveformData"));
         entity.setReplyToMessageId(doc.getString("replyToMessageId"));
+        entity.setReplyToSenderName(doc.getString("replyToSenderName"));
+        entity.setReplyToPreview(doc.getString("replyToPreview"));
+        entity.setForwarded(Boolean.TRUE.equals(doc.getBoolean("forwarded")));
         entity.setEdited(Boolean.TRUE.equals(doc.getBoolean("isEdited")));
         entity.setRecalled(Boolean.TRUE.equals(isRecalled));
         return entity;

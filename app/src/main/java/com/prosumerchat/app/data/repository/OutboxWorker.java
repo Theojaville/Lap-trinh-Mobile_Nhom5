@@ -331,6 +331,12 @@ public class OutboxWorker extends Worker {
             msgData.put("voiceDurationMs", message.getVoiceDurationMs());
             msgData.put("waveformData", message.getWaveformData());
         }
+        if (!isBlank(message.getReplyToMessageId())) {
+            msgData.put("replyToMessageId", message.getReplyToMessageId());
+            msgData.put("replyToSenderName", message.getReplyToSenderName() != null ? message.getReplyToSenderName() : "");
+            msgData.put("replyToPreview", message.getReplyToPreview() != null ? message.getReplyToPreview() : "");
+        }
+        msgData.put("forwarded", message.isForwarded());
         msgData.put("status", "SENT");
         msgData.put("isEdited", false);
         msgData.put("isRecalled", false);

@@ -383,6 +383,41 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onChatSelected(@NonNull ChatEntity chat) {
+        if (chat.isSecureMode()) {
+            if (!com.prosumerchat.app.security.BiometricLockHelper.canAuthenticate(this)) {
+                openChatDetail(chat.getChatId(), chat.getTitle());
+                if (binding != null) {
+                    Snackbar.make(
+                            binding.getRoot(),
+                            R.string.secure_chat_no_device_lock_warning,
+                            Snackbar.LENGTH_LONG
+                    ).show();
+                }
+                return;
+            }
+            if (com.prosumerchat.app.security.AppLockManager.getInstance()
+                    .shouldPromptForSecureChat(chat.getChatId(), true)) {
+                com.prosumerchat.app.security.BiometricLockHelper.authenticate(
+                        this,
+                        getString(R.string.secure_chat_prompt_title),
+                        getString(R.string.secure_chat_prompt_subtitle),
+                        new com.prosumerchat.app.security.BiometricLockHelper.AuthCallback() {
+                            @Override
+                            public void onSucceeded() {
+                                com.prosumerchat.app.security.AppLockManager.getInstance()
+                                        .markSecureChatUnlocked(chat.getChatId());
+                                openChatDetail(chat.getChatId(), chat.getTitle());
+                            }
+
+                            @Override
+                            public void onCancelledOrFailed() {
+                                // Giữ nguyên ở danh sách chat
+                            }
+                        }
+                );
+                return;
+            }
+        }
         openChatDetail(chat.getChatId(), chat.getTitle());
     }
 
@@ -418,6 +453,7 @@ public class MainActivity extends AppCompatActivity
 
     @Override
     public void onSessionRevoked() {
+        com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
         Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         intent.putExtra("EXTRA_SESSION_REVOKED", true);
@@ -455,6 +491,7 @@ public class MainActivity extends AppCompatActivity
     // ── Helpers ─────────────────────────────────────────────────────────────
 
     private void redirectToLogin(boolean sessionRevoked) {
+        com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
         Intent intent = new Intent(this, LoginActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         if (sessionRevoked) {

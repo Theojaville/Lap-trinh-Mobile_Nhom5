@@ -50,6 +50,9 @@ public class ChatApplication extends Application {
         com.prosumerchat.app.call.IncomingCallListener.getInstance()
                 .setDispatcher(com.prosumerchat.app.call.IncomingCallHandler::handleIncomingCall);
         com.prosumerchat.app.call.IncomingCallListener.getInstance().initialize(this);
+
+        // 1d. Khởi tạo AppLockManager theo vòng đời ProcessLifecycleOwner (Thẻ 3)
+        com.prosumerchat.app.security.AppLockManager.getInstance().initialize(this);
         com.prosumerchat.app.call.CallService.setHistoryRecorder((session, durationSec) ->
                 com.prosumerchat.app.data.repository.ChatRepository.getInstance(this)
                         .enqueueCallHistoryMessage(

@@ -169,6 +169,13 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
+        <!-- ── Biometric App Lock (Thẻ 3) ──────────────────────────── -->
+        <activity
+            android:name=".ui.lock.AppLockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
         <service
             android:name=".call.CallService"
             android:exported="false"

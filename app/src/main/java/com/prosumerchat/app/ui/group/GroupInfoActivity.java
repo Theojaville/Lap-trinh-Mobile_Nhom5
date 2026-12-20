@@ -54,6 +54,8 @@ public class GroupInfoActivity extends AppCompatActivity {
     private List<ChatMemberEntity> currentMembers = Collections.emptyList();
     private List<FriendEntity> acceptedFriends = Collections.emptyList();
     private boolean updatingAnnouncementSwitch = false;
+    private boolean updatingSecureSwitch = false;
+    private boolean updatingNoForwardSwitch = false;
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickGroupAvatarLauncher =
             registerForActivityResult(
@@ -143,6 +145,19 @@ public class GroupInfoActivity extends AppCompatActivity {
                 viewModel.setAnnouncementOnly(isChecked);
             }
         });
+        binding.switchGroupSecureMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!updatingSecureSwitch && buttonView.isPressed()) {
+                if (isChecked) {
+                    com.prosumerchat.app.security.AppLockManager.getInstance().markSecureChatUnlocked(chatId);
+                }
+                viewModel.setGroupSecureMode(isChecked);
+            }
+        });
+        binding.switchGroupNoForward.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!updatingNoForwardSwitch && buttonView.isPressed()) {
+                viewModel.setGroupNoForward(isChecked);
+            }
+        });
         binding.btnLeaveGroup.setOnClickListener(v -> confirmLeaveOrDisband());
         binding.btnDisbandGroup.setOnClickListener(v -> confirmDisbandByOwner());
     }
@@ -172,6 +187,12 @@ public class GroupInfoActivity extends AppCompatActivity {
             updatingAnnouncementSwitch = true;
             binding.switchAnnouncementMode.setChecked(chat.isAnnouncementOnly());
             updatingAnnouncementSwitch = false;
+            updatingSecureSwitch = true;
+            binding.switchGroupSecureMode.setChecked(chat.isSecureMode());
+            updatingSecureSwitch = false;
+            updatingNoForwardSwitch = true;
+            binding.switchGroupNoForward.setChecked(chat.isNoForward());
+            updatingNoForwardSwitch = false;
         });
 
         viewModel.getMembers().observe(this, members -> {
@@ -229,6 +250,12 @@ public class GroupInfoActivity extends AppCompatActivity {
         );
         binding.switchAnnouncementMode.setEnabled(
                 GroupRbacPolicy.canToggleAnnouncementMode(currentUserRole)
+        );
+        binding.switchGroupSecureMode.setEnabled(
+                GroupRbacPolicy.canToggleSecureGroup(currentUserRole)
+        );
+        binding.switchGroupNoForward.setEnabled(
+                GroupRbacPolicy.canToggleNoForward(currentUserRole)
         );
 
         boolean soleMemberDisband = GroupRbacPolicy.isOwner(currentUserRole) && currentMembers.size() <= 1;

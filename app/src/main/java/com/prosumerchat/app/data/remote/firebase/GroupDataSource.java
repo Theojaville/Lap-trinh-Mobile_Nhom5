@@ -112,6 +112,7 @@ public class GroupDataSource {
         doc.put("memberRoles", memberRoles);
         doc.put("isAnnouncementOnly", false);
         doc.put("isSecureMode", false);
+        doc.put("isNoForward", false);
         doc.put("createdBy", creatorUid);
         doc.put("createdAt", now);
         doc.put("updatedAt", now);
@@ -172,15 +173,14 @@ public class GroupDataSource {
                     String title = snapshot.getString("title");
                     String avatarUrl = snapshot.getString("avatarUrl");
                     boolean isAnnouncementOnly = Boolean.TRUE.equals(snapshot.getBoolean("isAnnouncementOnly"));
-                    // FR-04.02: Hội thoại nhóm luôn là văn bản thường (không áp dụng E2EE)
-                    boolean isSecureMode = GroupRbacPolicy.isEncryptionAllowed(resolvedType)
-                            && Boolean.TRUE.equals(snapshot.getBoolean("isSecureMode"));
+                    boolean isSecureMode = Boolean.TRUE.equals(snapshot.getBoolean("isSecureMode"));
+                    boolean isNoForward = Boolean.TRUE.equals(snapshot.getBoolean("isNoForward"));
                     long updatedAt = extractLong(snapshot.get("updatedAt"), System.currentTimeMillis());
                     long lastTs = extractLong(snapshot.get("lastMessageTimestamp"), updatedAt);
 
                     ChatEntity chatEntity = new ChatEntity(
                             snapshot.getId(),
-                            type != null ? type : "GROUP",
+                            resolvedType,
                             title != null ? title : snapshot.getId(),
                             avatarUrl,
                             snapshot.getString("lastMessagePreview"),
@@ -195,6 +195,7 @@ public class GroupDataSource {
                             isAnnouncementOnly,
                             updatedAt
                     );
+                    chatEntity.setNoForward(isNoForward);
 
                     List<String> memberIds = new ArrayList<>();
                     Object rawMembers = snapshot.get("memberIds");
@@ -358,13 +359,38 @@ public class GroupDataSource {
             boolean announcementOnly,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
+        updateChatBooleanFlag(chatId, "isAnnouncementOnly", announcementOnly, callback);
+    }
+
+    public void setGroupSecureMode(
+            @NonNull String chatId,
+            boolean secureMode,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        updateChatBooleanFlag(chatId, "isSecureMode", secureMode, callback);
+    }
+
+    public void setGroupNoForward(
+            @NonNull String chatId,
+            boolean noForward,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        updateChatBooleanFlag(chatId, "isNoForward", noForward, callback);
+    }
+
+    private void updateChatBooleanFlag(
+            @NonNull String chatId,
+            @NonNull String field,
+            boolean value,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
         FirebaseFirestore db = getFirestore();
         if (db == null) {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
             return;
         }
         Map<String, Object> updates = new HashMap<>();
-        updates.put("isAnnouncementOnly", announcementOnly);
+        updates.put(field, value);
         updates.put("updatedAt", System.currentTimeMillis());
 
         db.collection(PublicProfileDataSource.COLLECTION_CHATS)
