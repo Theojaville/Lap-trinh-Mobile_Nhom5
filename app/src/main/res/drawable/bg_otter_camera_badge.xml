@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_camera_badge — Vòng tròn máy ảnh 32dp Accent Blue có viền trùng màu thẻ. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/otter_accent_blue" />
+    <stroke
+        android:width="2dp"
+        android:color="@color/otter_surface_card" />
+</shape>

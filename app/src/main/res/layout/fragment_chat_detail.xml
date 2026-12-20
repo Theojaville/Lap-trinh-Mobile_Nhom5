@@ -5,9 +5,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:background="@color/chat_background">
 
-    <!-- Empty state khi chưa chọn cuộc trò chuyện (màn hình Tablet/Foldable khi mới mở) -->
+    <!-- Empty state when no conversation selected (Tablet / Foldable) -->
     <LinearLayout
         android:id="@+id/layout_empty_chat"
         android:layout_width="wrap_content"
@@ -22,8 +22,9 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/chat_detail_empty_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorOnSurface" />
+            android:textColor="@color/otter_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_placeholder_subtitle"
@@ -32,84 +33,418 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:text="@string/chat_detail_empty_subtitle"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            android:textColor="@color/otter_text_secondary"
+            android:textSize="14sp" />
 
     </LinearLayout>
 
-    <!-- Khung chat chi tiết (hiện khi có chatId) -->
+    <!-- Chat Detail Content -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_chat_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@color/chat_background"
         android:visibility="gone"
         tools:visibility="visible">
 
-        <com.google.android.material.appbar.MaterialToolbar
+        <!-- OTTER Contextual Chat Header -->
+        <LinearLayout
             android:id="@+id/toolbar_chat_detail"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
-            android:minHeight="?attr/actionBarSize"
+            android:background="@color/otter_canvas"
+            android:gravity="center_vertical"
+            android:minHeight="60dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="10dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:navigationContentDescription="@string/chat_detail_back"
-            app:navigationIcon="@drawable/ic_arrow_back"
-            app:navigationIconTint="?attr/colorOnSurface"
-            app:subtitleTextAppearance="?attr/textAppearanceLabelSmall"
-            app:subtitleTextColor="?attr/colorOnSurfaceVariant"
-            app:titleTextAppearance="?attr/textAppearanceTitleMedium"
-            app:titleTextColor="?attr/colorOnSurface"
-            tools:title="Nhóm Dự án" />
+            app:layout_constraintTop_toTopOf="parent">
+
+            <!-- Back circular rim button -->
+            <ImageButton
+                android:id="@+id/btn_chat_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_otter_circle_rim"
+                android:contentDescription="@string/chat_detail_back"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/otter_text_on_flat" />
+
+            <!-- Peer Avatar + Name + Online Status (clickable to open Chat Info / Profile) -->
+            <LinearLayout
+                android:id="@+id/layout_chat_header_info"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_otter_row_rounded"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingVertical="2dp">
+
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_avatar_placeholder">
+
+                    <ImageView
+                        android:id="@+id/iv_chat_header_avatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tv_chat_header_initials"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:textColor="@color/otter_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        tools:text="LP" />
+
+                    <View
+                        android:id="@+id/view_chat_header_online_dot"
+                        android:layout_width="10dp"
+                        android:layout_height="10dp"
+                        android:layout_gravity="bottom|end"
+                        android:background="@drawable/bg_online_indicator"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_chat_header_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/otter_text_primary"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        tools:text="Liam Patel" />
+
+                    <LinearLayout
+                        android:id="@+id/layout_chat_header_subtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <View
+                            android:id="@+id/dot_chat_header_status"
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/bg_otter_circle_accent"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+
+                        <TextView
+                            android:id="@+id/tv_chat_header_subtitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/otter_text_secondary"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            tools:text="Online" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Call circular rim button -->
+            <ImageButton
+                android:id="@+id/btn_chat_call"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_otter_circle_rim"
+                android:contentDescription="@string/chat_header_call"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_phone_outline_24"
+                app:tint="@color/otter_text_on_flat" />
+
+            <!-- Video call circular rim button -->
+            <ImageButton
+                android:id="@+id/btn_chat_video"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_otter_circle_rim"
+                android:contentDescription="@string/cd_chat_video_call"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_videocam_outline"
+                app:tint="@color/otter_text_on_flat" />
+
+            <!-- More options circular rim button -->
+            <ImageButton
+                android:id="@+id/btn_chat_more"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_otter_circle_rim"
+                android:contentDescription="@string/cd_more_options"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_more_vert"
+                app:tint="@color/otter_text_on_flat" />
+        </LinearLayout>
 
         <View
             android:id="@+id/divider_top"
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:background="?attr/colorSurfaceVariant"
+            android:background="@color/chat_divider"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/toolbar_chat_detail" />
+
+        <!-- In-chat search bar -->
+        <LinearLayout
+            android:id="@+id/layout_chat_search_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/chat_input_bar_background"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/divider_top"
+            tools:visibility="visible">
+
+            <com.prosumerchat.app.ui.common.OtterEditText
+                android:id="@+id/et_chat_search"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_otter_pill_flat"
+                android:hint="@string/chat_search_hint"
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLines="1"
+                android:paddingHorizontal="14dp"
+                android:textColor="@color/chat_input_text"
+                android:textColorHint="@color/chat_input_hint"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tv_search_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFamily="monospace"
+                android:gravity="center"
+                android:minWidth="32dp"
+                android:textColor="@color/chat_timestamp_text"
+                android:textSize="11sp"
+                tools:text="1/3" />
+
+            <ImageButton
+                android:id="@+id/btn_search_prev"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_prev_cd"
+                android:src="@drawable/ic_keyboard_arrow_up"
+                app:tint="@color/chat_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/btn_search_next"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_next_cd"
+                android:src="@drawable/ic_keyboard_arrow_down"
+                app:tint="@color/chat_icon_tint" />
+
+            <ImageButton
+                android:id="@+id/btn_search_close"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/chat_search_close_cd"
+                android:src="@drawable/ic_close"
+                app:tint="@color/chat_icon_tint" />
+        </LinearLayout>
+
+        <!-- Sticky Pinned Message Banner -->
+        <LinearLayout
+            android:id="@+id/layout_pinned_banner"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@color/otter_active_tint_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_chat_search_bar"
+            tools:visibility="visible">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_pin"
+                app:tint="@color/otter_accent_blue" />
+
+            <TextView
+                android:id="@+id/tv_pinned_banner_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/otter_text_primary"
+                android:textSize="13sp"
+                tools:text="Ghim (2): Họp nhóm lúc 19h tối nay" />
+
+            <ImageButton
+                android:id="@+id/btn_pinned_more"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_more_options"
+                android:src="@drawable/ic_more_vert"
+                app:tint="@color/otter_text_secondary" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_messages"
             android:layout_width="0dp"
             android:layout_height="0dp"
+            android:background="@color/chat_background"
             android:clipToPadding="false"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="12dp"
             app:layout_constraintBottom_toTopOf="@id/tv_typing_indicator"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/divider_top"
+            app:layout_constraintTop_toBottomOf="@id/layout_pinned_banner"
             tools:listitem="@layout/item_message_sent" />
 
-        <TextView
+        <!-- Floating Scroll-to-Latest Button (OTTER rim circle) -->
+        <ImageButton
+            android:id="@+id/btn_scroll_to_bottom"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_otter_circle_rim"
+            android:contentDescription="@string/otter_scroll_bottom_cd"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_downward"
+            android:visibility="gone"
+            app:layout_constraintBottom_toTopOf="@id/tv_typing_indicator"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:tint="@color/otter_text_on_flat"
+            tools:visibility="visible" />
+
+        <!-- Empty Messages + Encryption Notice -->
+        <LinearLayout
             android:id="@+id/tv_empty_messages"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
+            android:orientation="vertical"
             android:padding="24dp"
-            android:text="@string/chat_detail_no_messages"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone"
             app:layout_constraintBottom_toBottomOf="@id/rv_messages"
             app:layout_constraintEnd_toEndOf="@id/rv_messages"
             app:layout_constraintStart_toStartOf="@id/rv_messages"
-            app:layout_constraintTop_toTopOf="@id/rv_messages" />
+            app:layout_constraintTop_toTopOf="@id/rv_messages">
 
-        <!-- Typing Indicator hook (FR-03.05 — Dev B sẽ kết nối RTDB /typing/{chatId}/{uid}) -->
+            <TextView
+                android:id="@+id/btn_empty_view_profile"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_otter_pill_flat"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="16dp"
+                android:text="@string/otter_view_profile"
+                android:textColor="@color/otter_text_on_flat"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_lock"
+                    app:tint="@color/otter_text_secondary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:text="@string/otter_e2ee_notice"
+                    android:textColor="@color/otter_text_secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center"
+                android:text="@string/chat_detail_no_messages"
+                android:textColor="@color/chat_timestamp_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Typing Indicator -->
         <TextView
             android:id="@+id/tv_typing_indicator"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:background="@color/chat_background"
             android:paddingHorizontal="16dp"
             android:paddingVertical="4dp"
             android:text="@string/chat_detail_typing_indicator"
-            android:textAppearance="?attr/textAppearanceLabelMedium"
-            android:textColor="?attr/colorPrimary"
+            android:textColor="@color/otter_accent_blue"
+            android:textSize="12sp"
+            android:textStyle="bold"
             android:visibility="gone"
             app:layout_constraintBottom_toTopOf="@id/divider_bottom"
             app:layout_constraintEnd_toEndOf="parent"
@@ -120,52 +455,19 @@
             android:id="@+id/divider_bottom"
             android:layout_width="0dp"
             android:layout_height="1dp"
-            android:background="?attr/colorSurfaceVariant"
-            app:layout_constraintBottom_toTopOf="@id/layout_input_bar"
+            android:background="@color/chat_divider"
+            app:layout_constraintBottom_toTopOf="@id/include_input_bar"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
 
-        <LinearLayout
-            android:id="@+id/layout_input_bar"
+        <include
+            android:id="@+id/include_input_bar"
+            layout="@layout/view_chat_input_bar"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurface"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent">
-
-            <EditText
-                android:id="@+id/et_message_input"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:background="@drawable/bg_bubble_received"
-                android:backgroundTint="?attr/colorSurfaceVariant"
-                android:hint="@string/chat_detail_input_hint"
-                android:importantForAutofill="no"
-                android:inputType="textMultiLine|textCapSentences"
-                android:maxLines="4"
-                android:minHeight="44dp"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="10dp"
-                android:textAppearance="?attr/textAppearanceBodyLarge"
-                android:textColor="?attr/colorOnSurface"
-                android:textColorHint="?attr/colorOnSurfaceVariant" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_send"
-                style="@style/Widget.Material3.Button.IconButton.Filled"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:contentDescription="@string/chat_detail_send"
-                app:icon="@drawable/ic_send" />
-
-        </LinearLayout>
+            app:layout_constraintStart_toStartOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

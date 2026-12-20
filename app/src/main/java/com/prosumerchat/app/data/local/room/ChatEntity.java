@@ -31,6 +31,7 @@ public class ChatEntity {
     private int unreadCount;
     private boolean isPinned;
     private boolean isMuted;
+    private long mutedUntil;
     private boolean isArchived;
     private boolean isWorkTab;
     private boolean isSecureMode;
@@ -56,6 +57,7 @@ public class ChatEntity {
         this.unreadCount = unreadCount;
         this.isPinned = isPinned;
         this.isMuted = isMuted;
+        this.mutedUntil = 0L;
         this.isArchived = isArchived;
         this.isWorkTab = isWorkTab;
         this.isSecureMode = isSecureMode;
@@ -142,6 +144,18 @@ public class ChatEntity {
 
     public void setMuted(boolean muted) {
         isMuted = muted;
+    }
+
+    public long getMutedUntil() {
+        return mutedUntil;
+    }
+
+    public void setMutedUntil(long mutedUntil) {
+        this.mutedUntil = mutedUntil;
+    }
+
+    public boolean isEffectivelyMuted(long nowMs) {
+        return isMuted && (mutedUntil <= 0L || mutedUntil > nowMs);
     }
 
     public boolean isArchived() {

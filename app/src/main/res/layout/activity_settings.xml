@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootSettings"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/otter_canvas"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/otter_canvas"
+        app:navigationContentDescription="@string/cd_navigate_back"
+        app:navigationIcon="@drawable/ic_arrow_back"
+        app:navigationIconTint="@color/otter_text_primary"
+        app:title="@string/settings_title"
+        app:titleTextColor="@color/otter_text_primary" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="28dp">
+
+            <!-- Section 1: Account & Security -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
+                android:paddingHorizontal="4dp"
+                android:text="@string/settings_section_account_security"
+                android:textAllCaps="true"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemAccount"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_person_outline"
+                        app:settingsSubtitle="@string/settings_account_subtitle"
+                        app:settingsTitle="@string/settings_account" />
+
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemPrivacySecurity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_lock_outline_24"
+                        app:settingsSubtitle="@string/settings_privacy_security_subtitle"
+                        app:settingsTitle="@string/settings_privacy_security" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Section 2: Chat & Notifications -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
+                android:paddingHorizontal="4dp"
+                android:text="@string/settings_section_chat_notifications"
+                android:textAllCaps="true"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemChatSettings"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_chat_bubble_outline"
+                        app:settingsSubtitle="@string/settings_chat_subtitle"
+                        app:settingsTitle="@string/settings_chat" />
+
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemNotifications"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_notifications_outline"
+                        app:settingsSubtitle="@string/settings_notifications_desc"
+                        app:settingsTitle="@string/settings_notifications" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Section 3: Other -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:layout_marginBottom="8dp"
+                android:letterSpacing="0.08"
+                android:paddingHorizontal="4dp"
+                android:text="@string/settings_section_other"
+                android:textAllCaps="true"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardCornerRadius="20dp">
+
+                <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                    android:id="@+id/itemLanguage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:settingsIcon="@drawable/ic_language"
+                    app:settingsTitle="@string/settings_language" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Sign Out Card -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.ProsumerChat.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                app:cardBackgroundColor="@color/otter_surface_flat"
+                app:cardCornerRadius="20dp">
+
+                <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                    android:id="@+id/itemLogout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:settingsDestructive="true"
+                    app:settingsIcon="@drawable/ic_logout"
+                    app:settingsSubtitle="@string/settings_logout_desc"
+                    app:settingsTitle="@string/settings_logout" />
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>

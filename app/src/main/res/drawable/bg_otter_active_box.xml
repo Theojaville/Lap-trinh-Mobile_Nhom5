@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_active_box — Hộp bo 16dp có nền xanh nhạt (hàng "Tất cả" đang được chọn trong Lọc nhãn). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="16dp" />
+    <solid android:color="@color/otter_active_tint_bg" />
+</shape>

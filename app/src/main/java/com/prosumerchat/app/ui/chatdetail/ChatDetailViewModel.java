@@ -1,12 +1,14 @@
 package com.prosumerchat.app.ui.chatdetail;
 
 import android.app.Application;
+import android.net.Uri;
 import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.AndroidViewModel;
 import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
 import androidx.paging.Pager;
@@ -16,9 +18,29 @@ import androidx.paging.PagingLiveData;
 
 import com.google.firebase.firestore.ListenerRegistration;
 import com.prosumerchat.app.data.local.room.ChatEntity;
+import com.prosumerchat.app.data.local.room.ChatMemberEntity;
+import com.prosumerchat.app.data.local.room.FriendEntity;
 import com.prosumerchat.app.data.local.room.MessageEntity;
+import com.prosumerchat.app.data.local.room.PinnedMessageEntity;
+import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
+import com.prosumerchat.app.data.remote.firebase.GroupRbacPolicy;
+import com.prosumerchat.app.data.remote.firebase.PresenceDataSource;
+import com.prosumerchat.app.data.remote.firebase.PresenceModel;
+import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
+import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
 import com.prosumerchat.app.data.repository.ChatRepository;
+import com.prosumerchat.app.data.repository.FriendRepository;
+import com.prosumerchat.app.data.repository.GroupRepository;
+import com.prosumerchat.app.data.repository.MediaRepository;
+import com.prosumerchat.app.media.voice.VoiceRecorderManager;
+import com.prosumerchat.app.data.repository.MediaRepositoryImpl;
 import com.prosumerchat.app.data.repository.MessageRepository;
+import com.prosumerchat.app.data.repository.PresenceRepository;
+import com.prosumerchat.app.data.repository.PublicProfileRepository;
+import com.prosumerchat.app.data.repository.TypingIndicatorManager;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * ChatDetailViewModel — ViewModel cho màn hình chi tiết cuộc trò chuyện (FR-03.02, FR-03.03, FR-03.05).
@@ -36,28 +58,106 @@ public class ChatDetailViewModel extends AndroidViewModel {
 
     private final ChatRepository chatRepository;
     private final MessageRepository messageRepository;
+    private final MediaRepository mediaRepository;
+    private final GroupRepository groupRepository;
+    private final PresenceRepository presenceRepository;
+    private final PublicProfileRepository publicProfileRepository;
+    private final FriendRepository friendRepository;
     private final MutableLiveData<String> currentChatId = new MutableLiveData<>();
+    private final MutableLiveData<String> directPeerUid = new MutableLiveData<>(null);
     private final LiveData<ChatEntity> chatInfo;
     private final LiveData<PagingData<MessageEntity>> pagedMessages;
+    private final LiveData<String> currentUserRole;
+    private final LiveData<List<PinnedMessageEntity>> pinnedMessages;
+    private final LiveData<PresenceModel> peerPresence;
+    private final MediatorLiveData<Boolean> canShowPeerPresence = new MediatorLiveData<>();
+
+    @NonNull
+    private String myLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
+    @NonNull
+    private String peerLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
+    @NonNull
+    private List<FriendEntity> latestRelationships = Collections.emptyList();
+    private boolean isFriendWithPeer = false;
+    private boolean isBlockedWithPeer = false;
 
     // Hook trạng thái "Đang nhập..." cho Dev B (FR-03.05)
     private final MutableLiveData<Boolean> typingStatus = new MutableLiveData<>(false);
 
     @Nullable
     private ListenerRegistration messageListener;
+    @Nullable
+    private ListenerRegistration groupSyncRegistration;
+    @Nullable
+    private ListenerRegistration pinsSyncRegistration;
+    @Nullable
+    private PresenceDataSource.Registration typingRegistration;
     private boolean isLoadingOlder = false;
     private boolean hasMoreRemoteHistory = true;
 
     public ChatDetailViewModel(@NonNull Application application) {
         super(application);
-        this.chatRepository = new ChatRepository(application);
+        this.chatRepository = ChatRepository.getInstance(application);
         this.messageRepository = this.chatRepository;
+        this.mediaRepository = MediaRepositoryImpl.getInstance(application);
+        this.groupRepository = GroupRepository.getInstance(application);
+        this.presenceRepository = PresenceRepository.getInstance();
+        this.publicProfileRepository = PublicProfileRepository.getInstance(application);
+        this.friendRepository = FriendRepository.getInstance();
 
         this.chatInfo = Transformations.switchMap(currentChatId, chatId -> {
             if (TextUtils.isEmpty(chatId)) {
                 return new MutableLiveData<>(null);
             }
             return chatRepository.getChatById(chatId);
+        });
+        this.peerPresence = Transformations.switchMap(directPeerUid, peerUid -> {
+            if (TextUtils.isEmpty(peerUid)) {
+                return new MutableLiveData<>(null);
+            }
+            return presenceRepository.observeUserPresence(peerUid);
+        });
+
+        LiveData<String> peerPrivacySource = Transformations.switchMap(directPeerUid, peerUid -> {
+            if (TextUtils.isEmpty(peerUid)) {
+                return new MutableLiveData<>(PublicProfileModel.PRIVACY_EVERYONE);
+            }
+            return publicProfileRepository.observeUserLastSeenPrivacy(peerUid);
+        });
+
+        this.canShowPeerPresence.setValue(false);
+        this.canShowPeerPresence.addSource(publicProfileRepository.observeCurrentUserLastSeenPrivacy(), level -> {
+            myLastSeenPrivacy = PublicProfilePolicy.normalizePrivacyLevel(level);
+            recomputeCanShowPeerPresence();
+        });
+        this.canShowPeerPresence.addSource(peerPrivacySource, level -> {
+            peerLastSeenPrivacy = PublicProfilePolicy.normalizePrivacyLevel(level);
+            recomputeCanShowPeerPresence();
+        });
+        this.canShowPeerPresence.addSource(directPeerUid, peer -> {
+            updatePeerRelationshipFlags(latestRelationships);
+            recomputeCanShowPeerPresence();
+        });
+
+        String myUid = chatRepository.getCurrentUserId();
+        if (!TextUtils.isEmpty(myUid)) {
+            this.canShowPeerPresence.addSource(friendRepository.getAllRelationships(myUid), relationships -> {
+                latestRelationships = relationships != null ? relationships : Collections.emptyList();
+                updatePeerRelationshipFlags(latestRelationships);
+                recomputeCanShowPeerPresence();
+            });
+        }
+        this.currentUserRole = Transformations.switchMap(currentChatId, chatId -> {
+            if (TextUtils.isEmpty(chatId)) {
+                return new MutableLiveData<>(ChatMemberEntity.ROLE_MEMBER);
+            }
+            return groupRepository.observeCurrentUserRole(chatId);
+        });
+        this.pinnedMessages = Transformations.switchMap(currentChatId, chatId -> {
+            if (TextUtils.isEmpty(chatId)) {
+                return new MutableLiveData<>(Collections.emptyList());
+            }
+            return groupRepository.observePins(chatId);
         });
 
         LiveData<PagingData<MessageEntity>> rawPagedMessages = Transformations.switchMap(
@@ -90,18 +190,90 @@ public class ChatDetailViewModel extends AndroidViewModel {
             return;
         }
 
+        String previousChatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(previousChatId) && !chatId.equals(previousChatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(previousChatId);
+        }
+
         if (messageListener != null) {
             messageListener.remove();
             messageListener = null;
+        }
+        if (groupSyncRegistration != null) {
+            groupSyncRegistration.remove();
+            groupSyncRegistration = null;
+        }
+        if (pinsSyncRegistration != null) {
+            pinsSyncRegistration.remove();
+            pinsSyncRegistration = null;
+        }
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
         }
 
         isLoadingOlder = false;
         hasMoreRemoteHistory = true;
         typingStatus.setValue(false);
         currentChatId.setValue(chatId);
+
+        String extractedPeer = PublicProfilePolicy.extractDirectChatPeerUid(chatId, getCurrentUserId());
+        directPeerUid.setValue(extractedPeer);
+
         messageListener = messageRepository.observeChatMessages(chatId);
+        if (extractedPeer == null) {
+            groupSyncRegistration = groupRepository.startGroupSync(chatId);
+        }
+        pinsSyncRegistration = groupRepository.startPinsSync(chatId);
 
         observeTypingStatus(chatId);
+    }
+
+    @Nullable
+    public String getDirectPeerUid() {
+        return directPeerUid.getValue();
+    }
+
+    @NonNull
+    public LiveData<PresenceModel> getPeerPresence() {
+        return peerPresence;
+    }
+
+    @NonNull
+    public LiveData<Boolean> getCanShowPeerPresence() {
+        return canShowPeerPresence;
+    }
+
+    private void updatePeerRelationshipFlags(@Nullable List<FriendEntity> relationships) {
+        String peer = directPeerUid.getValue();
+        if (TextUtils.isEmpty(peer) || relationships == null) {
+            isFriendWithPeer = false;
+            isBlockedWithPeer = false;
+            return;
+        }
+        isFriendWithPeer = false;
+        isBlockedWithPeer = false;
+        for (FriendEntity item : relationships) {
+            if (peer.equals(item.getFriendUserId())) {
+                isFriendWithPeer = item.isAccepted();
+                isBlockedWithPeer = item.isAnyBlocked();
+                break;
+            }
+        }
+    }
+
+    private void recomputeCanShowPeerPresence() {
+        String peer = directPeerUid.getValue();
+        if (TextUtils.isEmpty(peer) || isBlockedWithPeer) {
+            canShowPeerPresence.setValue(false);
+            return;
+        }
+        boolean allowed = PublicProfilePolicy.canViewPresence(
+                myLastSeenPrivacy,
+                peerLastSeenPrivacy,
+                isFriendWithPeer
+        );
+        canShowPeerPresence.setValue(allowed);
     }
 
     @NonNull
@@ -115,19 +287,152 @@ public class ChatDetailViewModel extends AndroidViewModel {
     }
 
     @NonNull
+    public LiveData<String> getCurrentUserRole() {
+        return currentUserRole;
+    }
+
+    @NonNull
+    public LiveData<List<PinnedMessageEntity>> getPinnedMessages() {
+        return pinnedMessages;
+    }
+
+    public void pinMessage(
+            @NonNull MessageEntity message,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        String chatId = currentChatId.getValue();
+        String role = currentUserRole.getValue();
+        if (TextUtils.isEmpty(chatId)) {
+            return;
+        }
+        if (!GroupRbacPolicy.canPinMessages(role)) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_AUTHORIZED));
+            return;
+        }
+        groupRepository.pinMessage(
+                chatId,
+                message.getMessageId(),
+                message.getContent() != null ? message.getContent() : "",
+                callback
+        );
+    }
+
+    public void unpinMessage(@NonNull String messageId, @NonNull FriendDataSource.ResultCallback<Void> callback) {
+        String chatId = currentChatId.getValue();
+        String role = currentUserRole.getValue();
+        if (TextUtils.isEmpty(chatId)) {
+            return;
+        }
+        if (!GroupRbacPolicy.canPinMessages(role)) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_AUTHORIZED));
+            return;
+        }
+        groupRepository.unpinMessage(chatId, messageId, callback);
+    }
+
+    /**
+     * FR-04.01: OWNER / MODERATOR xóa tin nhắn vi phạm trong nhóm.
+     */
+    public void deleteViolatingMessage(
+            @NonNull MessageEntity message,
+            @NonNull String recalledPlaceholder,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        String chatId = currentChatId.getValue();
+        String role = currentUserRole.getValue();
+        if (TextUtils.isEmpty(chatId)) {
+            return;
+        }
+        if (!GroupRbacPolicy.canDeleteViolatingMessage(role)) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_NOT_AUTHORIZED));
+            return;
+        }
+        groupRepository.deleteViolatingMessage(chatId, message.getMessageId(), recalledPlaceholder, callback);
+    }
+
+    @NonNull
     public String getCurrentUserId() {
         return chatRepository.getCurrentUserId();
     }
 
+    @NonNull
+    public String getCurrentUserDisplayName() {
+        return chatRepository.getCurrentUserDisplayName();
+    }
+
+    private boolean canCurrentUserSend() {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId)) {
+            return false;
+        }
+        ChatEntity chat = chatInfo.getValue();
+        return !(chat != null && "GROUP".equals(chat.getType())
+                && !GroupRbacPolicy.canSendMessage(chat.isAnnouncementOnly(), currentUserRole.getValue()));
+    }
+
     /**
      * Gửi tin nhắn văn bản qua Outbox Pattern 2 giai đoạn (FR-03.03).
+     * Cưỡng chế Announcement Mode ở tầng ViewModel (bổ sung cho UI & firestore.rules).
      */
     public void sendTextMessage(@NonNull String content) {
         String chatId = currentChatId.getValue();
-        if (TextUtils.isEmpty(chatId)) {
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
             return;
         }
+        TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(chatId);
         messageRepository.sendTextMessage(chatId, content);
+    }
+
+    public void sendImages(@NonNull List<Uri> imageUris, @NonNull MediaRepository.EnqueueCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
+            return;
+        }
+        mediaRepository.sendImages(
+                chatId,
+                getCurrentUserId(),
+                getCurrentUserDisplayName(),
+                imageUris,
+                false,
+                callback
+        );
+    }
+
+    public void sendVideo(@NonNull Uri videoUri, @NonNull MediaRepository.EnqueueCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
+            return;
+        }
+        mediaRepository.sendVideo(
+                chatId,
+                getCurrentUserId(),
+                getCurrentUserDisplayName(),
+                videoUri,
+                callback
+        );
+    }
+
+    public void sendVoiceNote(@NonNull VoiceRecorderManager.RecordingResult recording,
+                              @NonNull MediaRepository.EnqueueCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
+            return;
+        }
+        mediaRepository.sendVoiceNote(chatId, getCurrentUserId(), getCurrentUserDisplayName(), recording, callback);
+    }
+
+    public void sendDocument(@NonNull Uri documentUri, @NonNull MediaRepository.EnqueueCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || !canCurrentUserSend()) {
+            return;
+        }
+        mediaRepository.sendDocument(
+                chatId,
+                getCurrentUserId(),
+                getCurrentUserDisplayName(),
+                documentUri,
+                callback
+        );
     }
 
     /**
@@ -182,15 +487,55 @@ public class ChatDetailViewModel extends AndroidViewModel {
      *              ngay phía trên thanh nhập liệu.
      */
     public void observeTypingStatus(@NonNull String chatId) {
-        // Dev B sẽ gọi/implement observeTypingStatus() ở đây — xem SRS phần Typing Indicator
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
+        }
+        typingRegistration = TypingIndicatorManager.getInstance().observeTypingUsers(
+                chatId,
+                activeTypingUids -> setTypingStatus(!activeTypingUids.isEmpty())
+        );
+    }
+
+    /**
+     * Thông báo người dùng hiện tại đang gõ (RTDB /typing/{chatId}/{uid}, throttle 2s — Dev B).
+     */
+    public void onLocalUserTyping() {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserTyping(chatId);
+        }
+    }
+
+    /**
+     * Xóa trạng thái đang gõ khi ô nhập rỗng, đã gửi tin hoặc rời phòng chat (Dev B).
+     */
+    public void onLocalUserStoppedTyping() {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId)) {
+            TypingIndicatorManager.getInstance().onLocalUserStoppedTyping(chatId);
+        }
     }
 
     @Override
     protected void onCleared() {
         super.onCleared();
+        onLocalUserStoppedTyping();
         if (messageListener != null) {
             messageListener.remove();
             messageListener = null;
+        }
+        if (groupSyncRegistration != null) {
+            groupSyncRegistration.remove();
+            groupSyncRegistration = null;
+        }
+        if (pinsSyncRegistration != null) {
+            pinsSyncRegistration.remove();
+            pinsSyncRegistration = null;
+        }
+        if (typingRegistration != null) {
+            typingRegistration.remove();
+            typingRegistration = null;
         }
     }
 }

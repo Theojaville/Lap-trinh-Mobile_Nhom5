@@ -21,6 +21,19 @@
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <application
         android:name=".ChatApplication"
@@ -29,16 +42,28 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.ProsumerChat"
-        tools:targetApi="31">
+        tools:targetApi="33">
+
+        <!-- Tự động lưu lựa chọn ngôn ngữ trên Android < 13 (AppCompatDelegate) -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
 
         <!-- ── MainActivity (Dev C sẽ implement SlidingPaneLayout) ── -->
         <activity
             android:name=".ui.main.MainActivity"
             android:exported="true"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -55,12 +80,125 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <!--
-            TODO Dev A: Thêm ProfileActivity, SettingsActivity ở đây (Tuần 2).
-            TODO Dev B: Thêm FriendsActivity, SearchActivity ở đây (Tuần 2).
-            TODO Dev C: Thêm ChatDetailActivity (nếu tách ra) ở đây (Tuần 2).
-            TODO Dev D: Đăng ký FCM Service ở đây (Tuần 3).
-        -->
+        <!-- Stage 3: Auth Activities (Dev A Giai doan 3.3) -->
+        <activity
+            android:name=".ui.auth.VerifyEmailActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.auth.ForgotPasswordActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- ── Friends & Search Activities (Dev B) ───────────────── -->
+        <activity
+            android:name=".ui.friends.FriendsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.friends.PublicProfileActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.search.SearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <!-- ── Group & RBAC Activities (Phân hệ 4) ───────────────── -->
+        <activity
+            android:name=".ui.group.CreateGroupActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.group.GroupInfoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- ── Media & Cloud Storage Activities (Dev D) ────────────── -->
+        <activity
+            android:name=".ui.hub.DevDHubActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.chat.MediaChatDemoActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.chat.MultiImagePreviewActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.chat.ImageViewerActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.avatar.AvatarCropActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.sharedmedia.SharedMediaActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.storage.StorageManagementActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.profile.ProfileActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.SettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.AccountSettingsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.settings.ChatSettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.PrivacySecuritySettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.NotificationSettingsActivity"
+            android:exported="false" />
+
+        <!-- ── Voice & Video Call (Thẻ 9 — Agora RTC) ──────────────── -->
+        <activity
+            android:name=".ui.call.IncomingCallActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+        <activity
+            android:name=".ui.call.InCallActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+
+        <service
+            android:name=".call.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera" />
+
+        <receiver
+            android:name=".ui.call.CallActionReceiver"
+            android:exported="false" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- ── FCM: nhận push tin nhắn mới ─────────────────────────── -->
+        <service
+            android:name=".notification.ChatMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="messages" />
 
     </application>
 

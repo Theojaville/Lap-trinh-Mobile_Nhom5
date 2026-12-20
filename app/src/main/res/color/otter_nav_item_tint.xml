@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Màu icon / nhãn Bottom Navigation OTTER: mục đang chọn Deep Navy (Dark: Bright Cyan). -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/otter_nav_active" android:state_checked="true" />
+    <item android:color="@color/otter_nav_active" android:state_selected="true" />
+    <item android:color="@color/otter_nav_inactive" />
+</selector>

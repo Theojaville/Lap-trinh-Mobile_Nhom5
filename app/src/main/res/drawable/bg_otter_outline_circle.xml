@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_outline_circle — Nút icon tròn 40dp phẳng OTTER (.btn-flat). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/otter_btn_flat_bg" />
+</shape>

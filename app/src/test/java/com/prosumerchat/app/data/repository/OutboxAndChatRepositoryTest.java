@@ -578,6 +578,15 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized void updateSecureMode(String chatId, boolean enabled, long updatedAt) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null) {
+                chat.setSecureMode(enabled);
+                chat.setUpdatedAt(updatedAt);
+            }
+        }
+
+        @Override
         public synchronized ChatEntity getChatByIdSync(String chatId) {
             return store.get(chatId);
         }
@@ -614,6 +623,33 @@ public class OutboxAndChatRepositoryTest {
         public synchronized void updateMuteStatus(String chatId, boolean isMuted) {
             ChatEntity chat = store.get(chatId);
             if (chat != null) chat.setMuted(isMuted);
+        }
+
+        @Override
+        public synchronized void updateMuteWithExpiry(String chatId, boolean isMuted, long mutedUntil) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null) {
+                chat.setMuted(isMuted);
+                chat.setMutedUntil(mutedUntil);
+            }
+        }
+
+        @Override
+        public synchronized int unmuteExpiredChats(long nowMs) {
+            int count = 0;
+            for (ChatEntity chat : store.values()) {
+                if (chat.isMuted() && chat.getMutedUntil() > 0L && chat.getMutedUntil() <= nowMs) {
+                    chat.setMuted(false);
+                    chat.setMutedUntil(0L);
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public synchronized void deleteById(String chatId) {
+            store.remove(chatId);
         }
 
         @Override
@@ -703,6 +739,59 @@ public class OutboxAndChatRepositoryTest {
                 }
             }
             return res;
+        }
+
+        @Override
+        public synchronized void markRecalled(String messageId) {
+            MessageEntity msg = store.get(messageId);
+            if (msg != null) {
+                msg.setRecalled(true);
+            }
+        }
+
+        @Override
+        public synchronized int countActiveReferencesByMediaId(String mediaId) {
+            int count = 0;
+            for (MessageEntity msg : store.values()) {
+                if (mediaId != null && mediaId.equals(msg.getMediaId()) && !msg.isRecalled()) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public LiveData<List<MessageEntity>> observeSharedMediaByType(String chatId, String type) {
+            return new MutableLiveData<>(Collections.emptyList());
+        }
+
+        @Override
+        public LiveData<List<MessageEntity>> observeTextMessagesWithLinks(String chatId, String keyword1, String keyword2) {
+            return new MutableLiveData<>(Collections.emptyList());
+        }
+
+        @Override
+        public synchronized List<MessageEntity> searchMessagesInChatSync(String chatId, String query) {
+            List<MessageEntity> res = new ArrayList<>();
+            if (query == null || query.isEmpty()) {
+                return res;
+            }
+            String lower = query.toLowerCase();
+            for (MessageEntity msg : store.values()) {
+                if (chatId.equals(msg.getChatId()) && !msg.isRecalled()
+                        && msg.getContent() != null && msg.getContent().toLowerCase().contains(lower)) {
+                    res.add(msg);
+                }
+            }
+            return res;
+        }
+
+        @Override
+        public synchronized void updateLocalCachePath(String messageId, String localCachePath) {
+            MessageEntity msg = store.get(messageId);
+            if (msg != null) {
+                msg.setLocalCachePath(localCachePath);
+            }
         }
 
         @Override

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_send_primary — Nút Gửi tin nhắn phẳng màu Accent Blue (#219BF1) theo otter_chat_thread_*. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="@color/otter_accent_blue" />
+</shape>

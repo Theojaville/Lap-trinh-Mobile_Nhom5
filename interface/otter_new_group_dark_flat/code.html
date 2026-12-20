@@ -1,0 +1,237 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OTTER — New Group (Dark · Flat)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'deep-navy': '#082B5B',
+        'brand-navy': '#073B70',
+        'electric-cyan': '#12C8E8',
+        'bright-cyan': '#19D5F0',
+        'pure-white': '#FFFFFF',
+        'pure-black': '#000000',
+        'accent-blue': '#219BF1',
+        'light-cyan': '#E7F9FD',
+        'soft-blue': '#F1F7FC',
+        'light-gray': '#F5F7FA',
+        'border-gray': '#E4EAF0',
+        'text-primary': '#15263D',
+        'text-secondary': '#7C8B9C',
+        'success-green': '#22B573',
+        'warning-yellow': '#FFC928',
+        'error-red': '#EF5350',
+        'light-primary': '#082B5B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#073B70',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#00687A',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E7F9FD',
+        'light-on-secondary-container': '#082B5B',
+        'light-tertiary': '#302300',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#4B3800',
+        'light-on-tertiary-container': '#FFDF95',
+        'light-error': '#EF5350',
+        'light-on-error': '#232323',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F5F7FA',
+        'light-on-background': '#15263D',
+        'light-surface': '#F5F7FA',
+        'light-surface-dim': '#E4EAF0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F7FC',
+        'light-surface-container': '#E4EAF0',
+        'light-surface-container-high': '#DCE4EC',
+        'light-surface-container-highest': '#D4DEE8',
+        'light-on-surface': '#15263D',
+        'light-surface-variant': '#E4EAF0',
+        'light-on-surface-variant': '#5A6A7E',
+        'light-outline': '#7C8B9C',
+        'light-outline-variant': '#E4EAF0',
+        'light-inverse-surface': '#082B5B',
+        'light-inverse-on-surface': '#FFFFFF',
+        'light-inverse-primary': '#19D5F0',
+        'dark-primary': '#19D5F0',
+        'dark-on-primary': '#082B5B',
+        'dark-primary-container': '#073B70',
+        'dark-on-primary-container': '#E7F9FD',
+        'dark-secondary': '#12C8E8',
+        'dark-on-secondary': '#082B5B',
+        'dark-secondary-container': '#004D5A',
+        'dark-on-secondary-container': '#E7F9FD',
+        'dark-tertiary': '#FFC928',
+        'dark-on-tertiary': '#3E2E00',
+        'dark-tertiary-container': '#4B3800',
+        'dark-on-tertiary-container': '#FFDF95',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0B1524',
+        'dark-on-background': '#F1F7FC',
+        'dark-surface': '#0B1524',
+        'dark-surface-dim': '#08101C',
+        'dark-surface-bright': '#1A2B44',
+        'dark-surface-container-lowest': '#08101C',
+        'dark-surface-container-low': '#101E33',
+        'dark-surface-container': '#15263D',
+        'dark-surface-container-high': '#1E324D',
+        'dark-surface-container-highest': '#283E5C',
+        'dark-on-surface': '#F1F7FC',
+        'dark-surface-variant': '#283E5C',
+        'dark-on-surface-variant': '#B6C4D4',
+        'dark-outline': '#7C8B9C',
+        'dark-outline-variant': '#283E5C',
+        'dark-inverse-surface': '#F1F7FC',
+        'dark-inverse-on-surface': '#15263D',
+        'dark-inverse-primary': '#073B70',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Red Hat Text"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@400;500;600;700&amp;family=Red+Hat+Text:wght@500;600;700&amp;family=Spline+Sans+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .surface-canvas {
+      background-color: #0D0D0D;
+    }
+    .surface-card {
+      background-color: #161618;
+    }
+    .btn-flat {
+      background-color: #1C1C1E;
+      color: #E5E5E5;
+    }
+    .btn-flat:hover {
+      background-color: #262626;
+    }
+    .btn-flat-inner {
+      background-color: #262626;
+      color: #E5E5E5;
+    }
+    .btn-flat-inner:hover {
+      background-color: #2F2F32;
+    }
+  </style>
+</head>
+<body class="surface-canvas text-pure-white font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto surface-canvas flex flex-col justify-between" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <div>
+      <!-- Flat Dark Header -->
+      <header class="sticky top-0 z-20 surface-canvas px-page-margin pt-gutter-xl pb-gutter-md flex items-center gap-gutter-md">
+        <button type="button" aria-label="Back" class="btn-flat inline-flex items-center justify-center w-10 h-10 rounded-full transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_back</span>
+        </button>
+        <h1 class="font-headline text-headline-lg text-pure-white tracking-tight" data-design-text-token="headline-lg">New Group</h1>
+      </header>
+
+      <!-- Group Setup Card (Dark Flat) -->
+      <main class="px-page-margin pt-gutter-sm flex flex-col gap-gutter-lg">
+        <section class="rounded-xl surface-card p-gutter-xl flex flex-col gap-gutter-lg" aria-label="Group details">
+          <div class="flex items-center gap-gutter-md">
+            <div class="btn-flat-inner w-14 h-14 rounded-full inline-flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-headline-lg text-pure-white/60" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">group</span>
+            </div>
+            <button type="button" class="btn-flat-inner rounded-full px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change">
+              <span data-design-text-token="label-lg">Choose photo (optional)</span>
+            </button>
+          </div>
+
+          <div class="btn-flat-inner rounded-full px-gutter-lg py-gutter-md flex items-center focus-within:ring-2 focus-within:ring-accent-blue transition-colors duration-state-change">
+            <input id="group-name" type="text" maxlength="60" aria-label="Group name" placeholder="Group name (max 60 characters)" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-pure-white placeholder:text-pure-white/50 focus:ring-0 focus:outline-none">
+          </div>
+        </section>
+
+        <p class="px-gutter-xs font-body text-body-sm text-accent-blue" data-design-text-token="body-sm">
+          Select at least 2 friends to create a group
+        </p>
+      </main>
+    </div>
+
+    <!-- Flat Bottom CTA -->
+    <footer class="sticky bottom-0 z-20 surface-canvas px-page-margin py-gutter-lg">
+      <button id="create-group-btn" type="button" disabled class="btn-flat w-full rounded-full py-gutter-md font-label text-label-lg text-pure-white/40 transition-colors duration-state-change disabled:cursor-not-allowed">
+        <span data-design-text-token="label-lg">Create Group</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

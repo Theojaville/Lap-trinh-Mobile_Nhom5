@@ -1,27 +1,119 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    activity_main.xml — Khung 2-pane SlidingPaneLayout (FR-06.01).
-    - Phone (< 600dp): hiển thị 1 cột, bấm hội thoại ở pane trái sẽ trượt mở pane phải.
-    - Tablet / Foldable (>= 600dp): tự động hiển thị 2 cột song song (Dev A sẽ tinh chỉnh thêm ở Tuần 4).
+    activity_main.xml — OTTER Minimalist Inbox + SlidingPaneLayout 2-pane (FR-06.01).
 -->
-<androidx.slidingpanelayout.widget.SlidingPaneLayout
+<FrameLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/sliding_pane_layout"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_main"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/otter_canvas">
 
-    <!-- Pane trái: Danh sách hội thoại (ChatListFragment) -->
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/pane_chat_list"
-        android:layout_width="320dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start" />
+    <androidx.slidingpanelayout.widget.SlidingPaneLayout
+        android:id="@+id/sliding_pane_layout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
 
-    <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/pane_chat_detail"
-        android:layout_width="300dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1" />
+        <!-- Pane trái: OTTER Header + ChatListFragment + Minimalist 3-Tab Bottom Nav -->
+        <LinearLayout
+            android:id="@+id/pane_list_container"
+            android:layout_width="320dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start"
+            android:background="@color/otter_canvas"
+            android:orientation="vertical">
 
-</androidx.slidingpanelayout.widget.SlidingPaneLayout>
+            <!-- OTTER Minimalist Brand Header -->
+            <LinearLayout
+                android:id="@+id/toolbar_main"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/otter_canvas"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_otter_logo_box">
+
+                    <ImageView
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/otter_brand_name"
+                        android:src="@drawable/ic_otter_mark" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tv_main_brand_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:letterSpacing="-0.02"
+                    android:text="@string/otter_brand_name"
+                    android:textColor="@color/otter_text_primary"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <FrameLayout
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <ImageButton
+                        android:id="@+id/btn_main_compose"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/bg_otter_circle_flat"
+                        android:contentDescription="@string/cd_more_options"
+                        android:padding="9dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_menu"
+                        app:tint="@color/otter_text_on_flat" />
+
+                    <TextView
+                        android:id="@+id/badge_main_menu_requests"
+                        android:layout_width="wrap_content"
+                        android:layout_height="18dp"
+                        android:layout_gravity="top|end"
+                        android:background="@drawable/bg_red_badge_ring"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:minWidth="18dp"
+                        android:paddingHorizontal="4dp"
+                        android:textColor="@android:color/white"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <androidx.fragment.app.FragmentContainerView
+                android:id="@+id/pane_chat_list"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <include
+                android:id="@+id/include_bottom_nav"
+                layout="@layout/view_otter_bottom_nav" />
+        </LinearLayout>
+
+        <!-- Pane phải: Chi tiết cuộc trò chuyện (ChatDetailFragment) -->
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/pane_chat_detail"
+            android:layout_width="300dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1" />
+
+    </androidx.slidingpanelayout.widget.SlidingPaneLayout>
+
+</FrameLayout>

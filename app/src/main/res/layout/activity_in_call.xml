@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root_in_call"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/otter_canvas">
+
+    <!-- Remote Video Fullscreen Layer -->
+    <FrameLayout
+        android:id="@+id/container_remote_video"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#0D0D0D"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Top Video Overlay Info -->
+    <LinearLayout
+        android:id="@+id/layout_video_top_overlay"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="#66000000"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="40dp"
+        android:paddingBottom="14dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/tv_video_peer_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/red_hat_text"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            tools:text="Liam Patel" />
+
+        <TextView
+            android:id="@+id/tv_video_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:fontFamily="@font/spline_sans_mono"
+            android:textColor="#CCFFFFFF"
+            android:textSize="13sp"
+            tools:text="03:12" />
+    </LinearLayout>
+
+    <!-- Voice / Audio-Only Center Identity -->
+    <LinearLayout
+        android:id="@+id/layout_voice_center"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        app:layout_constraintBottom_toTopOf="@id/layout_call_controls"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <FrameLayout
+            android:id="@+id/frame_call_avatar"
+            android:layout_width="116dp"
+            android:layout_height="116dp"
+            android:background="@drawable/bg_avatar_placeholder">
+
+            <ImageView
+                android:id="@+id/iv_call_avatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tv_call_initials"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fontFamily="@font/red_hat_text"
+                android:gravity="center"
+                android:textColor="@color/otter_text_primary"
+                android:textSize="34sp"
+                android:textStyle="bold"
+                tools:text="LP" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tv_call_peer_name"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:fontFamily="@font/red_hat_text"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textColor="@color/otter_text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            tools:text="Liam Patel" />
+
+        <TextView
+            android:id="@+id/tv_call_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:fontFamily="@font/spline_sans_mono"
+            android:textColor="@color/otter_text_secondary"
+            android:textSize="15sp"
+            tools:text="Đang đổ chuông…" />
+    </LinearLayout>
+
+    <!-- Draggable Local Video PiP -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_local_pip"
+        android:layout_width="104dp"
+        android:layout_height="148dp"
+        android:layout_marginTop="48dp"
+        android:layout_marginEnd="16dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="#161618"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="6dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:strokeColor="@color/otter_rim_stroke"
+        app:strokeWidth="1dp">
+
+        <FrameLayout
+            android:id="@+id/container_local_video"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Bottom Controls Bar -->
+    <LinearLayout
+        android:id="@+id/layout_call_controls"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="36dp"
+        android:background="@drawable/bg_otter_flat_card"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="16dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Mic -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_toggle_mic"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_call_circle_action"
+                android:contentDescription="@string/call_cd_mic"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_mic"
+                app:tint="@color/otter_text_on_flat" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/radio_canada_big"
+                android:text="@string/call_label_mic"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Speaker -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_toggle_speaker"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_call_circle_action"
+                android:contentDescription="@string/call_cd_speaker"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_volume_up_24"
+                app:tint="@color/otter_text_on_flat" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/radio_canada_big"
+                android:text="@string/call_label_speaker"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Camera -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_toggle_camera"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_call_circle_action"
+                android:contentDescription="@string/call_cd_camera"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_videocam_outline"
+                app:tint="@color/otter_text_on_flat" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/radio_canada_big"
+                android:text="@string/call_label_camera"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Switch Camera (only when local video active) -->
+        <LinearLayout
+            android:id="@+id/layout_btn_switch_camera"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/btn_switch_camera"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/bg_call_circle_action"
+                android:contentDescription="@string/call_cd_switch_camera"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_flip_camera_24"
+                app:tint="@color/otter_text_on_flat" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/radio_canada_big"
+                android:text="@string/call_label_switch"
+                android:textColor="@color/otter_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- End Call -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btn_end_call"
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_call_circle_end"
+                android:contentDescription="@string/call_cd_end"
+                android:padding="13dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_call_end_24" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFamily="@font/radio_canada_big"
+                android:text="@string/call_label_end"
+                android:textColor="@color/otter_error_red"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

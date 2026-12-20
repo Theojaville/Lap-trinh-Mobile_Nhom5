@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- bg_otter_flat_inner_box — Hộp bo góc 16dp bên trong thẻ nổi (ô Bio, hàng nhãn trong BottomSheet). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="16dp" />
+    <solid android:color="@color/otter_btn_flat_inner_bg" />
+</shape>
