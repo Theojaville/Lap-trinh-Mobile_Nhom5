@@ -35,6 +35,7 @@ public class ChatEntity {
     private boolean isArchived;
     private boolean isWorkTab;
     private boolean isSecureMode;
+    private boolean isNoForward;
     private boolean isAnnouncementOnly;
     private long updatedAt;
 
@@ -180,6 +181,14 @@ public class ChatEntity {
 
     public void setSecureMode(boolean secureMode) {
         isSecureMode = secureMode;
+    }
+
+    public boolean isNoForward() {
+        return isNoForward;
+    }
+
+    public void setNoForward(boolean noForward) {
+        isNoForward = noForward;
     }
 
     public boolean isAnnouncementOnly() {

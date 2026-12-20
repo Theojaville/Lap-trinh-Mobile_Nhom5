@@ -169,6 +169,22 @@ public class GroupInfoViewModel extends AndroidViewModel {
                 simpleCallback(enabled ? R.string.group_feedback_announcement_on : R.string.group_feedback_announcement_off));
     }
 
+    public void setGroupSecureMode(boolean enabled) {
+        String chatId = chatIdLiveData.getValue();
+        if (chatId == null || !GroupRbacPolicy.canToggleSecureGroup(currentUserRole.getValue())) return;
+        loading.setValue(true);
+        groupRepository.setGroupSecureMode(chatId, enabled,
+                simpleCallback(enabled ? R.string.group_feedback_secure_on : R.string.group_feedback_secure_off));
+    }
+
+    public void setGroupNoForward(boolean enabled) {
+        String chatId = chatIdLiveData.getValue();
+        if (chatId == null || !GroupRbacPolicy.canToggleNoForward(currentUserRole.getValue())) return;
+        loading.setValue(true);
+        groupRepository.setGroupNoForward(chatId, enabled,
+                simpleCallback(enabled ? R.string.group_feedback_no_forward_on : R.string.group_feedback_no_forward_off));
+    }
+
     public void addMembers(@NonNull List<String> newMemberUids) {
         String chatId = chatIdLiveData.getValue();
         if (chatId == null || newMemberUids.isEmpty()) return;

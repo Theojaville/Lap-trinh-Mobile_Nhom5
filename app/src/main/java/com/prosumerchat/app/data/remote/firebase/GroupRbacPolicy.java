@@ -123,6 +123,30 @@ public final class GroupRbacPolicy {
         return isOwner(actorRole);
     }
 
+    /**
+     * Thẻ 2: Chỉ OWNER được bật / tắt Chế độ bảo mật nhóm (FLAG_SECURE + ẩn preview).
+     */
+    public static boolean canToggleSecureGroup(@Nullable String actorRole) {
+        return isOwner(actorRole);
+    }
+
+    /**
+     * Thẻ 2: Chỉ OWNER được bật / tắt Chặn sao chép & chuyển tiếp trong nhóm.
+     */
+    public static boolean canToggleNoForward(@Nullable String actorRole) {
+        return isOwner(actorRole);
+    }
+
+    /**
+     * Thẻ 2: Khi nhóm bật isNoForward, chỉ OWNER và MODERATOR được sao chép/chuyển tiếp; MEMBER bị chặn.
+     */
+    public static boolean canCopyOrForward(boolean isNoForward, @Nullable String actorRole) {
+        if (!isNoForward) {
+            return true;
+        }
+        return isOwnerOrModerator(actorRole);
+    }
+
     public static boolean canEditGroupInfo(@Nullable String actorRole) {
         return isOwner(actorRole);
     }

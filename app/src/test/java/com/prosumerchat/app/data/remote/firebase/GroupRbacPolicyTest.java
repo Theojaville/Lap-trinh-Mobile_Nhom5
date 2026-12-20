@@ -71,5 +71,20 @@ public class GroupRbacPolicyTest {
         // FR-04.02: Nhóm chat luôn văn bản thường (không áp dụng E2EE Phase 2)
         assertFalse(GroupRbacPolicy.isEncryptionAllowed("GROUP"));
         assertTrue(GroupRbacPolicy.isEncryptionAllowed("DIRECT"));
+
+        // Thẻ 2: Chỉ OWNER bật/tắt nhóm bảo mật & chặn sao chép/chuyển tiếp
+        assertTrue(GroupRbacPolicy.canToggleSecureGroup(owner));
+        assertFalse(GroupRbacPolicy.canToggleSecureGroup(mod));
+        assertFalse(GroupRbacPolicy.canToggleSecureGroup(member));
+
+        assertTrue(GroupRbacPolicy.canToggleNoForward(owner));
+        assertFalse(GroupRbacPolicy.canToggleNoForward(mod));
+        assertFalse(GroupRbacPolicy.canToggleNoForward(member));
+
+        // Thẻ 2: Khi isNoForward == true, chỉ OWNER và MODERATOR được sao chép/chuyển tiếp; MEMBER bị chặn
+        assertTrue(GroupRbacPolicy.canCopyOrForward(false, member));
+        assertFalse(GroupRbacPolicy.canCopyOrForward(true, member));
+        assertTrue(GroupRbacPolicy.canCopyOrForward(true, mod));
+        assertTrue(GroupRbacPolicy.canCopyOrForward(true, owner));
     }
 }

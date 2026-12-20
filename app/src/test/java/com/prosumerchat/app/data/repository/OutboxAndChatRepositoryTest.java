@@ -587,6 +587,15 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized void updateNoForward(String chatId, boolean enabled, long updatedAt) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null) {
+                chat.setNoForward(enabled);
+                chat.setUpdatedAt(updatedAt);
+            }
+        }
+
+        @Override
         public synchronized ChatEntity getChatByIdSync(String chatId) {
             return store.get(chatId);
         }
@@ -668,6 +677,17 @@ public class OutboxAndChatRepositoryTest {
         public synchronized void updateUnreadCount(String chatId, int unreadCount) {
             ChatEntity chat = store.get(chatId);
             if (chat != null) chat.setUnreadCount(unreadCount);
+        }
+
+        @Override
+        public synchronized List<ChatEntity> getForwardableChatsSync(String currentUserId, String excludeChatId) {
+            List<ChatEntity> result = new ArrayList<>();
+            for (ChatEntity chat : store.values()) {
+                if (!chat.isArchived() && !chat.getChatId().equals(excludeChatId)) {
+                    result.add(chat);
+                }
+            }
+            return result;
         }
     }
 

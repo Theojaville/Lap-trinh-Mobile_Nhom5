@@ -356,7 +356,7 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                             false,
                             Locale.getDefault().getLanguage().startsWith("vi"))
                     : rawPreview;
-            if (!isGroup && chat.isSecureMode()) {
+            if (chat.isSecureMode()) {
                 binding.tvLastMessage.setText(R.string.secure_message_preview);
             } else if (!TextUtils.isEmpty(displayPreview)) {
                 if (isGroup && !TextUtils.isEmpty(chat.getLastMessageSenderName())) {
