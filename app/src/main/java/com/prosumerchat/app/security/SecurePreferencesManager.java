@@ -32,6 +32,7 @@ public final class SecurePreferencesManager {
     private static final String KEY_PREFERRED_LANGUAGE = "preferred_language";
     private static final String KEY_FCM_TOKEN = "fcm_token";
     private static final String KEY_NOTIFICATIONS_ENABLED = "notifications_enabled";
+    private static final String KEY_CALL_NOTIFICATIONS_ENABLED = "call_notifications_enabled";
     private static final String KEY_NOTIFICATION_SOUND = "notification_sound_enabled";
     private static final String KEY_NOTIFICATION_VIBRATION = "notification_vibration_enabled";
     private static final String KEY_CHAT_FONT_SIZE = "chat_font_size";
@@ -173,6 +174,14 @@ public final class SecurePreferencesManager {
 
     public void setNotificationsEnabled(boolean enabled) {
         putEncryptedBoolean(KEY_NOTIFICATIONS_ENABLED, enabled);
+    }
+
+    public boolean isCallNotificationsEnabled() {
+        return getEncryptedBoolean(KEY_CALL_NOTIFICATIONS_ENABLED, true);
+    }
+
+    public void setCallNotificationsEnabled(boolean enabled) {
+        putEncryptedBoolean(KEY_CALL_NOTIFICATIONS_ENABLED, enabled);
     }
 
     public boolean isNotificationSoundEnabled() {

@@ -43,9 +43,28 @@ public final class PresenceTypingPolicy {
 
     /** Bỏ qua node typing quá cũ (> 10 giây) phòng trường hợp client mất kết nối đột ngột. */
     public static final long TYPING_STALE_WINDOW_MS = 10_000L;
+    public static final long SELF_HEAL_THROTTLE_MS = 5_000L;
+    private static final long[] PRESENCE_RETRY_DELAYS_MS = new long[]{2_000L, 5_000L, 15_000L};
 
     private PresenceTypingPolicy() {
         // Utility class
+    }
+
+    public static long getPresenceRetryDelayMs(int retryAttempt) {
+        if (retryAttempt < 0 || retryAttempt >= PRESENCE_RETRY_DELAYS_MS.length) {
+            return -1L;
+        }
+        return PRESENCE_RETRY_DELAYS_MS[retryAttempt];
+    }
+
+    public static boolean shouldSelfHealOnline(boolean appInForeground,
+                                               boolean remoteOnline,
+                                               long lastSelfHealMs,
+                                               long nowMs) {
+        if (!appInForeground || remoteOnline) {
+            return false;
+        }
+        return lastSelfHealMs <= 0L || (nowMs - lastSelfHealMs) >= SELF_HEAL_THROTTLE_MS;
     }
 
     /**

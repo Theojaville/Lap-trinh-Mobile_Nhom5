@@ -18,6 +18,7 @@ import androidx.core.app.Person;
 
 import com.prosumerchat.app.R;
 import com.prosumerchat.app.call.model.CallSession;
+import com.prosumerchat.app.call.policy.CallStatePolicy;
 import com.prosumerchat.app.ui.call.CallActionReceiver;
 import com.prosumerchat.app.ui.call.InCallActivity;
 import com.prosumerchat.app.ui.call.IncomingCallActivity;
@@ -132,6 +133,7 @@ public final class CallNotificationHelper {
                 .setAutoCancel(false)
                 .setFullScreenIntent(fullScreenPi, true)
                 .setContentIntent(fullScreenPi)
+                .setTimeoutAfter(CallStatePolicy.INCOMING_FRESHNESS_WINDOW_MS)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePi, answerPi));
 
         Notification notification = builder.build();
@@ -147,6 +149,14 @@ public final class CallNotificationHelper {
 
     public static void cancelIncomingCallNotification(@NonNull Context context, @NonNull String callId) {
         NotificationManagerCompat.from(context).cancel(callId, incomingNotificationId(callId));
+    }
+
+    public static boolean canUseFullScreenIntentCompat(@NonNull Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return true;
+        }
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        return nm == null || nm.canUseFullScreenIntent();
     }
 
     @NonNull

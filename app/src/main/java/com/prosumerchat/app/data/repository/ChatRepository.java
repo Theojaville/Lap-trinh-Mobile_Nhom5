@@ -9,6 +9,7 @@ import androidx.annotation.Nullable;
 import androidx.lifecycle.LiveData;
 import androidx.paging.PagingSource;
 
+import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.Timestamp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -29,6 +30,7 @@ import com.prosumerchat.app.data.local.room.MessageDao;
 import com.prosumerchat.app.data.local.room.MessageEntity;
 import com.prosumerchat.app.data.local.room.OutboxDao;
 import com.prosumerchat.app.data.local.room.OutboxEntity;
+import com.prosumerchat.app.data.local.room.PinnedMessageDao;
 import com.prosumerchat.app.data.remote.firebase.FriendDataSource;
 import com.prosumerchat.app.data.remote.firebase.FriendshipMapper;
 import com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy;
@@ -47,6 +49,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * ChatRepository — Triển khai {@link MessageRepository} & quản lý dữ liệu hội thoại (SSOT pattern).
@@ -85,6 +88,8 @@ public class ChatRepository implements MessageRepository {
     private final OutboxDao outboxDao;
     @Nullable
     private final FriendDao friendDao;
+    @Nullable
+    private final PinnedMessageDao pinnedMessageDao;
     private final ExecutorService executorService;
     @Nullable
     private final Context appContext;
@@ -116,6 +121,7 @@ public class ChatRepository implements MessageRepository {
         this.messageDao = db.messageDao();
         this.outboxDao = db.outboxDao();
         this.friendDao = db.friendDao();
+        this.pinnedMessageDao = db.pinnedMessageDao();
         this.executorService = Executors.newFixedThreadPool(2);
         this.firestore = FirebaseFirestore.getInstance();
         this.firebaseAuth = FirebaseAuth.getInstance();
@@ -155,6 +161,7 @@ public class ChatRepository implements MessageRepository {
         this.messageDao = messageDao;
         this.outboxDao = outboxDao;
         this.friendDao = null;
+        this.pinnedMessageDao = null;
         this.executorService = executorService;
         this.firestore = null;
         this.firebaseAuth = null;
@@ -578,39 +585,55 @@ public class ChatRepository implements MessageRepository {
 
             if ("DIRECT".equals(type)) {
                 String peerUid = PublicProfilePolicy.extractDirectChatPeerUid(chatId, myUid);
-                if (!isEmpty(peerUid)) {
-                    FriendEntity friend = friendDao != null
-                            ? friendDao.getFriendshipWithUserSync(myUid, peerUid)
-                            : null;
-                    if (friend != null && !isEmpty(friend.getFriendDisplayName())) {
-                        title = friend.getFriendDisplayName();
-                        if (!isEmpty(friend.getFriendAvatarUrl())) {
-                            avatarUrl = friend.getFriendAvatarUrl();
+                String memberProfileName = null;
+                String memberProfileAvatar = null;
+                Object rawProfiles = doc.get("memberProfiles");
+                if (rawProfiles instanceof Map<?, ?> && !isEmpty(peerUid)) {
+                    Object peerObj = ((Map<?, ?>) rawProfiles).get(peerUid);
+                    if (peerObj instanceof Map<?, ?>) {
+                        Map<String, Object> peerMap = (Map<String, Object>) peerObj;
+                        Object nameObj = peerMap.get("displayName");
+                        if (nameObj instanceof String && !((String) nameObj).trim().isEmpty()) {
+                            memberProfileName = ((String) nameObj).trim();
                         }
-                    } else {
-                        Object rawProfiles = doc.get("memberProfiles");
-                        if (rawProfiles instanceof Map<?, ?>) {
-                            Object peerObj = ((Map<?, ?>) rawProfiles).get(peerUid);
-                            if (peerObj instanceof Map<?, ?>) {
-                                Map<String, Object> peerMap = (Map<String, Object>) peerObj;
-                                Object nameObj = peerMap.get("displayName");
-                                if (nameObj instanceof String && !((String) nameObj).trim().isEmpty()) {
-                                    title = ((String) nameObj).trim();
-                                }
-                                Object avatarObj = peerMap.get("avatarUrl");
-                                if (avatarObj instanceof String && !((String) avatarObj).trim().isEmpty()) {
-                                    avatarUrl = ((String) avatarObj).trim();
-                                }
-                            }
+                        Object avatarObj = peerMap.get("avatarUrl");
+                        if (avatarObj instanceof String && !((String) avatarObj).trim().isEmpty()) {
+                            memberProfileAvatar = ((String) avatarObj).trim();
                         }
                     }
                 }
-            }
-            if (isEmpty(title)) {
-                title = existing != null && !isEmpty(existing.getTitle()) ? existing.getTitle() : chatId;
-            }
-            if (isEmpty(avatarUrl) && existing != null) {
-                avatarUrl = existing.getAvatarUrl();
+                FriendEntity friend = (!isEmpty(peerUid) && friendDao != null)
+                        ? friendDao.getFriendshipWithUserSync(myUid, peerUid)
+                        : null;
+                com.prosumerchat.app.data.remote.firebase.PublicProfileDataSource.UserSnapshotInfo userInfo =
+                        (appContext != null && !isEmpty(peerUid))
+                                ? PublicProfileRepository.getInstance(appContext).getCachedUserInfo(peerUid)
+                                : null;
+                String localNickname = (appContext != null && !isEmpty(peerUid))
+                        ? PublicProfileRepository.getInstance(appContext).getLocalNickname(peerUid)
+                        : null;
+
+                PublicProfilePolicy.ResolvedDirectIdentity resolved = PublicProfilePolicy.resolveDirectPeerIdentity(
+                        localNickname,
+                        userInfo != null ? userInfo.displayName : null,
+                        userInfo != null ? userInfo.avatarUrl : null,
+                        userInfo != null ? userInfo.avatarVisibility : null,
+                        friend != null ? friend.getFriendDisplayName() : null,
+                        friend != null ? friend.getFriendAvatarUrl() : null,
+                        memberProfileName,
+                        memberProfileAvatar,
+                        friend != null && friend.isAccepted(),
+                        chatId
+                );
+                title = resolved.title;
+                avatarUrl = resolved.avatarUrl;
+            } else {
+                if (isEmpty(title)) {
+                    title = existing != null && !isEmpty(existing.getTitle()) ? existing.getTitle() : chatId;
+                }
+                if (isEmpty(avatarUrl) && existing != null) {
+                    avatarUrl = existing.getAvatarUrl();
+                }
             }
 
             long now = System.currentTimeMillis();
@@ -786,7 +809,7 @@ public class ChatRepository implements MessageRepository {
     @NonNull
     @Override
     public String sendTextMessage(@NonNull String chatId, @NonNull String rawContent) {
-        String content = rawContent.trim();
+        String content = com.prosumerchat.app.domain.InputSanitizer.sanitizeChatMessage(rawContent);
         if (isEmpty(chatId) || isEmpty(content)) {
             return "";
         }
@@ -1031,7 +1054,7 @@ public class ChatRepository implements MessageRepository {
     public void sendReplyMessage(@NonNull String chatId,
                                  @NonNull String rawContent,
                                  @NonNull String replyToMessageId) {
-        String content = rawContent.trim();
+        String content = com.prosumerchat.app.domain.InputSanitizer.sanitizeChatMessage(rawContent);
         if (isEmpty(chatId) || isEmpty(content) || isEmpty(replyToMessageId)) {
             return;
         }
@@ -1127,8 +1150,11 @@ public class ChatRepository implements MessageRepository {
                 }
                 String type = !isEmpty(src.getType()) ? src.getType() : "TEXT";
                 String content = src.getContent() != null ? src.getContent() : "";
-                if ("TEXT".equals(type) && content.trim().isEmpty()) {
-                    continue;
+                if ("TEXT".equals(type)) {
+                    if (content.trim().isEmpty()
+                            || content.length() > com.prosumerchat.app.domain.InputSanitizer.MAX_MESSAGE_LENGTH) {
+                        continue;
+                    }
                 }
 
                 String clientTempId = UUID.randomUUID().toString();
@@ -1239,10 +1265,142 @@ public class ChatRepository implements MessageRepository {
         throw new UnsupportedOperationException("TODO Dev B: Edit message chưa được implement.");
     }
 
+    public interface RecallCallback {
+        void onSynced();
+        void onPendingOffline();
+        void onError(@NonNull Exception error);
+    }
+
     @Override
     public void recallMessage(@NonNull String chatId, @NonNull String messageId) {
-        // TODO Dev B: Implement Recall message trong 24h (FR-03.04)
-        throw new UnsupportedOperationException("TODO Dev B: Recall message chưa được implement.");
+        recallMessage(chatId, messageId, null);
+    }
+
+    public void recallMessage(@NonNull String chatId,
+                              @NonNull String messageId,
+                              @Nullable RecallCallback callback) {
+        if (isEmpty(chatId) || isEmpty(messageId)) {
+            if (callback != null) {
+                AppExecutors.getInstance().mainThread().execute(() ->
+                        callback.onError(new IllegalArgumentException("Invalid chatId or messageId")));
+            }
+            return;
+        }
+        executorService.execute(() -> {
+            MessageEntity msg = messageDao.getMessageByIdSync(messageId);
+            if (msg == null || msg.isRecalled()) {
+                if (callback != null) {
+                    AppExecutors.getInstance().mainThread().execute(callback::onSynced);
+                }
+                return;
+            }
+            String mediaId = msg.getMediaId();
+            String localPath = msg.getLocalCachePath();
+            String recalledText = getRecalledPlaceholder();
+
+            messageDao.markRecalled(messageId);
+            messageDao.updateReplyPreviewForRecalledMessage(chatId, messageId, recalledText);
+            if (pinnedMessageDao != null) {
+                pinnedMessageDao.updatePreviewForRecalledMessage(chatId, messageId, recalledText);
+            }
+            chatDao.updateLastMessagePreviewIfLatest(chatId, msg.getTimestamp(), recalledText);
+
+            if (!isEmpty(localPath)) {
+                try {
+                    java.io.File file = new java.io.File(localPath);
+                    if (file.exists() && (isEmpty(mediaId) || messageDao.countActiveReferencesByMediaId(mediaId) == 0)) {
+                        //noinspection ResultOfMethodCallIgnored
+                        file.delete();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            if (firestore == null) {
+                if (callback != null) {
+                    AppExecutors.getInstance().mainThread().execute(callback::onPendingOffline);
+                }
+                return;
+            }
+
+            try {
+                com.google.firebase.firestore.DocumentReference chatRef = firestore.collection(COLLECTION_CHATS)
+                        .document(chatId);
+                com.google.firebase.firestore.DocumentReference msgRef = chatRef.collection(SUBCOLLECTION_MESSAGES)
+                        .document(messageId);
+
+                Map<String, Object> updates = new HashMap<>();
+                updates.put("content", "");
+                updates.put("isRecalled", true);
+                updates.put("recalledAt", FieldValue.serverTimestamp());
+                Tasks.await(msgRef.update(updates), 10L, TimeUnit.SECONDS);
+
+                try {
+                    DocumentSnapshot chatSnap = Tasks.await(chatRef.get(), 5L, TimeUnit.SECONDS);
+                    Object lastMsgObj = chatSnap.get("lastMessage");
+                    if (lastMsgObj instanceof Map<?, ?>) {
+                        Object lastId = ((Map<?, ?>) lastMsgObj).get("messageId");
+                        if (messageId.equals(lastId)) {
+                            Map<String, Object> chatUpdates = new HashMap<>();
+                            chatUpdates.put("lastMessage.content", recalledText);
+                            chatUpdates.put("lastMessage.contentPreview", recalledText);
+                            Tasks.await(chatRef.update(chatUpdates), 5L, TimeUnit.SECONDS);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+
+                if (!isEmpty(mediaId)) {
+                    try {
+                        new com.prosumerchat.app.data.remote.MediaDeduplicationRepository(firestore)
+                                .decrementRefCountBlocking(mediaId);
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (callback != null) {
+                    AppExecutors.getInstance().mainThread().execute(callback::onSynced);
+                }
+            } catch (Exception e) {
+                boolean offline = isOfflineRecallException(e);
+                if (callback != null) {
+                    AppExecutors.getInstance().mainThread().execute(() -> {
+                        if (offline) {
+                            callback.onPendingOffline();
+                        } else {
+                            callback.onError(e);
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    @NonNull
+    private String getRecalledPlaceholder() {
+        if (appContext != null) {
+            return appContext.getString(com.prosumerchat.app.R.string.msg_recalled);
+        }
+        return "Tin nhắn đã thu hồi";
+    }
+
+    private static boolean isOfflineRecallException(@NonNull Throwable error) {
+        Throwable cur = error;
+        while (cur != null) {
+            if (cur instanceof java.util.concurrent.TimeoutException || cur instanceof java.io.IOException) {
+                return true;
+            }
+            if (cur instanceof com.google.firebase.firestore.FirebaseFirestoreException) {
+                com.google.firebase.firestore.FirebaseFirestoreException.Code code =
+                        ((com.google.firebase.firestore.FirebaseFirestoreException) cur).getCode();
+                if (code == com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE
+                        || code == com.google.firebase.firestore.FirebaseFirestoreException.Code.DEADLINE_EXCEEDED) {
+                    return true;
+                }
+            }
+            cur = cur.getCause();
+        }
+        return false;
     }
 
     // ── Internal Sync & Mapping Helpers ────────────────────────
@@ -1280,9 +1438,10 @@ public class ChatRepository implements MessageRepository {
             messageDao.upsertFromFirestoreAtomic(entities);
         }
         if (newest != null) {
+            String preview = newest.isRecalled() ? getRecalledPlaceholder() : newest.getContent();
             updateLocalChatPreviewSync(
                     chatId,
-                    newest.getContent(),
+                    preview,
                     newest.getSenderName(),
                     newest.getTimestamp()
             );
@@ -1365,7 +1524,7 @@ public class ChatRepository implements MessageRepository {
 
         Boolean isRecalled = doc.getBoolean("isRecalled");
         String content = Boolean.TRUE.equals(isRecalled)
-                ? "Tin nhắn này đã bị thu hồi"
+                ? getRecalledPlaceholder()
                 : doc.getString("content");
         if (content == null) {
             content = "";

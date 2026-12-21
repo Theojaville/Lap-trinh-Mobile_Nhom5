@@ -41,6 +41,7 @@ public class SettingsActivity extends AppCompatActivity {
 
     private ActivitySettingsBinding binding;
     private SecurePreferencesManager securePrefs;
+    private boolean loggingOut = false;
     private SecureModeStore secureModeStore;
 
     @Override
@@ -129,6 +130,10 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void performLogout() {
+        if (loggingOut) {
+            return;
+        }
+        loggingOut = true;
         SessionManager.getInstance(this).stopListening();
         TypingIndicatorManager.getInstance().clearAllActiveTyping();
 
@@ -143,21 +148,24 @@ public class SettingsActivity extends AppCompatActivity {
                     .delete();
         }
 
-        FirebaseAuth.getInstance().signOut();
-        securePrefs.clearSession();
-        securePrefs.clearSessionState();
+        com.prosumerchat.app.data.repository.PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+            FirebaseAuth.getInstance().signOut();
+            securePrefs.clearSession();
+            securePrefs.clearSessionState();
+            com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
 
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            try {
-                AppDatabase.getInstance(getApplicationContext()).clearAllTables();
-            } catch (Exception ignored) {
-                // Best-effort clear local Room DB
-            }
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                Intent intent = new Intent(this, LoginActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                startActivity(intent);
-                finish();
+            AppExecutors.getInstance().diskIO().execute(() -> {
+                try {
+                    AppDatabase.getInstance(getApplicationContext()).clearAllTables();
+                } catch (Exception ignored) {
+                    // Best-effort clear local Room DB
+                }
+                AppExecutors.getInstance().mainThread().execute(() -> {
+                    Intent intent = new Intent(this, LoginActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                });
             });
         });
     }

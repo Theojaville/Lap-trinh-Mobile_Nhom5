@@ -64,6 +64,7 @@ public class FriendDataSource {
     }
 
     private static final int FUZZY_TRIGGER_THRESHOLD = 8;
+    private static final int MAX_FUZZY_SUGGESTIONS = 5;
     private static final long FUZZY_CANDIDATE_POOL_LIMIT = 100L;
     private static final long FUZZY_CACHE_TTL_MS = 30_000L;
 
@@ -141,12 +142,23 @@ public class FriendDataSource {
             // Tìm trực tiếp theo @username (trường username của Dev A luôn viết thường)
             queryTasks.add(buildPrefixQuery(db, FriendshipMapper.FIELD_USERNAME, usernamePrefix));
         } else if (lower.contains("@")) {
-            // Tìm trực tiếp theo tiền tố email
-            queryTasks.add(buildPrefixQuery(db, FriendshipMapper.FIELD_EMAIL, lower));
+            // Mục 8A: Chỉ tìm theo email khi nhập đúng địa chỉ email đầy đủ (khớp chính xác 100%)
+            if (!FriendshipMapper.isValidExactEmail(lower)) {
+                callback.onSuccess(Collections.emptyList());
+                return;
+            }
+            db.collection(FriendshipMapper.COLLECTION_USERS)
+                    .whereEqualTo(FriendshipMapper.FIELD_EMAIL, lower)
+                    .limit(1)
+                    .get()
+                    .addOnSuccessListener(snapshot -> callback.onSuccess(
+                            FriendshipMapper.mergeSearchResultBatches(
+                                    Collections.singletonList(parseUserSnapshots(snapshot)), excludeUid)))
+                    .addOnFailureListener(callback::onError);
+            return;
         } else {
-            // Tìm song song theo username, email và displayName (khớp 100% schema Dev A)
+            // Mục 8A: Tìm theo username và displayName, không tìm tiền tố trên email
             queryTasks.add(buildPrefixQuery(db, FriendshipMapper.FIELD_USERNAME, usernamePrefix));
-            queryTasks.add(buildPrefixQuery(db, FriendshipMapper.FIELD_EMAIL, lower));
             queryTasks.add(buildPrefixQuery(db, FriendshipMapper.FIELD_DISPLAY_NAME, trimmed));
 
             String capitalized = FriendshipMapper.capitalizeFirstChar(trimmed);
@@ -180,8 +192,9 @@ public class FriendDataSource {
 
                     List<UserSearchModel> merged = FriendshipMapper.mergeSearchResultBatches(batches, excludeUid);
 
-                    // Nếu là tìm kiếm tên/@username và kết quả tiền tố ít -> bổ sung gợi ý gần đúng (Fuzzy tiếng Việt)
-                    boolean allowFuzzyFallback = (!lower.contains("@") || trimmed.startsWith("@"))
+                    // Nếu là tìm kiếm tên/@username từ >= 3 ký tự và kết quả tiền tố ít -> bổ sung tối đa 5 gợi ý gần đúng
+                    String queryCore = trimmed.startsWith("@") ? trimmed.substring(1).trim() : trimmed;
+                    boolean allowFuzzyFallback = queryCore.length() >= 3
                             && merged.size() < FUZZY_TRIGGER_THRESHOLD;
 
                     if (!allowFuzzyFallback) {
@@ -233,17 +246,30 @@ public class FriendDataSource {
             @Nullable String rawQuery,
             @Nullable String excludeUid
     ) {
-        List<UserSearchModel> combined = new ArrayList<>(exactMatches.size() + candidatePool.size());
-        combined.addAll(exactMatches);
-        combined.addAll(candidatePool);
-
-        List<UserSearchModel> ranked = FriendshipMapper.filterAndRankUsers(
-                combined,
+        List<UserSearchModel> rankedFuzzy = FriendshipMapper.filterAndRankUsers(
+                candidatePool,
                 rawQuery,
                 excludeUid,
                 (int) FriendshipMapper.SEARCH_RESULT_LIMIT
         );
-        return ranked.isEmpty() ? exactMatches : ranked;
+        java.util.Set<String> seenUids = new java.util.HashSet<>();
+        List<UserSearchModel> combined = new ArrayList<>();
+        for (UserSearchModel m : exactMatches) {
+            if (seenUids.add(m.getUid())) {
+                combined.add(m);
+            }
+        }
+        int addedFuzzy = 0;
+        for (UserSearchModel f : rankedFuzzy) {
+            if (addedFuzzy >= MAX_FUZZY_SUGGESTIONS) {
+                break;
+            }
+            if (seenUids.add(f.getUid())) {
+                combined.add(f);
+                addedFuzzy++;
+            }
+        }
+        return combined;
     }
 
     @NonNull

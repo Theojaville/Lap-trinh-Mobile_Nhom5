@@ -92,19 +92,8 @@ public class UserSearchAdapter extends ListAdapter<UserSearchModel, UserSearchAd
             binding.tvSearchUserName.setText(user.getDisplayName());
 
             String username = user.getUsername();
-            String email = user.getEmail();
-            StringBuilder subtitleBuilder = new StringBuilder();
             if (username != null && !username.trim().isEmpty()) {
-                subtitleBuilder.append("@").append(username.trim());
-            }
-            if (email != null && !email.trim().isEmpty()) {
-                if (subtitleBuilder.length() > 0) {
-                    subtitleBuilder.append(" • ");
-                }
-                subtitleBuilder.append(email.trim());
-            }
-            if (subtitleBuilder.length() > 0) {
-                binding.tvSearchUserEmail.setText(subtitleBuilder.toString());
+                binding.tvSearchUserEmail.setText("@" + username.trim());
                 binding.tvSearchUserEmail.setVisibility(View.VISIBLE);
             } else {
                 binding.tvSearchUserEmail.setVisibility(View.GONE);

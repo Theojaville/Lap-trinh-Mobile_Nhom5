@@ -87,11 +87,9 @@ public final class FirestoreMediaMessageService {
                 .collection("messages")
                 .document(messageId);
         Map<String, Object> updates = new HashMap<>();
-        updates.put("isRecalled", true);
         updates.put("content", "");
-        updates.put("mediaId", null);
-        updates.put("mediaUrl", null);
-        updates.put("thumbnailBase64", null);
+        updates.put("isRecalled", true);
+        updates.put("recalledAt", FieldValue.serverTimestamp());
         Tasks.await(msgRef.update(updates), TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 

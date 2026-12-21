@@ -90,6 +90,7 @@ public class IncomingCallActivity extends AppCompatActivity {
                 boolean audioGranted = ContextCompat.checkSelfPermission(
                         this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
                 if (!audioGranted) {
+                    setActionButtonsEnabled(true);
                     Toast.makeText(this, R.string.call_permission_audio_denied, Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -198,7 +199,15 @@ public class IncomingCallActivity extends AppCompatActivity {
         }
     }
 
+    private void setActionButtonsEnabled(boolean enabled) {
+        if (binding != null) {
+            binding.btnAnswerCall.setEnabled(enabled);
+            binding.btnDeclineCall.setEnabled(enabled);
+        }
+    }
+
     private void requestPermissionsAndAnswer() {
+        setActionButtonsEnabled(false);
         List<String> needed = new ArrayList<>();
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -228,6 +237,7 @@ public class IncomingCallActivity extends AppCompatActivity {
     }
 
     private void declineCall() {
+        setActionButtonsEnabled(false);
         IncomingCallHandler.dismissIncomingCall(this, session.getCallId());
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         String uid = user != null ? user.getUid() : "";

@@ -10,6 +10,8 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.prosumerchat.app.R;
+import com.prosumerchat.app.data.remote.firebase.PublicProfileModel;
+import com.prosumerchat.app.data.repository.PublicProfileRepository;
 import com.prosumerchat.app.databinding.ActivityPrivacySecuritySettingsBinding;
 import com.prosumerchat.app.security.BiometricLockHelper;
 import com.prosumerchat.app.security.BiometricTimeoutPolicy;
@@ -110,6 +112,64 @@ public class PrivacySecuritySettingsActivity extends AppCompatActivity {
             securePrefs.setClearDataOnLogout(isChecked);
         });
         binding.cardClearDataOnLogout.setOnClickListener(v -> binding.switchClearDataOnLogout.toggle());
+
+        binding.cardLastSeenPrivacy.setOnClickListener(v -> showLastSeenPrivacyDialog());
+        PublicProfileRepository.getInstance(this).observeCurrentUserLastSeenPrivacy().observe(this, level -> {
+            if (binding != null && level != null) {
+                binding.tvLastSeenPrivacyValue.setText(formatPrivacyLabel(level));
+            }
+        });
+    }
+
+    private String formatPrivacyLabel(String level) {
+        if (PublicProfileModel.PRIVACY_FRIENDS.equals(level)) {
+            return getString(R.string.privacy_option_friends);
+        }
+        if (PublicProfileModel.PRIVACY_NOBODY.equals(level)) {
+            return getString(R.string.privacy_option_nobody);
+        }
+        return getString(R.string.privacy_option_everyone);
+    }
+
+    private void showLastSeenPrivacyDialog() {
+        final String[] keys = new String[]{
+                PublicProfileModel.PRIVACY_EVERYONE,
+                PublicProfileModel.PRIVACY_FRIENDS,
+                PublicProfileModel.PRIVACY_NOBODY
+        };
+        final String[] labels = new String[]{
+                getString(R.string.privacy_option_everyone),
+                getString(R.string.privacy_option_friends),
+                getString(R.string.privacy_option_nobody) + " (" + getString(R.string.privacy_last_seen_nobody_note) + ")"
+        };
+        String current = PublicProfileRepository.getInstance(this).observeCurrentUserLastSeenPrivacy().getValue();
+        int checked = 0;
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.privacy_last_seen_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String selected = keys[which];
+                    com.google.firebase.auth.FirebaseUser user =
+                            com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
+                    if (user != null) {
+                        java.util.Map<String, Object> privacyUpdate = new java.util.HashMap<>();
+                        privacyUpdate.put("privacy.lastSeen", selected);
+                        privacyUpdate.put("privacy.lastSeenVisibility", selected);
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                .collection(com.prosumerchat.app.data.remote.firebase.FriendshipMapper.COLLECTION_USERS)
+                                .document(user.getUid())
+                                .update(privacyUpdate);
+                    }
+                    binding.tvLastSeenPrivacyValue.setText(formatPrivacyLabel(selected));
+                    dialog.dismiss();
+                })
+                .setNegativeButton(R.string.common_cancel, null)
+                .show();
     }
 
     @Override

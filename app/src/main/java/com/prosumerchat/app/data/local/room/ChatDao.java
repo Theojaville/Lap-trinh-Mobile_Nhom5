@@ -59,6 +59,9 @@ public interface ChatDao {
     @Query("UPDATE chats SET isNoForward = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
     void updateNoForward(String chatId, boolean enabled, long updatedAt);
 
+    @Query("UPDATE chats SET title = :title, avatarUrl = :avatarUrl WHERE chatId = :chatId AND type = 'DIRECT'")
+    void updateDirectChatPeerProfile(String chatId, String title, @androidx.annotation.Nullable String avatarUrl);
+
     /**
      * Lấy đồng bộ một cuộc hội thoại theo ID (dùng cho worker hoặc background task).
      */
@@ -137,6 +140,12 @@ public interface ChatDao {
      */
     @Query("UPDATE chats SET unreadCount = :unreadCount WHERE chatId = :chatId")
     void updateUnreadCount(String chatId, int unreadCount);
+
+    /**
+     * Cập nhật preview cuối cùng của hội thoại nếu tin nhắn bị thu hồi là tin mới nhất.
+     */
+    @Query("UPDATE chats SET lastMessagePreview = :recalledPreview WHERE chatId = :chatId AND lastMessageTimestamp <= :messageTimestamp")
+    void updateLastMessagePreviewIfLatest(String chatId, long messageTimestamp, String recalledPreview);
 
     /**
      * Lấy danh sách hội thoại đích hợp lệ để chuyển tiếp (1 câu SQL, chống N+1):

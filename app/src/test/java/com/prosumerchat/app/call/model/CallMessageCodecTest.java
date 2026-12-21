@@ -24,12 +24,16 @@ public class CallMessageCodecTest {
     }
 
     @Test
-    public void encode_missedForcesZeroDuration() {
+    public void encode_missedForcesZeroDurationAndFailedPreservesDuration() {
         String encoded = CallMessageCodec.encode(CallType.VOICE, CallStatus.MISSED, 99L);
         assertEquals("CALL|VOICE|MISSED|0", encoded);
         CallMessageCodec.DecodedCall decoded = CallMessageCodec.decode(encoded);
         assertTrue(decoded.isMissedOrDeclined());
         assertEquals(0L, decoded.durationSec);
+
+        String failed = CallMessageCodec.encode(CallType.VOICE, CallStatus.FAILED, 42L);
+        assertEquals("CALL|VOICE|FAILED|42", failed);
+        assertEquals(42L, CallMessageCodec.decode(failed).durationSec);
     }
 
     @Test
@@ -66,6 +70,18 @@ public class CallMessageCodecTest {
         assertEquals(
                 "Unanswered video call",
                 CallMessageCodec.formatSummary("CALL|VIDEO|MISSED|0", true, false)
+        );
+        assertEquals(
+                "Cuộc gọi thoại · 03:12 · Mất kết nối",
+                CallMessageCodec.formatSummary("CALL|VOICE|FAILED|192", true, true)
+        );
+        assertEquals(
+                "Voice call · 03:12 · Connection lost",
+                CallMessageCodec.formatSummary("CALL|VOICE|FAILED|192", true, false)
+        );
+        assertEquals(
+                "Cuộc gọi thất bại",
+                CallMessageCodec.formatSummary("CALL|VOICE|FAILED|0", true, true)
         );
     }
 }

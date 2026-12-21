@@ -42,6 +42,7 @@ public class PublicProfileRepository {
 
     private static volatile PublicProfileRepository INSTANCE;
 
+    private final Context appContext;
     private final PublicProfileDataSource dataSource;
     private final FriendRepository friendRepository;
     private final PresenceRepository presenceRepository;
@@ -51,6 +52,7 @@ public class PublicProfileRepository {
     private final Object privacyLock = new Object();
     private final Map<String, String> lastSeenPrivacyCache = new HashMap<>();
     private final Map<String, Long> lastSeenPrivacyFetchedAt = new HashMap<>();
+    private final Map<String, PublicProfileDataSource.UserSnapshotInfo> userInfoCache = new HashMap<>();
     private final MutableLiveData<Map<String, String>> usersLastSeenPrivacyLiveData =
             new MutableLiveData<>(Collections.emptyMap());
     private final MutableLiveData<String> currentUserLastSeenPrivacyLiveData =
@@ -82,10 +84,21 @@ public class PublicProfileRepository {
             @NonNull FriendRepository friendRepository,
             @NonNull PresenceRepository presenceRepository
     ) {
+        this.appContext = appContext.getApplicationContext();
         this.dataSource = dataSource;
         this.friendRepository = friendRepository;
         this.presenceRepository = presenceRepository;
-        this.nicknamePrefs = appContext.getSharedPreferences(PREFS_CONTACT_NICKNAMES, Context.MODE_PRIVATE);
+        this.nicknamePrefs = this.appContext.getSharedPreferences(PREFS_CONTACT_NICKNAMES, Context.MODE_PRIVATE);
+    }
+
+    @Nullable
+    public PublicProfileDataSource.UserSnapshotInfo getCachedUserInfo(@Nullable String uid) {
+        if (uid == null || uid.trim().isEmpty()) {
+            return null;
+        }
+        synchronized (privacyLock) {
+            return userInfoCache.get(uid.trim());
+        }
     }
 
     @Nullable
@@ -415,17 +428,22 @@ public class PublicProfileRepository {
                     }
                 }
                 if (registration == null) {
-                    registration = dataSource.listenUserLastSeenPrivacy(
+                    registration = dataSource.listenUserInfo(
                             targetUid,
-                            new FriendDataSource.ResultCallback<String>() {
+                            new FriendDataSource.ResultCallback<PublicProfileDataSource.UserSnapshotInfo>() {
                                 @Override
-                                public void onSuccess(@Nullable String level) {
-                                    String normalized = PublicProfilePolicy.normalizePrivacyLevel(level);
+                                public void onSuccess(@Nullable PublicProfileDataSource.UserSnapshotInfo info) {
+                                    if (info == null) {
+                                        return;
+                                    }
+                                    String normalized = PublicProfilePolicy.normalizePrivacyLevel(info.lastSeenPrivacy);
                                     synchronized (privacyLock) {
+                                        userInfoCache.put(targetUid, info);
                                         lastSeenPrivacyCache.put(targetUid, normalized);
                                         lastSeenPrivacyFetchedAt.put(targetUid, System.currentTimeMillis());
                                         usersLastSeenPrivacyLiveData.postValue(new HashMap<>(lastSeenPrivacyCache));
                                     }
+                                    syncUserInfoToLocalStores(info);
                                     postValue(normalized);
                                 }
 
@@ -485,28 +503,76 @@ public class PublicProfileRepository {
         if (staleUids.isEmpty()) {
             return;
         }
-        dataSource.fetchUsersLastSeenPrivacy(staleUids, new FriendDataSource.ResultCallback<Map<String, String>>() {
+        dataSource.fetchUsersInfo(staleUids, new FriendDataSource.ResultCallback<Map<String, PublicProfileDataSource.UserSnapshotInfo>>() {
             @Override
-            public void onSuccess(@Nullable Map<String, String> fetched) {
+            public void onSuccess(@Nullable Map<String, PublicProfileDataSource.UserSnapshotInfo> fetched) {
                 if (fetched == null) {
                     return;
                 }
                 long completedAt = System.currentTimeMillis();
+                List<PublicProfileDataSource.UserSnapshotInfo> syncedList = new ArrayList<>();
                 synchronized (privacyLock) {
                     for (String requestedUid : staleUids) {
-                        String level = fetched.containsKey(requestedUid)
-                                ? fetched.get(requestedUid)
-                                : PublicProfileModel.PRIVACY_EVERYONE;
-                        lastSeenPrivacyCache.put(requestedUid, PublicProfilePolicy.normalizePrivacyLevel(level));
+                        PublicProfileDataSource.UserSnapshotInfo info = fetched.get(requestedUid);
+                        if (info != null) {
+                            userInfoCache.put(requestedUid, info);
+                            lastSeenPrivacyCache.put(requestedUid, PublicProfilePolicy.normalizePrivacyLevel(info.lastSeenPrivacy));
+                            syncedList.add(info);
+                        } else {
+                            lastSeenPrivacyCache.put(requestedUid, PublicProfileModel.PRIVACY_EVERYONE);
+                        }
                         lastSeenPrivacyFetchedAt.put(requestedUid, completedAt);
                     }
                     usersLastSeenPrivacyLiveData.postValue(new HashMap<>(lastSeenPrivacyCache));
+                }
+                for (PublicProfileDataSource.UserSnapshotInfo info : syncedList) {
+                    syncUserInfoToLocalStores(info);
                 }
             }
 
             @Override
             public void onError(@NonNull Exception error) {
                 // Giữ nguyên cache hiện tại khi offline
+            }
+        });
+    }
+
+    private void syncUserInfoToLocalStores(@NonNull PublicProfileDataSource.UserSnapshotInfo info) {
+        String myUid = getCurrentUserId();
+        if (myUid == null || myUid.isEmpty() || info.uid.equals(myUid)) {
+            return;
+        }
+        com.prosumerchat.app.util.AppExecutors.getInstance().diskIO().execute(() -> {
+            try {
+                com.prosumerchat.app.data.local.room.AppDatabase db =
+                        com.prosumerchat.app.data.local.room.AppDatabase.getInstance(appContext);
+                FriendEntity friend = db.friendDao().getFriendshipWithUserSync(myUid, info.uid);
+                boolean isFriend = friend != null && friend.isAccepted();
+                String directChatId = PublicProfilePolicy.buildDirectChatId(myUid, info.uid);
+                com.prosumerchat.app.data.local.room.ChatEntity existingChat =
+                        db.chatDao().getChatByIdSync(directChatId);
+
+                PublicProfilePolicy.ResolvedDirectIdentity resolved = PublicProfilePolicy.resolveDirectPeerIdentity(
+                        getLocalNickname(info.uid),
+                        info.displayName,
+                        info.avatarUrl,
+                        info.avatarVisibility,
+                        friend != null ? friend.getFriendDisplayName() : null,
+                        friend != null ? friend.getFriendAvatarUrl() : null,
+                        null,
+                        null,
+                        isFriend,
+                        existingChat != null && existingChat.getTitle() != null ? existingChat.getTitle() : directChatId
+                );
+
+                if (friend != null) {
+                    String friendTitle = info.displayName != null ? info.displayName : friend.getFriendDisplayName();
+                    db.friendDao().updatePeerProfile(myUid, info.uid, friendTitle, resolved.avatarUrl);
+                }
+                if (existingChat != null && "DIRECT".equals(existingChat.getType())) {
+                    db.chatDao().updateDirectChatPeerProfile(directChatId, resolved.title, resolved.avatarUrl);
+                }
+            } catch (Exception ignored) {
             }
         });
     }

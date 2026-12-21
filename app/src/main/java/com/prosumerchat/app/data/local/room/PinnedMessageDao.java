@@ -32,4 +32,7 @@ public interface PinnedMessageDao {
 
     @Query("DELETE FROM pinned_messages WHERE chat_id = :chatId")
     void deleteAllForChat(@NonNull String chatId);
+
+    @Query("UPDATE pinned_messages SET content_preview = :recalledPreview WHERE chat_id = :chatId AND message_id = :messageId")
+    void updatePreviewForRecalledMessage(@NonNull String chatId, @NonNull String messageId, @NonNull String recalledPreview);
 }

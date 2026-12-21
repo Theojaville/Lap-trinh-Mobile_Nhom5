@@ -1,7 +1,12 @@
 package com.prosumerchat.app.ui.settings;
 
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
+import android.view.View;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -10,6 +15,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.firebase.messaging.FirebaseMessaging;
+import com.prosumerchat.app.call.CallNotificationHelper;
 import com.prosumerchat.app.databinding.ActivityNotificationSettingsBinding;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 
@@ -45,7 +51,16 @@ public class NotificationSettingsActivity extends AppCompatActivity {
         binding.switchNotificationsEnabled.setChecked(enabled);
         binding.switchNotificationSound.setChecked(securePrefs.isNotificationSoundEnabled());
         binding.switchNotificationVibration.setChecked(securePrefs.isNotificationVibrationEnabled());
+        binding.switchCallNotificationsEnabled.setChecked(securePrefs.isCallNotificationsEnabled());
         updateSubControlsEnabled(enabled);
+
+        binding.switchCallNotificationsEnabled.setOnCheckedChangeListener((btn, isChecked) ->
+                securePrefs.setCallNotificationsEnabled(isChecked)
+        );
+        binding.cardCallNotificationsEnabled.setOnClickListener(v ->
+                binding.switchCallNotificationsEnabled.toggle()
+        );
+        binding.cardCallFullScreenPermission.setOnClickListener(v -> openFullScreenIntentSettings());
 
         binding.switchNotificationsEnabled.setOnCheckedChangeListener((btn, isChecked) -> {
             securePrefs.setNotificationsEnabled(isChecked);
@@ -71,6 +86,29 @@ public class NotificationSettingsActivity extends AppCompatActivity {
                 binding.switchNotificationVibration.toggle();
             }
         });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshFullScreenIntentCard();
+    }
+
+    private void refreshFullScreenIntentCard() {
+        boolean needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                && !CallNotificationHelper.canUseFullScreenIntentCompat(this);
+        binding.cardCallFullScreenPermission.setVisibility(needsPermission ? View.VISIBLE : View.GONE);
+    }
+
+    private void openFullScreenIntentSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            try {
+                startActivity(intent);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     private void updateSubControlsEnabled(boolean masterEnabled) {

@@ -164,3 +164,8 @@
    - Bật **Firebase App Check (Play Integrity)** chống gọi API trái phép ngoài app chính thức.
 5. **Khóa Sinh trắc học theo thời gian chờ (`FR-07.03`, `BiometricPrompt`):**
    - Mở rộng khóa vân tay/khuôn mặt theo timeout (*Ngay lập tức / 1 phút / 5 phút* khi đưa app xuống nền) và bật `FLAG_SECURE` che màn hình trong Recent Apps khi app đang khóa.
+6. **Cập nhật hiện diện Offline tức thì & Bảo vệ tìm kiếm người dùng (21/12/2026):**
+   - **Presence Offline (`FR-02.04`):** `PresenceDataSource.setOffline(uid, onComplete)` ghi `offline` trước khi huỷ `onDisconnect()` (kèm generation counter chống ghi đè) và chạy trước `signOut()` ở cả 4 luồng đăng xuất/thu hồi phiên.
+   - **Chống wildcard LIKE:** Chuẩn hoá từ khoá tìm kiếm bạn bè nội bộ qua `SqlSanitizer.sanitizeLikeQuery(...)` kèm `ESCAPE '\'` trong `FriendDao`.
+   - **Tìm kiếm người lạ an toàn (`FR-02.01`):** Ẩn hoàn toàn Email trên `UserSearchAdapter`, chỉ cho tìm Email khi nhập đủ địa chỉ chính xác (`whereEqualTo`), và giới hạn gợi ý Fuzzy (`>= 3` ký tự, trùng chữ đầu, tối đa 5 gợi ý).
+   - **Sửa 5 lỗi trọng tâm (Ghi âm/Phát thoại, Thu hồi tin nhắn `<= 24h`, Avatar 1-1 theo `/users/{peerUid}`, Cuộc gọi Agora, Presence RTDB self-heal & Cài đặt quyền riêng tư `lastSeen`):** Đã hoàn tất và xác minh qua `97/97` unit tests (`24` suites) cùng `assembleDebug` & `assembleRelease`.

@@ -73,6 +73,7 @@ public class AuthRepository {
 
         MutableLiveData<Resource<Void>> result = new MutableLiveData<>();
         result.setValue(Resource.loading());
+        String normalizedEmail = email.trim().toLowerCase(java.util.Locale.ROOT);
 
         // B1: Kiểm tra username chưa tồn tại
         mDataSource.checkUsernameExists(username)
@@ -83,7 +84,7 @@ public class AuthRepository {
                         return;
                     }
                     // B2: Tạo Auth user
-                    mDataSource.createUser(email, password)
+                    mDataSource.createUser(normalizedEmail, password)
                             .addOnSuccessListener(firebaseUser -> {
                                 if (firebaseUser == null) {
                                     result.postValue(Resource.error(
@@ -93,7 +94,7 @@ public class AuthRepository {
                                 String uid = firebaseUser.getUid();
                                 // B3: WriteBatch 3 documents
                                 mDataSource.writeRegistrationBatch(
-                                        uid, email, username, displayName, phoneNumber)
+                                        uid, normalizedEmail, username, displayName, phoneNumber)
                                         .addOnSuccessListener(aVoid -> {
                                             // B4: Gửi email xác minh
                                             mDataSource.sendEmailVerification(firebaseUser)
@@ -292,6 +293,16 @@ public class AuthRepository {
     private void syncUserToRoom(@NonNull String uid) {
         mDataSource.getUserDocument(uid).addOnSuccessListener(doc -> {
             if (doc == null || !doc.exists()) return;
+            String rawEmail = doc.getString("email");
+            if (rawEmail != null) {
+                String lowerEmail = rawEmail.trim().toLowerCase(java.util.Locale.ROOT);
+                if (!rawEmail.equals(lowerEmail)) {
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection(FirebaseAuthDataSource.COL_USERS)
+                            .document(uid)
+                            .update("email", lowerEmail);
+                }
+            }
             mExecutors.diskIO().execute(() -> {
                 UserEntity entity = documentToEntity(doc);
                 if (entity != null) {
@@ -379,15 +390,17 @@ public class AuthRepository {
             mDataSource.deleteSession(user.getUid(), sessionId);
         }
 
-        mDataSource.signOut();
-        mPrefs.clearSession();
+        PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+            mDataSource.signOut();
+            mPrefs.clearSession();
 
-        if (clearLocalData) {
-            mExecutors.diskIO().execute(() -> {
-                AppDatabase db = AppDatabase.getInstance(mContext);
-                db.clearAllTables();
-            });
-        }
+            if (clearLocalData) {
+                mExecutors.diskIO().execute(() -> {
+                    AppDatabase db = AppDatabase.getInstance(mContext);
+                    db.clearAllTables();
+                });
+            }
+        });
     }
 
     // ══════════════════════════════════════════════════════════════════════

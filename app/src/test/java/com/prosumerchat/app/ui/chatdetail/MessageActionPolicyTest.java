@@ -82,4 +82,26 @@ public class MessageActionPolicyTest {
         assertTrue(MessageActionPolicy.isEligibleForwardTarget("g1", "c1", "GROUP", false, true, "OWNER", null));
         assertTrue(MessageActionPolicy.isEligibleForwardTarget("g2", "c1", "GROUP", false, false, "MEMBER", null));
     }
+
+    @Test
+    public void canRecall_enforcesOwnerSynced24hAndExcludesCallOrRecalled() {
+        long now = 1_700_000_000_000L;
+        long oneHourAgo = now - (60L * 60L * 1000L);
+        long exact24hAgo = now - MessageActionPolicy.RECALL_WINDOW_MS;
+        long over24hAgo = now - MessageActionPolicy.RECALL_WINDOW_MS - 1L;
+
+        // Hợp lệ: tin của mình, đã đồng bộ, <= 24h
+        assertTrue(MessageActionPolicy.canRecall("me", "me", "TEXT", "SENT", false, oneHourAgo, now));
+        assertTrue(MessageActionPolicy.canRecall("me", "me", "IMAGE", "DELIVERED", false, exact24hAgo, now));
+        assertTrue(MessageActionPolicy.canRecall("me", "me", "VOICE", "SEEN", false, oneHourAgo, now));
+
+        // Không hợp lệ: tin người khác, quá 24h, chưa đồng bộ, đã thu hồi, hoặc tin CALL
+        assertFalse(MessageActionPolicy.canRecall("other", "me", "TEXT", "SENT", false, oneHourAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "SENT", false, over24hAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "PENDING", false, oneHourAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "UPLOADING", false, oneHourAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "FAILED", false, oneHourAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "SENT", true, oneHourAgo, now));
+        assertFalse(MessageActionPolicy.canRecall("me", "me", "CALL", "SENT", false, oneHourAgo, now));
+    }
 }

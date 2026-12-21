@@ -12,6 +12,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.exifinterface.media.ExifInterface;
 
+import com.prosumerchat.app.data.remote.CloudinaryConfig;
+import com.prosumerchat.app.media.file.FileValidator;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,6 +31,7 @@ import java.util.UUID;
  */
 public final class ImageCompressor {
     public static final int MAX_STANDARD_LONG_EDGE_PX = 1600;
+    public static final long MAX_HD_DECODE_PIXELS = 24_000_000L; // ~24 MP (~96 MB RAM)
     public static final int STANDARD_WEBP_QUALITY = 80;
     public static final int HD_WEBP_QUALITY = 95;
     public static final int AVATAR_SIZE_PX = 512;
@@ -114,10 +118,31 @@ public final class ImageCompressor {
         return inSampleSize;
     }
 
+    public static int calculateInSampleSizeForMaxPixels(int rawWidth, int rawHeight, long maxPixels) {
+        int inSampleSize = 1;
+        if (rawWidth <= 0 || rawHeight <= 0 || maxPixels <= 0L) {
+            return 1;
+        }
+        while (true) {
+            long w = Math.max(1, rawWidth / inSampleSize);
+            long h = Math.max(1, rawHeight / inSampleSize);
+            if (w * h <= maxPixels) {
+                break;
+            }
+            inSampleSize *= 2;
+        }
+        return inSampleSize;
+    }
+
     @NonNull
     public static CompressedImageResult compressForChat(@NonNull Context context,
                                                         @NonNull Uri sourceUri,
                                                         boolean isHdMode) throws IOException {
+        FileValidator.ValidationResult validation = FileValidator.validateImageSource(context, sourceUri);
+        if (!validation.isValid) {
+            throw new IOException(validation.message);
+        }
+
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream is = context.getContentResolver().openInputStream(sourceUri)) {
@@ -127,26 +152,11 @@ public final class ImageCompressor {
             BitmapFactory.decodeStream(is, null, bounds);
         }
 
-        int maxDecodeEdge = isHdMode ? 4096 : MAX_STANDARD_LONG_EDGE_PX;
-        BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-        decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDecodeEdge);
-        decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        int inSampleSize = isHdMode
+                ? calculateInSampleSizeForMaxPixels(bounds.outWidth, bounds.outHeight, MAX_HD_DECODE_PIXELS)
+                : calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_STANDARD_LONG_EDGE_PX);
 
-        Bitmap decoded;
-        try (InputStream is = context.getContentResolver().openInputStream(sourceUri)) {
-            if (is == null) {
-                throw new IOException("Không thể mở ảnh để giải mã");
-            }
-            decoded = BitmapFactory.decodeStream(is, null, decodeOpts);
-        }
-        if (decoded == null) {
-            throw new IOException("Tệp không phải hình ảnh hợp lệ");
-        }
-
-        Bitmap oriented = applyExifOrientation(context, sourceUri, decoded);
-        if (oriented != decoded) {
-            decoded.recycle();
-        }
+        Bitmap oriented = decodeAndOrientWithOomRetry(context, sourceUri, inSampleSize);
 
         Bitmap finalBitmap = oriented;
         if (!isHdMode) {
@@ -165,17 +175,45 @@ public final class ImageCompressor {
 
         File outDir = new File(context.getCacheDir(), "compressed_images");
         if (!outDir.exists() && !outDir.mkdirs()) {
+            finalBitmap.recycle();
             throw new IOException("Không tạo được thư mục lưu ảnh nén");
         }
         File outFile = new File(outDir, "img_" + UUID.randomUUID() + ".webp");
 
         Bitmap.CompressFormat webpFormat = selectWebpFormat(Build.VERSION.SDK_INT);
-        int quality = isHdMode ? HD_WEBP_QUALITY : STANDARD_WEBP_QUALITY;
+        int[] qualities = isHdMode ? new int[]{95, 85, 75, 65} : new int[]{80, 70, 60};
+        boolean fitsLimit = false;
 
-        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-            boolean ok = finalBitmap.compress(webpFormat, quality, fos);
-            if (!ok) {
-                throw new IOException("Nén WebP thất bại");
+        for (int quality : qualities) {
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                if (!finalBitmap.compress(webpFormat, quality, fos)) {
+                    throw new IOException("Nén WebP thất bại");
+                }
+            }
+            if (outFile.length() <= CloudinaryConfig.MAX_FREE_TIER_FILE_BYTES) {
+                fitsLimit = true;
+                break;
+            }
+        }
+
+        if (!fitsLimit) {
+            int scaledW = Math.max(1, (int) Math.round(finalBitmap.getWidth() * 0.75));
+            int scaledH = Math.max(1, (int) Math.round(finalBitmap.getHeight() * 0.75));
+            Bitmap smaller = Bitmap.createScaledBitmap(finalBitmap, scaledW, scaledH, true);
+            if (smaller != finalBitmap) {
+                finalBitmap.recycle();
+                finalBitmap = smaller;
+            }
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                if (!finalBitmap.compress(webpFormat, 75, fos)) {
+                    throw new IOException("Nén WebP thất bại");
+                }
+            }
+            if (outFile.length() > CloudinaryConfig.MAX_FREE_TIER_FILE_BYTES) {
+                finalBitmap.recycle();
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+                throw new IOException("Ảnh sau nén vẫn vượt quá giới hạn 10 MB");
             }
         }
 
@@ -191,6 +229,69 @@ public final class ImageCompressor {
                 finalH,
                 outFile.length()
         );
+    }
+
+    @NonNull
+    public static Bitmap decodeAndCropSquareAvatar(@NonNull Context context,
+                                                   @NonNull Uri sourceUri) throws IOException {
+        FileValidator.ValidationResult validation = FileValidator.validateImageSource(context, sourceUri);
+        if (!validation.isValid) {
+            throw new IOException(validation.message);
+        }
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream is = context.getContentResolver().openInputStream(sourceUri)) {
+            if (is == null) {
+                throw new IOException("Không thể mở ảnh đại diện");
+            }
+            BitmapFactory.decodeStream(is, null, bounds);
+        }
+        int sample = calculateInSampleSize(bounds.outWidth, bounds.outHeight, AVATAR_SIZE_PX * 2);
+        Bitmap oriented = decodeAndOrientWithOomRetry(context, sourceUri, sample);
+        int size = Math.min(oriented.getWidth(), oriented.getHeight());
+        int x = Math.max(0, (oriented.getWidth() - size) / 2);
+        int y = Math.max(0, (oriented.getHeight() - size) / 2);
+        Bitmap square = Bitmap.createBitmap(oriented, x, y, size, size);
+        if (square != oriented) {
+            oriented.recycle();
+        }
+        return square;
+    }
+
+    @NonNull
+    private static Bitmap decodeAndOrientWithOomRetry(@NonNull Context context,
+                                                      @NonNull Uri sourceUri,
+                                                      int initialSampleSize) throws IOException {
+        int sample = Math.max(1, initialSampleSize);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Bitmap decoded = null;
+            try {
+                BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                decodeOpts.inSampleSize = sample;
+                decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                try (InputStream is = context.getContentResolver().openInputStream(sourceUri)) {
+                    if (is == null) {
+                        throw new IOException("Không thể mở ảnh để giải mã");
+                    }
+                    decoded = BitmapFactory.decodeStream(is, null, decodeOpts);
+                }
+                if (decoded == null) {
+                    throw new IOException("Tệp không phải hình ảnh hợp lệ");
+                }
+                Bitmap oriented = applyExifOrientation(context, sourceUri, decoded);
+                if (oriented != decoded) {
+                    decoded.recycle();
+                }
+                return oriented;
+            } catch (OutOfMemoryError oom) {
+                if (decoded != null && !decoded.isRecycled()) {
+                    decoded.recycle();
+                }
+                System.gc();
+                sample *= 2;
+            }
+        }
+        throw new IOException("Ảnh quá lớn so với bộ nhớ khả dụng");
     }
 
     /**

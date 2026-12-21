@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 
 import io.agora.rtc2.ChannelMediaOptions;
 import io.agora.rtc2.Constants;
+import io.agora.rtc2.DataStreamConfig;
 import io.agora.rtc2.IRtcEngineEventHandler;
 import io.agora.rtc2.RtcEngine;
 import io.agora.rtc2.RtcEngineConfig;
@@ -21,109 +22,193 @@ import io.agora.rtc2.video.VideoCanvas;
 
 /**
  * AgoraCallManager — Bọc {@link RtcEngine} (Java API) cho gọi thoại & gọi video 1-1.
+ * Dùng 1 luồng nối tiếp chung cho cả create và destroy để tránh race condition khi gọi lại liên tiếp.
  */
 public class AgoraCallManager {
 
     private static final String TAG = "AgoraCallManager";
+    private static final long INIT_TIMEOUT_MS = 5_000L;
+    private static final byte[] HEARTBEAT_PAYLOAD = new byte[]{1};
+    private static final ExecutorService ENGINE_SERIAL_EXECUTOR = Executors.newSingleThreadExecutor();
 
     public interface EventsListener {
         void onJoinSuccess(int uid);
         void onRemoteUserJoined(int uid);
         void onRemoteUserOffline(int uid, int reason);
-        void onRemoteVideoChanged(int uid, boolean videoActive);
+        void onRemoteVideoChanged(int uid, boolean videoActive, boolean explicitMute);
         void onConnectionStateChanged(int state, int reason);
         void onEngineError(int errCode);
+        void onTokenPrivilegeWillExpire();
+        void onHeartbeatReceived(int uid);
+    }
+
+    public interface InitCallback {
+        void onResult(boolean success);
     }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final ExecutorService destroyExecutor = Executors.newSingleThreadExecutor();
 
     @Nullable
-    private RtcEngine rtcEngine;
+    private volatile RtcEngine rtcEngine;
     @Nullable
-    private EventsListener listener;
-    private boolean initialized = false;
+    private volatile EventsListener listener;
+    private volatile boolean initialized = false;
+    private volatile int heartbeatStreamId = -1;
+    private long engineSessionGen = 0L;
 
-    public boolean initialize(@NonNull Context context,
-                              @NonNull String appId,
-                              @NonNull EventsListener eventsListener) {
-        this.listener = eventsListener;
-        if (appId.trim().isEmpty()) {
+    public void initializeAsync(@NonNull Context context,
+                                @NonNull String appId,
+                                @NonNull EventsListener eventsListener,
+                                @NonNull InitCallback callback) {
+        final Context appCtx = context.getApplicationContext();
+        final String cleanAppId = appId.trim();
+        final long myGen;
+        synchronized (this) {
+            this.listener = eventsListener;
+            myGen = ++engineSessionGen;
+        }
+        if (cleanAppId.isEmpty()) {
             Log.e(TAG, "AGORA_APP_ID is empty");
-            return false;
+            callback.onResult(false);
+            return;
         }
-        try {
-            RtcEngineConfig config = new RtcEngineConfig();
-            config.mContext = context.getApplicationContext();
-            config.mAppId = appId.trim();
-            config.mEventHandler = new IRtcEngineEventHandler() {
-                @Override
-                public void onJoinChannelSuccess(String channel, int uid, int elapsed) {
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onJoinSuccess(uid);
-                        }
-                    });
-                }
 
-                @Override
-                public void onUserJoined(int uid, int elapsed) {
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onRemoteUserJoined(uid);
-                        }
-                    });
-                }
+        final boolean[] completed = {false};
+        Runnable timeoutTask = () -> {
+            if (!completed[0]) {
+                completed[0] = true;
+                Log.e(TAG, "Agora initializeAsync timed out (>5s)");
+                callback.onResult(false);
+            }
+        };
+        mainHandler.postDelayed(timeoutTask, INIT_TIMEOUT_MS);
 
-                @Override
-                public void onUserOffline(int uid, int reason) {
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onRemoteUserOffline(uid, reason);
-                        }
-                    });
+        ENGINE_SERIAL_EXECUTOR.execute(() -> {
+            boolean ok = false;
+            try {
+                if (!isCurrentGen(myGen)) {
+                    return;
                 }
+                RtcEngineConfig config = new RtcEngineConfig();
+                config.mContext = appCtx;
+                config.mAppId = cleanAppId;
+                config.mEventHandler = new IRtcEngineEventHandler() {
+                    @Override
+                    public void onJoinChannelSuccess(String channel, int uid, int elapsed) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onJoinSuccess(uid);
+                            }
+                        });
+                    }
 
-                @Override
-                public void onRemoteVideoStateChanged(int uid, int state, int reason, int elapsed) {
-                    boolean active = state == Constants.REMOTE_VIDEO_STATE_STARTING
-                            || state == Constants.REMOTE_VIDEO_STATE_DECODING;
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onRemoteVideoChanged(uid, active);
-                        }
-                    });
-                }
+                    @Override
+                    public void onUserJoined(int uid, int elapsed) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onRemoteUserJoined(uid);
+                            }
+                        });
+                    }
 
-                @Override
-                public void onConnectionStateChanged(int state, int reason) {
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onConnectionStateChanged(state, reason);
-                        }
-                    });
-                }
+                    @Override
+                    public void onUserOffline(int uid, int reason) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onRemoteUserOffline(uid, reason);
+                            }
+                        });
+                    }
 
-                @Override
-                public void onError(int err) {
-                    Log.w(TAG, "Agora onError: " + err);
-                    mainHandler.post(() -> {
-                        if (listener != null) {
-                            listener.onEngineError(err);
-                        }
-                    });
+                    @Override
+                    public void onRemoteVideoStateChanged(int uid, int state, int reason, int elapsed) {
+                        boolean active = state == Constants.REMOTE_VIDEO_STATE_STARTING
+                                || state == Constants.REMOTE_VIDEO_STATE_DECODING;
+                        boolean explicitMute = state == Constants.REMOTE_VIDEO_STATE_STOPPED
+                                && reason == Constants.REMOTE_VIDEO_STATE_REASON_REMOTE_MUTED;
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onRemoteVideoChanged(uid, active, explicitMute);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onConnectionStateChanged(int state, int reason) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onConnectionStateChanged(state, reason);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onTokenPrivilegeWillExpire(String token) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onTokenPrivilegeWillExpire();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onStreamMessage(int uid, int streamId, byte[] data) {
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onHeartbeatReceived(uid);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(int err) {
+                        Log.w(TAG, "Agora onError: " + err);
+                        mainHandler.post(() -> {
+                            EventsListener l = listener;
+                            if (l != null && isCurrentGen(myGen)) {
+                                l.onEngineError(err);
+                            }
+                        });
+                    }
+                };
+                RtcEngine created = RtcEngine.create(config);
+                created.setChannelProfile(Constants.CHANNEL_PROFILE_COMMUNICATION);
+                created.enableAudio();
+                if (!isCurrentGen(myGen)) {
+                    try {
+                        RtcEngine.destroy();
+                    } catch (Exception ignored) {
+                    }
+                    return;
                 }
-            };
-            rtcEngine = RtcEngine.create(config);
-            rtcEngine.setChannelProfile(Constants.CHANNEL_PROFILE_COMMUNICATION);
-            rtcEngine.enableAudio();
-            initialized = true;
-            return true;
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to initialize RtcEngine", e);
-            initialized = false;
-            return false;
-        }
+                rtcEngine = created;
+                initialized = true;
+                ok = true;
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to initialize RtcEngine", e);
+                initialized = false;
+            }
+
+            final boolean result = ok;
+            mainHandler.post(() -> {
+                mainHandler.removeCallbacks(timeoutTask);
+                if (!completed[0]) {
+                    completed[0] = true;
+                    callback.onResult(result);
+                }
+            });
+        });
+    }
+
+    private synchronized boolean isCurrentGen(long gen) {
+        return engineSessionGen == gen;
     }
 
     public boolean isInitialized() {
@@ -134,14 +219,15 @@ public class AgoraCallManager {
                            @NonNull String channelName,
                            int localUid,
                            boolean isVideo) {
-        if (rtcEngine == null) {
+        RtcEngine engine = rtcEngine;
+        if (engine == null) {
             return -1;
         }
         if (isVideo) {
-            rtcEngine.enableVideo();
-            rtcEngine.startPreview();
+            engine.enableVideo();
+            engine.startPreview();
         } else {
-            rtcEngine.disableVideo();
+            engine.disableVideo();
         }
 
         ChannelMediaOptions options = new ChannelMediaOptions();
@@ -153,70 +239,110 @@ public class AgoraCallManager {
         options.publishCameraTrack = isVideo;
 
         String safeToken = (token != null && !token.isEmpty()) ? token : null;
-        return rtcEngine.joinChannel(safeToken, channelName, localUid, options);
+        int res = engine.joinChannel(safeToken, channelName, localUid, options);
+        if (res == 0) {
+            DataStreamConfig dsConfig = new DataStreamConfig();
+            dsConfig.ordered = false;
+            dsConfig.syncWithAudio = false;
+            heartbeatStreamId = engine.createDataStream(dsConfig);
+        }
+        return res;
     }
 
-    public void setupLocalVideo(@Nullable SurfaceView surfaceView) {
-        if (rtcEngine == null || surfaceView == null) {
-            return;
+    public void renewToken(@NonNull String newToken) {
+        RtcEngine engine = rtcEngine;
+        if (engine != null && !newToken.isEmpty()) {
+            engine.renewToken(newToken);
         }
-        rtcEngine.setupLocalVideo(new VideoCanvas(surfaceView, VideoCanvas.RENDER_MODE_HIDDEN, 0));
     }
 
-    public void setupRemoteVideo(@Nullable SurfaceView surfaceView, int remoteUid) {
-        if (rtcEngine == null || surfaceView == null) {
-            return;
+    public void sendHeartbeat() {
+        RtcEngine engine = rtcEngine;
+        int streamId = heartbeatStreamId;
+        if (engine != null && streamId >= 0) {
+            try {
+                engine.sendStreamMessage(streamId, HEARTBEAT_PAYLOAD);
+            } catch (Exception e) {
+                Log.w(TAG, "sendHeartbeat ignored: " + e.getMessage());
+            }
         }
-        rtcEngine.setupRemoteVideo(new VideoCanvas(surfaceView, VideoCanvas.RENDER_MODE_HIDDEN, remoteUid));
+    }
+
+    public boolean setupLocalVideo(@Nullable SurfaceView surfaceView) {
+        RtcEngine engine = rtcEngine;
+        if (engine == null || surfaceView == null) {
+            return false;
+        }
+        return engine.setupLocalVideo(new VideoCanvas(surfaceView, VideoCanvas.RENDER_MODE_HIDDEN, 0)) == 0;
+    }
+
+    public boolean setupRemoteVideo(@Nullable SurfaceView surfaceView, int remoteUid) {
+        RtcEngine engine = rtcEngine;
+        if (engine == null || surfaceView == null) {
+            return false;
+        }
+        return engine.setupRemoteVideo(new VideoCanvas(surfaceView, VideoCanvas.RENDER_MODE_HIDDEN, remoteUid)) == 0;
     }
 
     public void setMicMuted(boolean muted) {
-        if (rtcEngine != null) {
-            rtcEngine.muteLocalAudioStream(muted);
+        RtcEngine engine = rtcEngine;
+        if (engine != null) {
+            engine.muteLocalAudioStream(muted);
         }
     }
 
     public void setLocalVideoEnabled(boolean enabled) {
-        if (rtcEngine == null) {
+        RtcEngine engine = rtcEngine;
+        if (engine == null) {
             return;
         }
         if (enabled) {
-            rtcEngine.enableVideo();
-            rtcEngine.enableLocalVideo(true);
-            rtcEngine.muteLocalVideoStream(false);
-            rtcEngine.startPreview();
+            engine.enableVideo();
+            engine.enableLocalVideo(true);
+            engine.muteLocalVideoStream(false);
+            engine.startPreview();
         } else {
-            rtcEngine.muteLocalVideoStream(true);
-            rtcEngine.enableLocalVideo(false);
-            rtcEngine.stopPreview();
+            engine.muteLocalVideoStream(true);
+            engine.enableLocalVideo(false);
+            engine.stopPreview();
         }
     }
 
     public void switchCamera() {
-        if (rtcEngine != null) {
-            rtcEngine.switchCamera();
+        RtcEngine engine = rtcEngine;
+        if (engine != null) {
+            engine.switchCamera();
         }
     }
 
     public void setSpeakerphoneOn(boolean enabled) {
-        if (rtcEngine != null) {
-            rtcEngine.setEnableSpeakerphone(enabled);
+        RtcEngine engine = rtcEngine;
+        if (engine != null) {
+            engine.setEnableSpeakerphone(enabled);
         }
     }
 
     public void leaveAndDestroy() {
-        RtcEngine engineToDestroy = rtcEngine;
-        rtcEngine = null;
-        initialized = false;
-        listener = null;
+        RtcEngine engineToDestroy;
+        synchronized (this) {
+            engineSessionGen++;
+            engineToDestroy = rtcEngine;
+            rtcEngine = null;
+            initialized = false;
+            heartbeatStreamId = -1;
+            listener = null;
+        }
         if (engineToDestroy != null) {
-            destroyExecutor.execute(() -> {
+            ENGINE_SERIAL_EXECUTOR.execute(() -> {
                 try {
                     engineToDestroy.stopPreview();
                     engineToDestroy.leaveChannel();
                 } catch (Exception ignored) {
                 } finally {
-                    RtcEngine.destroy();
+                    try {
+                        RtcEngine.destroy();
+                    } catch (Exception ignored) {
+                    }
                 }
             });
         }

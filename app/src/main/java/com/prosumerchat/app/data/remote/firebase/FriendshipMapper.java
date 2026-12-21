@@ -565,6 +565,79 @@ public final class FriendshipMapper {
         return 0;
     }
 
+    private static int computeStrictStrangerFieldScore(
+            @NonNull String fieldValue,
+            @NonNull String lowerQuery,
+            @NonNull String foldedQuery
+    ) {
+        String lowerField = fieldValue.trim().toLowerCase(Locale.ROOT);
+        String foldedField = stripVietnameseDiacritics(fieldValue);
+
+        if (lowerField.equals(lowerQuery) || foldedField.equals(foldedQuery)) {
+            return 100;
+        }
+        if (lowerField.startsWith(lowerQuery) || foldedField.startsWith(foldedQuery)) {
+            return 90;
+        }
+        if (foldedQuery.length() < 3) {
+            return 0;
+        }
+
+        String[] fieldTokens = TOKEN_SPLIT_PATTERN.split(foldedField);
+        String[] queryTokens = TOKEN_SPLIT_PATTERN.split(foldedQuery);
+        int nonEmptyQueryCount = 0;
+        int minWordScore = Integer.MAX_VALUE;
+        for (String qToken : queryTokens) {
+            if (qToken.isEmpty()) {
+                continue;
+            }
+            nonEmptyQueryCount++;
+            int wordBest = scoreSingleQueryTokenStrict(qToken, fieldTokens, foldedField);
+            if (wordBest == 0) {
+                return 0;
+            }
+            minWordScore = Math.min(minWordScore, wordBest);
+        }
+        if (nonEmptyQueryCount >= 1) {
+            return minWordScore;
+        }
+        return 0;
+    }
+
+    private static int scoreSingleQueryTokenStrict(
+            @NonNull String qToken,
+            @NonNull String[] fieldTokens,
+            @NonNull String foldedField
+    ) {
+        int best = 0;
+        for (String fToken : fieldTokens) {
+            if (fToken.isEmpty()) {
+                continue;
+            }
+            if (fToken.equals(qToken)) {
+                return 80;
+            }
+            if (fToken.startsWith(qToken)) {
+                best = Math.max(best, 70);
+                continue;
+            }
+            if (fToken.contains(qToken)) {
+                best = Math.max(best, 60);
+                continue;
+            }
+            if (qToken.length() >= 3
+                    && fToken.charAt(0) == qToken.charAt(0)
+                    && Math.abs(fToken.length() - qToken.length()) <= 1
+                    && damerauLevenshteinDistance(qToken, fToken) <= 1) {
+                best = Math.max(best, 48);
+            }
+        }
+        if (best == 0 && foldedField.contains(qToken)) {
+            return 60;
+        }
+        return best;
+    }
+
     private static int scoreSingleQueryToken(
             @NonNull String qToken,
             @NonNull String[] fieldTokens,
@@ -630,9 +703,22 @@ public final class FriendshipMapper {
         return best;
     }
 
+    public static boolean isValidExactEmail(@Nullable String email) {
+        if (email == null) {
+            return false;
+        }
+        String trimmed = email.trim();
+        int at = trimmed.indexOf('@');
+        if (at <= 0 || at != trimmed.lastIndexOf('@')) {
+            return false;
+        }
+        int dot = trimmed.indexOf('.', at + 2);
+        return dot > at + 1 && dot < trimmed.length() - 1 && !trimmed.contains(" ");
+    }
+
     /**
-     * Chấm điểm khớp cho kết quả tìm kiếm toàn hệ thống (UserSearchModel) theo tên hiển thị,
-     * username và email (hỗ trợ tiếng Việt không dấu + gợi ý gần đúng Fuzzy).
+     * Chấm điểm khớp cho kết quả tìm kiếm người lạ toàn hệ thống (UserSearchModel):
+     * chỉ chấm theo tên hiển thị và username (bỏ email để chống dò hàng loạt theo tên miền).
      */
     public static int computeUserSearchScore(
             @NonNull UserSearchModel user,
@@ -648,12 +734,9 @@ public final class FriendshipMapper {
             return 0;
         }
 
-        int best = computeFieldMatchScoreInternal(user.getDisplayName(), queryWithoutAt, foldedQuery);
+        int best = computeStrictStrangerFieldScore(user.getDisplayName(), queryWithoutAt, foldedQuery);
         if (user.getUsername() != null && !user.getUsername().trim().isEmpty()) {
-            best = Math.max(best, computeFieldMatchScoreInternal(user.getUsername(), queryWithoutAt, foldedQuery));
-        }
-        if (user.getEmail() != null && !user.getEmail().trim().isEmpty()) {
-            best = Math.max(best, computeFieldMatchScoreInternal(user.getEmail(), queryWithoutAt, foldedQuery));
+            best = Math.max(best, computeStrictStrangerFieldScore(user.getUsername(), queryWithoutAt, foldedQuery));
         }
         return best;
     }

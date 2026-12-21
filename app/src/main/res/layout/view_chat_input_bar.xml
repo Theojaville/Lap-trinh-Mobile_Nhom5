@@ -131,6 +131,7 @@
 
     <!-- Composer Row: [+] [Message... + mic] [↑] -->
     <LinearLayout
+        android:id="@+id/layout_composer_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -199,4 +200,76 @@
             android:src="@drawable/ic_arrow_upward"
             app:tint="@color/chat_bubble_sent_text" />
     </LinearLayout>
+
+    <!-- Recording Bar: [Hủy] ● 0:05 Đang ghi âm… [Gửi] -->
+    <LinearLayout
+        android:id="@+id/layout_recording_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btn_cancel_recording"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_otter_circle_rim"
+            android:contentDescription="@string/common_cancel"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_delete_outline"
+            app:tint="@color/otter_error_red" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginHorizontal="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_otter_input_rim"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp">
+
+            <View
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:background="@drawable/bg_online_indicator"
+                android:backgroundTint="@color/otter_error_red" />
+
+            <TextView
+                android:id="@+id/tv_recording_status"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/chat_input_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btn_send_voice"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_chat_send_circle"
+            android:contentDescription="@string/chat_detail_send"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_upward"
+            app:tint="@color/chat_bubble_sent_text" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_char_counter"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="56dp"
+        android:textColor="@color/otter_text_secondary"
+        android:textSize="11sp"
+        android:visibility="gone" />
 </LinearLayout>

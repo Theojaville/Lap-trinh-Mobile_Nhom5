@@ -10,8 +10,25 @@ import androidx.annotation.Nullable;
 public final class MessageActionPolicy {
 
     public static final int MAX_PREVIEW_LENGTH = 100;
+    public static final long RECALL_WINDOW_MS = 24L * 60L * 60L * 1000L;
 
     private MessageActionPolicy() {
+    }
+
+    public static boolean canRecall(@Nullable String senderId,
+                                    @Nullable String currentUserId,
+                                    @Nullable String type,
+                                    @Nullable String status,
+                                    boolean isRecalled,
+                                    long timestampMs,
+                                    long nowMs) {
+        if (isRecalled || isBlank(currentUserId) || !currentUserId.equals(senderId)) {
+            return false;
+        }
+        if (!isUserMessageType(type) || !isSyncedStatus(status) || timestampMs <= 0L) {
+            return false;
+        }
+        return (nowMs - timestampMs) <= RECALL_WINDOW_MS;
     }
 
     public static boolean canCopy(@Nullable String type,

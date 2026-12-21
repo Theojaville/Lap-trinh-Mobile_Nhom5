@@ -35,6 +35,7 @@ public class CallAudioRouter {
     private final PowerManager powerManager;
     @Nullable
     private final TelephonyManager telephonyManager;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     @Nullable
     private GsmInterruptionListener gsmListener;
 
@@ -45,6 +46,9 @@ public class CallAudioRouter {
     @Nullable
     private ToneGenerator ringbackToneGenerator;
     private boolean ringbackRunning = false;
+    @Nullable
+    private ToneGenerator reconnectToneGenerator;
+    private boolean reconnectToneRunning = false;
 
     private int previousAudioMode = AudioManager.MODE_NORMAL;
     private boolean previousSpeakerState = false;
@@ -151,8 +155,49 @@ public class CallAudioRouter {
         }
     }
 
+    private final Runnable reconnectBeepLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!reconnectToneRunning) {
+                return;
+            }
+            try {
+                if (reconnectToneGenerator == null) {
+                    reconnectToneGenerator = new ToneGenerator(AudioManager.STREAM_VOICE_CALL, 45);
+                }
+                reconnectToneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 200);
+            } catch (Exception e) {
+                Log.w(TAG, "Unable to play reconnect tone", e);
+            }
+            mainHandler.postDelayed(this, com.prosumerchat.app.call.policy.CallStatePolicy.RECONNECT_BEEP_INTERVAL_MS);
+        }
+    };
+
+    public void startReconnectTone() {
+        if (reconnectToneRunning) {
+            return;
+        }
+        reconnectToneRunning = true;
+        mainHandler.removeCallbacks(reconnectBeepLoop);
+        mainHandler.post(reconnectBeepLoop);
+    }
+
+    public void stopReconnectTone() {
+        reconnectToneRunning = false;
+        mainHandler.removeCallbacks(reconnectBeepLoop);
+        if (reconnectToneGenerator != null) {
+            try {
+                reconnectToneGenerator.stopTone();
+                reconnectToneGenerator.release();
+            } catch (Exception ignored) {
+            }
+            reconnectToneGenerator = null;
+        }
+    }
+
     public void stop() {
         stopRingbackTone();
+        stopReconnectTone();
         releaseProximityLock();
         unregisterTelephonyMonitor();
         if (audioManager != null && audioConfigured) {

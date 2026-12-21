@@ -182,23 +182,9 @@ public class AccountSettingsActivity extends AppCompatActivity {
         }
         setLoading(true);
         AppExecutors.getInstance().networkIO().execute(() -> {
-            try (InputStream is = getContentResolver().openInputStream(uri)) {
-                if (is == null) {
-                    throw new IllegalStateException("Cannot open image");
-                }
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inSampleSize = 2;
-                Bitmap decoded = BitmapFactory.decodeStream(is, null, opts);
-                if (decoded == null) {
-                    throw new IllegalStateException("Cannot decode image");
-                }
-                int size = Math.min(decoded.getWidth(), decoded.getHeight());
-                int x = (decoded.getWidth() - size) / 2;
-                int y = (decoded.getHeight() - size) / 2;
-                Bitmap square = Bitmap.createBitmap(decoded, x, y, size, size);
-                if (square != decoded) {
-                    decoded.recycle();
-                }
+            try {
+                Bitmap square = com.prosumerchat.app.media.image.ImageCompressor
+                        .decodeAndCropSquareAvatar(this, uri);
 
                 avatarUploadManager.uploadCroppedAvatar(user.getUid(), square, new AvatarUploadManager.AvatarUploadCallback() {
                     @Override

@@ -53,7 +53,8 @@ public final class CallMessageCodec {
                                 long durationSec) {
         String safeType = CallType.normalize(callType);
         String safeOutcome = CallStatus.isValid(outcomeStatus) ? outcomeStatus : CallStatus.ENDED;
-        long safeDuration = CallStatus.ENDED.equals(safeOutcome) ? Math.max(0L, durationSec) : 0L;
+        boolean keepDuration = CallStatus.ENDED.equals(safeOutcome) || CallStatus.FAILED.equals(safeOutcome);
+        long safeDuration = keepDuration ? Math.max(0L, durationSec) : 0L;
         return PREFIX + safeType + "|" + safeOutcome + "|" + safeDuration;
     }
 
@@ -161,6 +162,13 @@ public final class CallMessageCodec {
             return vietnamese ? "Người nhận đang bận" : "Recipient busy";
         }
         if (CallStatus.FAILED.equals(outcome)) {
+            if (decoded.durationSec > 0L) {
+                String base = vietnamese
+                        ? (isVideo ? "Cuộc gọi video" : "Cuộc gọi thoại")
+                        : (isVideo ? "Video call" : "Voice call");
+                String lost = vietnamese ? "Mất kết nối" : "Connection lost";
+                return base + " · " + formatDurationClock(decoded.durationSec) + " · " + lost;
+            }
             return vietnamese ? "Cuộc gọi thất bại" : "Call failed";
         }
 

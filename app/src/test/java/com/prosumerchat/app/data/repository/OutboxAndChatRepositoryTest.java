@@ -596,6 +596,15 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized void updateDirectChatPeerProfile(String chatId, String title, String avatarUrl) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null && "DIRECT".equals(chat.getType())) {
+                chat.setTitle(title);
+                chat.setAvatarUrl(avatarUrl);
+            }
+        }
+
+        @Override
         public synchronized ChatEntity getChatByIdSync(String chatId) {
             return store.get(chatId);
         }
@@ -680,6 +689,14 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized void updateLastMessagePreviewIfLatest(String chatId, long messageTimestamp, String recalledPreview) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null && chat.getLastMessageTimestamp() <= messageTimestamp) {
+                chat.setLastMessagePreview(recalledPreview);
+            }
+        }
+
+        @Override
         public synchronized List<ChatEntity> getForwardableChatsSync(String currentUserId, String excludeChatId) {
             List<ChatEntity> result = new ArrayList<>();
             for (ChatEntity chat : store.values()) {
@@ -736,6 +753,15 @@ public class OutboxAndChatRepositoryTest {
                 }
             }
             return max;
+        }
+
+        @Override
+        public synchronized void updateReplyPreviewForRecalledMessage(String chatId, String messageId, String recalledPreview) {
+            for (MessageEntity msg : store.values()) {
+                if (chatId.equals(msg.getChatId()) && messageId.equals(msg.getReplyToMessageId())) {
+                    msg.setReplyToPreview(recalledPreview);
+                }
+            }
         }
 
         @Override

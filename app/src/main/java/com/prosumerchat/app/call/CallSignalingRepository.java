@@ -6,6 +6,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.firebase.Timestamp;
+import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.database.ValueEventListener;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -47,6 +51,7 @@ public class CallSignalingRepository {
 
     private static volatile CallSignalingRepository INSTANCE;
     private final FirebaseFirestore firestore;
+    private volatile long serverTimeOffsetMs = 0L;
 
     public static CallSignalingRepository getInstance() {
         if (INSTANCE == null) {
@@ -61,6 +66,32 @@ public class CallSignalingRepository {
 
     private CallSignalingRepository() {
         this.firestore = FirebaseFirestore.getInstance();
+        attachServerTimeOffsetListener();
+    }
+
+    private void attachServerTimeOffsetListener() {
+        try {
+            FirebaseDatabase.getInstance()
+                    .getReference(".info/serverTimeOffset")
+                    .addValueEventListener(new ValueEventListener() {
+                        @Override
+                        public void onDataChange(@NonNull DataSnapshot snapshot) {
+                            Long offset = snapshot.getValue(Long.class);
+                            if (offset != null) {
+                                serverTimeOffsetMs = offset;
+                            }
+                        }
+
+                        @Override
+                        public void onCancelled(@NonNull DatabaseError error) {
+                        }
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    public long getEstimatedServerTimeMs() {
+        return CallStatePolicy.estimateServerNowMs(System.currentTimeMillis(), serverTimeOffsetMs);
     }
 
     @NonNull
@@ -196,11 +227,9 @@ public class CallSignalingRepository {
     @NonNull
     public ListenerRegistration listenIncomingCalls(@NonNull String myUid,
                                                     @NonNull IncomingCallsCallback callback) {
-        Date minCreated = new Date(System.currentTimeMillis() - CallStatePolicy.INCOMING_FRESHNESS_WINDOW_MS);
         return firestore.collection(COL_CALLS)
                 .whereEqualTo("calleeId", myUid)
                 .whereEqualTo("status", CallStatus.RINGING)
-                .whereGreaterThan("createdAt", new Timestamp(minCreated))
                 .addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
                         Log.w(TAG, "listenIncomingCalls error", error);
@@ -209,13 +238,24 @@ public class CallSignalingRepository {
                     if (snapshots == null || snapshots.isEmpty()) {
                         return;
                     }
-                    long now = System.currentTimeMillis();
+                    long serverNow = getEstimatedServerTimeMs();
                     for (DocumentSnapshot doc : snapshots.getDocuments()) {
                         CallSession session = fromSnapshot(doc);
-                        if (session != null
-                                && CallStatus.RINGING.equals(session.getStatus())
-                                && CallStatePolicy.isIncomingCallFresh(session.getCreatedAtMs(), now)) {
+                        if (session == null || !CallStatus.RINGING.equals(session.getStatus())) {
+                            continue;
+                        }
+                        if (CallStatePolicy.isIncomingCallFresh(session.getCreatedAtMs(), serverNow)) {
                             callback.onIncomingCall(session);
+                        } else if (CallStatePolicy.isRingTimedOut(session.getCreatedAtMs(), serverNow)) {
+                            // Dọn bản ghi RINGING quá hạn để tránh query lặp lại mãi
+                            updateCallStatus(
+                                    session.getCallId(),
+                                    CallStatus.RINGING,
+                                    CallStatus.MISSED,
+                                    myUid,
+                                    0L,
+                                    null
+                            );
                         }
                     }
                 });

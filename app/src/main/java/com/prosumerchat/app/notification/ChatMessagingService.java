@@ -168,8 +168,11 @@ public class ChatMessagingService extends FirebaseMessagingService {
             }
         } catch (NumberFormatException ignored) {
         }
-        if (!com.prosumerchat.app.call.policy.CallStatePolicy.isIncomingCallFresh(
-                createdAtMs, System.currentTimeMillis())) {
+        if (!com.prosumerchat.app.security.SecurePreferencesManager.getInstance(this).isCallNotificationsEnabled()) {
+            return;
+        }
+        long serverNow = com.prosumerchat.app.call.CallSignalingRepository.getInstance().getEstimatedServerTimeMs();
+        if (!com.prosumerchat.app.call.policy.CallStatePolicy.isIncomingCallFresh(createdAtMs, serverNow)) {
             return;
         }
         com.prosumerchat.app.call.model.CallSession session = new com.prosumerchat.app.call.model.CallSession();

@@ -26,6 +26,11 @@
             android:id="@+id/rowForward"
             layout="@layout/item_popup_menu_row" />
 
+        <include
+            android:id="@+id/rowRecall"
+            layout="@layout/item_popup_menu_row"
+            android:visibility="gone" />
+
         <View
             android:id="@+id/dividerModeration"
             android:layout_width="match_parent"

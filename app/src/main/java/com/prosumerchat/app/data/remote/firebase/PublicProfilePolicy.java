@@ -21,6 +21,72 @@ public final class PublicProfilePolicy {
         // Utility class
     }
 
+    public static final class ResolvedDirectIdentity {
+        @NonNull
+        public final String title;
+        @Nullable
+        public final String avatarUrl;
+
+        public ResolvedDirectIdentity(@NonNull String title, @Nullable String avatarUrl) {
+            this.title = title;
+            this.avatarUrl = avatarUrl;
+        }
+    }
+
+    /**
+     * Xác định tên & avatar chuẩn cho hội thoại 1-1 (DIRECT):
+     * Không bao giờ dùng trường title/avatarUrl chung của document /chats/{chatId}.
+     * Thứ tự ưu tiên: /users/{peerUid} -> Room friends -> memberProfiles[peerUid] -> fallbackChatId.
+     * Nếu có biệt danh cục bộ thì ưu tiên làm tên hiển thị; tôn trọng avatarVisibility.
+     */
+    @NonNull
+    public static ResolvedDirectIdentity resolveDirectPeerIdentity(
+            @Nullable String localNickname,
+            @Nullable String userDocName,
+            @Nullable String userDocAvatar,
+            @Nullable String userAvatarVisibility,
+            @Nullable String friendName,
+            @Nullable String friendAvatar,
+            @Nullable String memberProfileName,
+            @Nullable String memberProfileAvatar,
+            boolean isFriend,
+            @NonNull String fallbackChatId
+    ) {
+        String cleanNickname = normalizeNickname(localNickname);
+        String resolvedTitle;
+        if (!cleanNickname.isEmpty()) {
+            resolvedTitle = cleanNickname;
+        } else if (userDocName != null && !userDocName.trim().isEmpty()) {
+            resolvedTitle = userDocName.trim();
+        } else if (friendName != null && !friendName.trim().isEmpty()) {
+            resolvedTitle = friendName.trim();
+        } else if (memberProfileName != null && !memberProfileName.trim().isEmpty()) {
+            resolvedTitle = memberProfileName.trim();
+        } else {
+            resolvedTitle = fallbackChatId;
+        }
+
+        boolean hasUserDoc = userDocName != null || userDocAvatar != null || userAvatarVisibility != null;
+        String rawAvatar;
+        if (hasUserDoc) {
+            // /users/{uid} là nguồn chân lý duy nhất: nếu rỗng thì phải trả null để xóa ảnh cũ sai
+            rawAvatar = userDocAvatar;
+        } else if (friendName != null || friendAvatar != null) {
+            rawAvatar = friendAvatar;
+        } else {
+            rawAvatar = memberProfileAvatar;
+        }
+
+        String normalizedVis = normalizePrivacyLevel(userAvatarVisibility);
+        boolean avatarAllowed = PublicProfileModel.PRIVACY_EVERYONE.equals(normalizedVis)
+                || (PublicProfileModel.PRIVACY_FRIENDS.equals(normalizedVis) && isFriend);
+        String cleanAvatar = (avatarAllowed && rawAvatar != null && !rawAvatar.trim().isEmpty())
+                ? rawAvatar.trim()
+                : null;
+
+        return new ResolvedDirectIdentity(resolvedTitle, cleanAvatar);
+    }
+
     /**
      * Chuẩn hóa biệt danh nhập vào: cắt khoảng trắng 2 đầu, giới hạn tối đa 50 ký tự.
      * Trả về chuỗi rỗng nếu null/blank (dùng để xóa biệt danh).
@@ -128,6 +194,21 @@ public final class PublicProfilePolicy {
         Object raw = privacyMap.get("lastSeen");
         if (!(raw instanceof String) || ((String) raw).trim().isEmpty()) {
             raw = privacyMap.get("lastSeenVisibility");
+        }
+        return normalizePrivacyLevel(raw instanceof String ? (String) raw : null);
+    }
+
+    /**
+     * Đọc và chuẩn hóa trường privacy.avatarVisibility / privacy.avatar từ Map trường privacy của /users/{uid}.
+     */
+    @NonNull
+    public static String extractAvatarPrivacy(@Nullable java.util.Map<?, ?> privacyMap) {
+        if (privacyMap == null) {
+            return PublicProfileModel.PRIVACY_EVERYONE;
+        }
+        Object raw = privacyMap.get("avatarVisibility");
+        if (!(raw instanceof String) || ((String) raw).trim().isEmpty()) {
+            raw = privacyMap.get("avatar");
         }
         return normalizePrivacyLevel(raw instanceof String ? (String) raw : null);
     }

@@ -118,8 +118,24 @@ public class ChatDetailFragment extends Fragment {
     private boolean isSecureFlagApplied = false;
     private boolean isChatSecureLocked = false;
     private boolean securePromptAttempted = false;
+    private boolean charLimitWarningShown = false;
     @Nullable
     private ChatEntity latestChat;
+
+    private final androidx.activity.OnBackPressedCallback recordingBackCallback =
+            new androidx.activity.OnBackPressedCallback(false) {
+                @Override
+                public void handleOnBackPressed() {
+                    cancelVoiceRecording();
+                }
+            };
+
+    private final android.content.BroadcastReceiver timeChangeReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            refreshTimeSensitiveUi();
+        }
+    };
     @Nullable
     private PresenceModel latestPeerPresence;
     private boolean canShowPeerPresence = false;
@@ -300,6 +316,7 @@ public class ChatDetailFragment extends Fragment {
 
         binding.layoutEmptyChat.setVisibility(View.GONE);
         binding.layoutChatContent.setVisibility(View.VISIBLE);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), recordingBackCallback);
 
         viewModel = new ViewModelProvider(this).get(ChatDetailViewModel.class);
         cacheManager = new MediaCacheManager(requireContext());
@@ -321,8 +338,27 @@ public class ChatDetailFragment extends Fragment {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        android.content.IntentFilter filter = new android.content.IntentFilter();
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        requireContext().registerReceiver(timeChangeReceiver, filter);
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        try {
+            requireContext().unregisterReceiver(timeChangeReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
+        refreshTimeSensitiveUi();
         if (latestChat != null && com.prosumerchat.app.security.AppLockManager.getInstance()
                 .shouldPromptForSecureChat(chatId, latestChat.isSecureMode())) {
             securePromptAttempted = false;
@@ -482,7 +518,7 @@ public class ChatDetailFragment extends Fragment {
         AppExecutors.getInstance().diskIO().execute(() -> {
             List<MessageEntity> results = AppDatabase.getInstance(requireContext().getApplicationContext())
                     .messageDao()
-                    .searchMessagesInChatSync(targetChatId, query);
+                    .searchMessagesInChatSync(targetChatId, com.prosumerchat.app.util.SqlSanitizer.sanitizeLikeQuery(query));
             if (getActivity() == null) {
                 return;
             }
@@ -571,6 +607,28 @@ public class ChatDetailFragment extends Fragment {
         messageAdapter.setOnMessageMediaClickListener(this::handleMessageMediaClick);
         messageAdapter.setOnReplyQuoteClickListener(this::scrollToMessage);
         messageAdapter.registerAdapterDataObserver(scrollToBottomObserver);
+        VoicePlayerManager.getInstance(requireContext()).setListener(new VoicePlayerManager.PlaybackListener() {
+            @Override
+            public void onPlaybackStateChanged(@Nullable String messageId,
+                                               boolean isPlaying,
+                                               long positionMs,
+                                               long durationMs,
+                                               float speed) {
+                if (messageAdapter != null) {
+                    messageAdapter.updateVoicePlaybackState(messageId, isPlaying, positionMs, durationMs);
+                }
+            }
+
+            @Override
+            public void onPlayerError(@NonNull String errorMessage) {
+                if (messageAdapter != null) {
+                    messageAdapter.updateVoicePlaybackState(null, false, 0L, 0L);
+                }
+                if (binding != null && isAdded()) {
+                    Snackbar.make(binding.getRoot(), R.string.voice_playback_error, Snackbar.LENGTH_SHORT).show();
+                }
+            }
+        });
 
         layoutManager = new LinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL, true);
         layoutManager.setItemPrefetchEnabled(true);
@@ -616,6 +674,7 @@ public class ChatDetailFragment extends Fragment {
             if (binding == null) {
                 return null;
             }
+            messageAdapter.recomputeOutgoingStatusPositions();
             boolean isListEmpty = loadStates.getRefresh() instanceof LoadState.NotLoading
                     && messageAdapter.getItemCount() == 0;
             binding.tvEmptyMessages.setVisibility(isListEmpty ? View.VISIBLE : View.GONE);
@@ -636,6 +695,9 @@ public class ChatDetailFragment extends Fragment {
         binding.includeInputBar.layoutMessageInputRim.setBackground(
                 new OtterRimDrawable(ctx, OtterRimDrawable.Mode.PILL_INPUT_RIM));
 
+        binding.includeInputBar.etMessageInput.setFilters(new android.text.InputFilter[]{
+                new android.text.InputFilter.LengthFilter(com.prosumerchat.app.domain.InputSanitizer.MAX_MESSAGE_LENGTH)
+        });
         binding.includeInputBar.etMessageInput.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -646,6 +708,25 @@ public class ChatDetailFragment extends Fragment {
                 if (binding == null) {
                     return;
                 }
+                int len = s != null ? s.length() : 0;
+                int maxLen = com.prosumerchat.app.domain.InputSanitizer.MAX_MESSAGE_LENGTH;
+                if (len >= (int) (maxLen * 0.9)) {
+                    binding.includeInputBar.tvCharCounter.setVisibility(View.VISIBLE);
+                    binding.includeInputBar.tvCharCounter.setText(len + "/" + maxLen);
+                    binding.includeInputBar.tvCharCounter.setTextColor(ContextCompat.getColor(
+                            requireContext(),
+                            len >= maxLen ? R.color.otter_error_red : R.color.otter_text_secondary
+                    ));
+                } else {
+                    binding.includeInputBar.tvCharCounter.setVisibility(View.GONE);
+                }
+                if (len >= maxLen && !charLimitWarningShown) {
+                    charLimitWarningShown = true;
+                    Snackbar.make(binding.getRoot(), R.string.msg_char_limit_reached, Snackbar.LENGTH_SHORT).show();
+                } else if (len < maxLen) {
+                    charLimitWarningShown = false;
+                }
+
                 boolean hasText = s != null && s.toString().trim().length() > 0;
                 binding.includeInputBar.btnMic.setVisibility(hasText ? View.GONE : View.VISIBLE);
                 updateQuickRepliesVisibility();
@@ -681,7 +762,7 @@ public class ChatDetailFragment extends Fragment {
 
         binding.includeInputBar.btnAttach.setOnClickListener(this::showAttachMenu);
 
-        // Chạm mic: bắt đầu ghi âm; chạm lần nữa: dừng & gửi tin nhắn thoại
+        // Chạm mic: bắt đầu ghi âm; thanh ghi âm riêng có nút Huỷ và nút Gửi
         binding.includeInputBar.btnMic.setOnClickListener(v -> {
             if (voiceRecorder != null && voiceRecorder.isRecording()) {
                 stopAndSendVoiceRecording();
@@ -692,6 +773,8 @@ public class ChatDetailFragment extends Fragment {
                 requestAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
             }
         });
+        binding.includeInputBar.btnCancelRecording.setOnClickListener(v -> cancelVoiceRecording());
+        binding.includeInputBar.btnSendVoice.setOnClickListener(v -> stopAndSendVoiceRecording());
 
         binding.includeInputBar.btnCancelReply.setOnClickListener(v -> {
             if (viewModel != null) {
@@ -988,10 +1071,22 @@ public class ChatDetailFragment extends Fragment {
         return new MediaRepository.EnqueueCallback() {
             @Override
             public void onQueued(int count) {
+                onQueued(count, 0);
+            }
+
+            @Override
+            public void onQueued(int count, int skippedCount) {
                 if (getActivity() != null) {
                     getActivity().runOnUiThread(() -> {
                         if (binding != null && messageAdapter != null && messageAdapter.getItemCount() > 0) {
                             binding.rvMessages.scrollToPosition(0);
+                        }
+                        if (binding != null && skippedCount > 0 && isAdded()) {
+                            Snackbar.make(
+                                    binding.getRoot(),
+                                    getString(R.string.media_images_partial_skipped, count, skippedCount),
+                                    Snackbar.LENGTH_LONG
+                            ).show();
                         }
                     });
                 }
@@ -1200,9 +1295,22 @@ public class ChatDetailFragment extends Fragment {
 
         if (!isGroup && latestChat != null && latestChat.isSecureMode()) {
             binding.layoutChatHeaderSubtitle.setVisibility(View.VISIBLE);
-            binding.dotChatHeaderStatus.setVisibility(View.GONE);
-            binding.viewChatHeaderOnlineDot.setVisibility(View.GONE);
-            binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_badge);
+            boolean isOnline = canShowPeerPresence && latestPeerPresence != null && latestPeerPresence.isOnline();
+            binding.dotChatHeaderStatus.setVisibility(isOnline ? View.VISIBLE : View.GONE);
+            binding.viewChatHeaderOnlineDot.setVisibility(isOnline ? View.VISIBLE : View.GONE);
+            if (isOnline) {
+                binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_online_badge);
+            } else if (canShowPeerPresence && latestPeerPresence != null && isAdded()) {
+                String pText = PresenceUiFormatter.formatPresenceText(requireContext(), latestPeerPresence);
+                if (!TextUtils.isEmpty(pText)) {
+                    binding.tvChatHeaderSubtitle.setText(
+                            getString(R.string.chat_detail_secure_badge) + " · " + pText);
+                } else {
+                    binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_badge);
+                }
+            } else {
+                binding.tvChatHeaderSubtitle.setText(R.string.chat_detail_secure_badge);
+            }
             return;
         }
         if (isGroup) {
@@ -1293,10 +1401,14 @@ public class ChatDetailFragment extends Fragment {
         boolean canForward = MessageActionPolicy.canForward(
                 message.getType(), message.getStatus(), message.getContent(),
                 message.getMediaUrl(), message.getFileSize(), message.isRecalled(), allowCopyAndForward);
+        boolean canRecall = viewModel != null && MessageActionPolicy.canRecall(
+                message.getSenderId(), viewModel.getCurrentUserId(),
+                message.getType(), message.getStatus(), message.isRecalled(),
+                message.getTimestamp(), System.currentTimeMillis());
         boolean canPin = isGroup && GroupRbacPolicy.canPinMessages(latestUserRole);
         boolean canDelete = isGroup && GroupRbacPolicy.canDeleteViolatingMessage(latestUserRole);
 
-        if (!canReply && !canCopy && !canForward && !canPin && !canDelete) {
+        if (!canReply && !canCopy && !canForward && !canRecall && !canPin && !canDelete) {
             return;
         }
 
@@ -1327,10 +1439,15 @@ public class ChatDetailFragment extends Fragment {
                     popup.dismiss();
                     openForwardBottomSheet(message);
                 });
+        bindActionRow(popupView.findViewById(R.id.rowRecall), R.drawable.ic_delete_outline,
+                getString(R.string.msg_action_recall), true, canRecall, () -> {
+                    popup.dismiss();
+                    confirmRecallMessage(message);
+                });
 
         boolean hasModeration = canPin || canDelete;
         popupView.findViewById(R.id.dividerModeration).setVisibility(
-                hasModeration && (canReply || canCopy || canForward) ? View.VISIBLE : View.GONE);
+                hasModeration && (canReply || canCopy || canForward || canRecall) ? View.VISIBLE : View.GONE);
 
         boolean alreadyPinned = isMessagePinned(message.getMessageId());
         bindActionRow(popupView.findViewById(R.id.rowPin), R.drawable.ic_pin,
@@ -1423,6 +1540,14 @@ public class ChatDetailFragment extends Fragment {
         if (!isAdded()) {
             return;
         }
+        if ("TEXT".equals(message.getType())
+                && message.getContent() != null
+                && message.getContent().length() > com.prosumerchat.app.domain.InputSanitizer.MAX_MESSAGE_LENGTH) {
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.msg_forward_too_long, Snackbar.LENGTH_SHORT).show();
+            }
+            return;
+        }
         boolean isVi = Locale.getDefault().getLanguage().startsWith("vi");
         String preview = MessageActionPolicy.buildReplyPreview(
                 message.getType(), message.getContent(), message.getFileName(), isVi);
@@ -1475,6 +1600,47 @@ public class ChatDetailFragment extends Fragment {
                 }
             }
         });
+    }
+
+    private void confirmRecallMessage(@NonNull MessageEntity message) {
+        if (!isAdded() || viewModel == null) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.msg_recall_confirm_title)
+                .setMessage(R.string.msg_recall_confirm_message)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.msg_action_recall, (d, w) -> {
+                    if (isAdded()) {
+                        VoicePlayerManager voicePlayer = VoicePlayerManager.getInstance(requireContext());
+                        if (message.getMessageId().equals(voicePlayer.getActiveMessageId())) {
+                            voicePlayer.stopAndRelease();
+                        }
+                    }
+                    viewModel.recallMessage(message.getMessageId(), new com.prosumerchat.app.data.repository.ChatRepository.RecallCallback() {
+                        @Override
+                        public void onSynced() {
+                            if (binding != null && isAdded()) {
+                                Snackbar.make(binding.getRoot(), R.string.msg_recalled, Snackbar.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        @Override
+                        public void onPendingOffline() {
+                            if (binding != null && isAdded()) {
+                                Snackbar.make(binding.getRoot(), R.string.msg_recall_pending_offline, Snackbar.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        @Override
+                        public void onError(@NonNull Exception error) {
+                            if (binding != null && isAdded()) {
+                                Snackbar.make(binding.getRoot(), R.string.msg_recall_failed, Snackbar.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+                })
+                .show();
     }
 
     private void confirmDeleteViolatingMessage(@NonNull MessageEntity message) {
@@ -1630,7 +1796,7 @@ public class ChatDetailFragment extends Fragment {
             @Override
             public void onAmplitude(int normalizedPercent, long elapsedMs) {
                 if (binding != null) {
-                    binding.includeInputBar.etMessageInput.setHint(
+                    binding.includeInputBar.tvRecordingStatus.setText(
                             getString(R.string.chat_voice_recording, WaveformCodec.formatDuration(elapsedMs)));
                 }
             }
@@ -1644,10 +1810,19 @@ public class ChatDetailFragment extends Fragment {
             }
         });
         if (started) {
-            binding.includeInputBar.btnMic.setImageResource(R.drawable.ic_arrow_upward);
-            binding.includeInputBar.etMessageInput.setEnabled(false);
-            binding.includeInputBar.etMessageInput.setHint(getString(R.string.chat_voice_recording, "0:00"));
+            binding.includeInputBar.layoutComposerRow.setVisibility(View.GONE);
+            binding.includeInputBar.scrollQuickReplies.setVisibility(View.GONE);
+            binding.includeInputBar.layoutRecordingBar.setVisibility(View.VISIBLE);
+            binding.includeInputBar.tvRecordingStatus.setText(getString(R.string.chat_voice_recording, "0:00"));
+            recordingBackCallback.setEnabled(true);
         }
+    }
+
+    private void cancelVoiceRecording() {
+        if (voiceRecorder != null) {
+            voiceRecorder.cancelRecording();
+        }
+        resetVoiceRecordingUi();
     }
 
     private void stopAndSendVoiceRecording() {
@@ -1665,12 +1840,16 @@ public class ChatDetailFragment extends Fragment {
     }
 
     private void resetVoiceRecordingUi() {
+        recordingBackCallback.setEnabled(false);
         if (binding == null) {
             return;
         }
+        binding.includeInputBar.layoutRecordingBar.setVisibility(View.GONE);
+        binding.includeInputBar.layoutComposerRow.setVisibility(View.VISIBLE);
         binding.includeInputBar.btnMic.setImageResource(R.drawable.ic_mic);
         binding.includeInputBar.etMessageInput.setEnabled(true);
         binding.includeInputBar.etMessageInput.setHint(R.string.chat_input_hint_short);
+        updateQuickRepliesVisibility();
     }
 
     private void refreshDirectCallEligibility(@NonNull ChatEntity chat) {
@@ -1738,6 +1917,12 @@ public class ChatDetailFragment extends Fragment {
         if (!isAdded() || latestChat == null || viewModel == null || TextUtils.isEmpty(chatId)) {
             return;
         }
+        if (!isNetworkConnected(requireContext())) {
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.call_error_no_network, Snackbar.LENGTH_SHORT).show();
+            }
+            return;
+        }
         String myUid = viewModel.getCurrentUserId();
         String peerUid = viewModel.getDirectPeerUid();
         if (TextUtils.isEmpty(myUid) || TextUtils.isEmpty(peerUid)) {
@@ -1756,6 +1941,16 @@ public class ChatDetailFragment extends Fragment {
                 : (!TextUtils.isEmpty(chatTitle) ? chatTitle : peerUid);
         String peerAvatar = latestChat.getAvatarUrl();
 
+        CallSession activeCall = CallService.getCurrentSession();
+        if (activeCall != null) {
+            if (peerUid.equals(activeCall.getPeerUid(myUid))) {
+                startActivity(InCallActivity.createResumeIntent(requireContext()));
+            } else if (binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.call_error_busy_other_call, Snackbar.LENGTH_SHORT).show();
+            }
+            return;
+        }
+
         CallSession session = CallSignalingRepository.getInstance().createOutgoingSession(
                 chatId,
                 myUid,
@@ -1767,17 +1962,50 @@ public class ChatDetailFragment extends Fragment {
                 callType
         );
         boolean isSecure = latestChat.isSecureMode();
-        CallService.startOutgoing(requireContext(), session, isSecure);
+        if (!CallService.startOutgoing(requireContext(), session, isSecure)) {
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.call_error_busy_other_call, Snackbar.LENGTH_SHORT).show();
+            }
+            return;
+        }
         startActivity(InCallActivity.createOutgoingIntent(requireContext(), session, isSecure));
+    }
+
+    private void refreshTimeSensitiveUi() {
+        if (binding == null || messageAdapter == null) {
+            return;
+        }
+        int count = messageAdapter.getItemCount();
+        if (count > 0) {
+            messageAdapter.notifyItemRangeChanged(0, count);
+        }
+        binding.rvMessages.invalidateItemDecorations();
+    }
+
+    private static boolean isNetworkConnected(@NonNull Context context) {
+        android.net.ConnectivityManager cm =
+                (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) {
+            return false;
+        }
+        android.net.Network network = cm.getActiveNetwork();
+        if (network == null) {
+            return false;
+        }
+        android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        recordingBackCallback.setEnabled(false);
         if (voiceRecorder != null) {
             voiceRecorder.cancelRecording(); // rời màn khi đang ghi → xoá file tạm
         }
-        VoicePlayerManager.getInstance(requireContext()).stopAndRelease();
+        VoicePlayerManager voicePlayer = VoicePlayerManager.getInstance(requireContext());
+        voicePlayer.setListener(null);
+        voicePlayer.stopAndRelease();
         dismissActivePopups();
         if (messageAdapter != null) {
             messageAdapter.unregisterAdapterDataObserver(scrollToBottomObserver);

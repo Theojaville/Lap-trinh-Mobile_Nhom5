@@ -57,8 +57,11 @@ public interface MessageDao {
             + "ORDER BY timestamp ASC")
     List<MessageEntity> getUnseenIncomingMessagesSync(String chatId, String currentUserId);
 
-    @Query("UPDATE messages SET isRecalled = 1 WHERE messageId = :messageId")
+    @Query("UPDATE messages SET isRecalled = 1, content = '' WHERE messageId = :messageId")
     void markRecalled(String messageId);
+
+    @Query("UPDATE messages SET replyToPreview = :recalledPreview WHERE chatId = :chatId AND replyToMessageId = :messageId")
+    void updateReplyPreviewForRecalledMessage(String chatId, String messageId, String recalledPreview);
 
     @Query("SELECT COUNT(*) FROM messages WHERE mediaId = :mediaId AND isRecalled = 0")
     int countActiveReferencesByMediaId(String mediaId);
@@ -74,7 +77,7 @@ public interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE chatId = :chatId AND isRecalled = 0 "
             + "AND type != 'CALL' "
-            + "AND content LIKE '%' || :query || '%' ORDER BY timestamp DESC")
+            + "AND content LIKE '%' || :query || '%' ESCAPE '\\' ORDER BY timestamp DESC")
     List<MessageEntity> searchMessagesInChatSync(String chatId, String query);
 
     @Query("UPDATE messages SET localCachePath = :localCachePath WHERE messageId = :messageId")
@@ -197,25 +200,34 @@ public interface MessageDao {
                 if (statusRank(existing.getStatus()) > statusRank(remote.getStatus())) {
                     remote.setStatus(existing.getStatus());
                 }
-                if ((remote.getLocalCachePath() == null || remote.getLocalCachePath().isEmpty())
-                        && existing.getLocalCachePath() != null
-                        && !existing.getLocalCachePath().isEmpty()) {
-                    remote.setLocalCachePath(existing.getLocalCachePath());
-                }
-                if ((remote.getThumbnailBase64() == null || remote.getThumbnailBase64().isEmpty())
-                        && existing.getThumbnailBase64() != null
-                        && !existing.getThumbnailBase64().isEmpty()) {
-                    remote.setThumbnailBase64(existing.getThumbnailBase64());
-                }
-                if ((remote.getMediaId() == null || remote.getMediaId().isEmpty())
-                        && existing.getMediaId() != null
-                        && !existing.getMediaId().isEmpty()) {
-                    remote.setMediaId(existing.getMediaId());
-                }
-                if ((remote.getMediaUrl() == null || remote.getMediaUrl().isEmpty())
-                        && existing.getMediaUrl() != null
-                        && !existing.getMediaUrl().isEmpty()) {
-                    remote.setMediaUrl(existing.getMediaUrl());
+                if (existing.isRecalled() || remote.isRecalled()) {
+                    remote.setRecalled(true);
+                    remote.setContent("");
+                    remote.setLocalCachePath(null);
+                    remote.setThumbnailBase64(null);
+                    remote.setMediaUrl(null);
+                    remote.setMediaId(null);
+                } else {
+                    if ((remote.getLocalCachePath() == null || remote.getLocalCachePath().isEmpty())
+                            && existing.getLocalCachePath() != null
+                            && !existing.getLocalCachePath().isEmpty()) {
+                        remote.setLocalCachePath(existing.getLocalCachePath());
+                    }
+                    if ((remote.getThumbnailBase64() == null || remote.getThumbnailBase64().isEmpty())
+                            && existing.getThumbnailBase64() != null
+                            && !existing.getThumbnailBase64().isEmpty()) {
+                        remote.setThumbnailBase64(existing.getThumbnailBase64());
+                    }
+                    if ((remote.getMediaId() == null || remote.getMediaId().isEmpty())
+                            && existing.getMediaId() != null
+                            && !existing.getMediaId().isEmpty()) {
+                        remote.setMediaId(existing.getMediaId());
+                    }
+                    if ((remote.getMediaUrl() == null || remote.getMediaUrl().isEmpty())
+                            && existing.getMediaUrl() != null
+                            && !existing.getMediaUrl().isEmpty()) {
+                        remote.setMediaUrl(existing.getMediaUrl());
+                    }
                 }
                 if ((remote.getFileName() == null || remote.getFileName().isEmpty())
                         && existing.getFileName() != null

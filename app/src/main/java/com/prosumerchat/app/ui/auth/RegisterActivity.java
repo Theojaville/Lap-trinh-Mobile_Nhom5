@@ -102,7 +102,7 @@ public class RegisterActivity extends AppCompatActivity {
 
         String displayName = text(mBinding.etDisplayName);
         String username    = text(mBinding.etUsername);
-        String email       = text(mBinding.etEmail);
+        String email       = text(mBinding.etEmail).toLowerCase(java.util.Locale.ROOT);
         String phone       = text(mBinding.etPhone);
         String password    = mBinding.etPassword.getText() != null
                 ? mBinding.etPassword.getText().toString() : "";

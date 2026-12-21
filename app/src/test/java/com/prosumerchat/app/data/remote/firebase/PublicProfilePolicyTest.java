@@ -125,4 +125,55 @@ public class PublicProfilePolicyTest {
         assertNull(PublicProfilePolicy.extractDirectChatPeerUid("grp_1234567890abcdef", "uid_a"));
         assertNull(PublicProfilePolicy.extractDirectChatPeerUid("saved_uid_a", "uid_a"));
     }
+
+    @Test
+    public void resolveDirectPeerIdentity_prioritizesPeerUserDocClearsStaleAvatarAndRespectsPrivacy() {
+        // /users/{peerUid} là nguồn chân lý; nếu avatar rỗng thì xóa ảnh cũ từ friend/memberProfile
+        PublicProfilePolicy.ResolvedDirectIdentity cleared = PublicProfilePolicy.resolveDirectPeerIdentity(
+                null,
+                "Peer Name",
+                "",
+                "EVERYONE",
+                "Old Friend Name",
+                "https://stale-friend-avatar.jpg",
+                "Old Member Name",
+                "https://stale-member-avatar.jpg",
+                true,
+                "uid_a_uid_b"
+        );
+        assertEquals("Peer Name", cleared.title);
+        assertNull(cleared.avatarUrl);
+
+        // Tôn trọng biệt danh cục bộ và quyền riêng tư avatarVisibility = FRIENDS
+        PublicProfilePolicy.ResolvedDirectIdentity hiddenAvatar = PublicProfilePolicy.resolveDirectPeerIdentity(
+                "Biệt danh",
+                "Peer Name",
+                "https://peer-avatar.jpg",
+                "FRIENDS",
+                null,
+                null,
+                null,
+                null,
+                false,
+                "uid_a_uid_b"
+        );
+        assertEquals("Biệt danh", hiddenAvatar.title);
+        assertNull(hiddenAvatar.avatarUrl);
+
+        // Khi là bạn bè + avatarVisibility = FRIENDS -> giữ avatar
+        PublicProfilePolicy.ResolvedDirectIdentity allowed = PublicProfilePolicy.resolveDirectPeerIdentity(
+                null,
+                "Peer Name",
+                "https://peer-avatar.jpg",
+                "FRIENDS",
+                null,
+                null,
+                null,
+                null,
+                true,
+                "uid_a_uid_b"
+        );
+        assertEquals("Peer Name", allowed.title);
+        assertEquals("https://peer-avatar.jpg", allowed.avatarUrl);
+    }
 }

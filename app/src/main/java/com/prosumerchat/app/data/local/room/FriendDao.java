@@ -54,6 +54,10 @@ public interface FriendDao {
     @Query("UPDATE friends SET status = :newStatus, updated_at = :updatedAt WHERE friendship_id = :friendshipId")
     int updateFriendshipStatus(String friendshipId, String newStatus, long updatedAt);
 
+    @Query("UPDATE friends SET friend_display_name = :displayName, friend_avatar_url = :avatarUrl "
+            + "WHERE current_user_id = :currentUid AND friend_user_id = :peerUid")
+    int updatePeerProfile(String currentUid, String peerUid, String displayName, @androidx.annotation.Nullable String avatarUrl);
+
     /**
      * Xóa bản ghi theo khóa chính friendshipId (ví dụ khi hủy kết bạn hoặc từ chối lời mời).
      */
@@ -119,8 +123,8 @@ public interface FriendDao {
     @Query("SELECT * FROM friends "
             + "WHERE current_user_id = :currentUserId "
             + "AND status = 'ACCEPTED' "
-            + "AND (friend_display_name LIKE '%' || :keyword || '%' COLLATE NOCASE "
-            + "     OR friend_email LIKE '%' || :keyword || '%' COLLATE NOCASE) "
+            + "AND (friend_display_name LIKE '%' || :keyword || '%' ESCAPE '\\' COLLATE NOCASE "
+            + "     OR friend_email LIKE '%' || :keyword || '%' ESCAPE '\\' COLLATE NOCASE) "
             + "ORDER BY friend_display_name COLLATE NOCASE ASC")
     LiveData<List<FriendEntity>> searchAcceptedFriends(String currentUserId, String keyword);
 
