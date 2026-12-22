@@ -65,7 +65,7 @@ import java.util.concurrent.TimeUnit;
 public class ChatRepository implements MessageRepository {
 
     private static final String TAG = "ChatRepository";
-    private static final int PAGE_SIZE = 30;
+    private static final int PAGE_SIZE = 100;
     private static final String COLLECTION_CHATS = "chats";
     private static final String SUBCOLLECTION_MESSAGES = "messages";
 
