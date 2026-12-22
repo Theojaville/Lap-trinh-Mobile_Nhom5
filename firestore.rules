@@ -388,6 +388,7 @@ service cloud.firestore {
         // FR-04.02: canSendToChat(chatId) chặn MEMBER gửi tin khi nhóm bật isAnnouncementOnly == true.
         allow create: if isChatMember(chatId)
           && canSendToChat(chatId)
+          && !isAnyBlockedPair(chatId, request.auth.uid)
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.chatId == chatId
           && request.resource.data.get('clientTempId', messageId) == messageId
@@ -419,6 +420,7 @@ service cloud.firestore {
               request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['status', 'deliveredTo', 'seenBy', 'reactions'])
               && request.resource.data.get('status', 'SENT') in ['SENT', 'DELIVERED', 'SEEN']
+              && (request.resource.data.get('type', 'TEXT') != 'TEXT' || request.resource.data.content.size() <= 5000)
             )
             || (
               resource.data.senderId == request.auth.uid

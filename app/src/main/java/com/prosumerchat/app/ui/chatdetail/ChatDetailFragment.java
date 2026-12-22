@@ -516,6 +516,7 @@ public class ChatDetailFragment extends Fragment {
         }
         final String targetChatId = chatId;
         AppExecutors.getInstance().diskIO().execute(() -> {
+            String escapedQuery = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
             List<MessageEntity> results = AppDatabase.getInstance(requireContext().getApplicationContext())
                     .messageDao()
                     .searchMessagesInChatSync(targetChatId, com.prosumerchat.app.util.SqlSanitizer.sanitizeLikeQuery(query));
