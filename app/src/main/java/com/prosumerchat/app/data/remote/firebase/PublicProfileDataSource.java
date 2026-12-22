@@ -270,6 +270,118 @@ public class PublicProfileDataSource {
                 .addOnFailureListener(callback::onError);
     }
 
+    public static final class UserSnapshotInfo {
+        @NonNull
+        public final String uid;
+        @Nullable
+        public final String displayName;
+        @Nullable
+        public final String avatarUrl;
+        @NonNull
+        public final String lastSeenPrivacy;
+        @NonNull
+        public final String avatarVisibility;
+
+        public UserSnapshotInfo(@NonNull String uid,
+                                @Nullable String displayName,
+                                @Nullable String avatarUrl,
+                                @NonNull String lastSeenPrivacy,
+                                @NonNull String avatarVisibility) {
+            this.uid = uid;
+            this.displayName = displayName;
+            this.avatarUrl = avatarUrl;
+            this.lastSeenPrivacy = lastSeenPrivacy;
+            this.avatarVisibility = avatarVisibility;
+        }
+    }
+
+    @Nullable
+    public ListenerRegistration listenUserInfo(
+            @NonNull String uid,
+            @NonNull FriendDataSource.ResultCallback<UserSnapshotInfo> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        if (db == null || uid.trim().isEmpty()) {
+            callback.onSuccess(new UserSnapshotInfo(uid, null, null,
+                    PublicProfileModel.PRIVACY_EVERYONE, PublicProfileModel.PRIVACY_EVERYONE));
+            return null;
+        }
+        return db.collection(FriendshipMapper.COLLECTION_USERS)
+                .document(uid.trim())
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null) {
+                        callback.onError(error);
+                        return;
+                    }
+                    callback.onSuccess(extractUserSnapshotInfo(uid.trim(), snapshot));
+                });
+    }
+
+    public void fetchUsersInfo(
+            @NonNull Collection<String> uids,
+            @NonNull FriendDataSource.ResultCallback<Map<String, UserSnapshotInfo>> callback
+    ) {
+        FirebaseFirestore db = getFirestoreOrNull();
+        List<String> uniqueUids = new ArrayList<>();
+        for (String uid : uids) {
+            if (uid != null && !uid.trim().isEmpty() && !uniqueUids.contains(uid.trim())) {
+                uniqueUids.add(uid.trim());
+            }
+        }
+        if (db == null || uniqueUids.isEmpty()) {
+            callback.onSuccess(new HashMap<>());
+            return;
+        }
+
+        List<Task<QuerySnapshot>> batchTasks = new ArrayList<>();
+        for (int i = 0; i < uniqueUids.size(); i += 10) {
+            List<String> chunk = uniqueUids.subList(i, Math.min(i + 10, uniqueUids.size()));
+            batchTasks.add(
+                    db.collection(FriendshipMapper.COLLECTION_USERS)
+                            .whereIn(FieldPath.documentId(), chunk)
+                            .get()
+            );
+        }
+
+        Tasks.whenAllComplete(batchTasks)
+                .addOnCompleteListener(all -> {
+                    Map<String, UserSnapshotInfo> result = new HashMap<>();
+                    for (Task<QuerySnapshot> task : batchTasks) {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            for (DocumentSnapshot doc : task.getResult().getDocuments()) {
+                                result.put(doc.getId(), extractUserSnapshotInfo(doc.getId(), doc));
+                            }
+                        }
+                    }
+                    callback.onSuccess(result);
+                });
+    }
+
+    @NonNull
+    private UserSnapshotInfo extractUserSnapshotInfo(@NonNull String uid, @Nullable DocumentSnapshot doc) {
+        if (doc == null || !doc.exists()) {
+            return new UserSnapshotInfo(uid, null, null,
+                    PublicProfileModel.PRIVACY_EVERYONE, PublicProfileModel.PRIVACY_EVERYONE);
+        }
+        String name = doc.getString(FriendshipMapper.FIELD_DISPLAY_NAME);
+        String avatar = doc.getString(FriendshipMapper.FIELD_AVATAR_URL);
+        String lastSeen = PublicProfileModel.PRIVACY_EVERYONE;
+        String avatarVis = PublicProfileModel.PRIVACY_EVERYONE;
+        Object rawPrivacy = doc.get(FIELD_PRIVACY);
+        if (rawPrivacy instanceof Map) {
+            Map<?, ?> privMap = (Map<?, ?>) rawPrivacy;
+            lastSeen = PublicProfilePolicy.extractLastSeenPrivacy(privMap);
+            avatarVis = PublicProfilePolicy.extractAvatarPrivacy(privMap);
+        }
+        return new UserSnapshotInfo(
+                uid,
+                name != null && !name.trim().isEmpty() ? name.trim() : null,
+                avatar != null && !avatar.trim().isEmpty() ? avatar.trim() : null,
+                lastSeen,
+                avatarVis
+        );
+    }
+
     /**
      * Lắng nghe realtime trường privacy.lastSeen / privacy.lastSeenVisibility tại /users/{uid}.
      */

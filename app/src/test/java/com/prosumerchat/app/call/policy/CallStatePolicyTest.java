@@ -81,11 +81,40 @@ public class CallStatePolicyTest {
 
     @Test
     public void timingAndDurationHelpers() {
+        assertEquals(20_000L, CallStatePolicy.RECONNECT_TIMEOUT_MS);
         assertFalse(CallStatePolicy.isRingTimedOut(1_000L, 30_999L));
         assertTrue(CallStatePolicy.isRingTimedOut(1_000L, 31_000L));
         assertTrue(CallStatePolicy.isIncomingCallFresh(10_000L, 45_000L));
+        // Máy nhận đồng hồ chậm hơn server vẫn phải đổ chuông
+        assertTrue(CallStatePolicy.isIncomingCallFresh(100_000L, 40_000L));
         assertFalse(CallStatePolicy.isIncomingCallFresh(10_000L, 45_001L));
+        assertEquals(105_000L, CallStatePolicy.estimateServerNowMs(100_000L, 5_000L));
         assertEquals(0L, CallStatePolicy.computeDurationSeconds(0L, 10_000L));
         assertEquals(192L, CallStatePolicy.computeDurationSeconds(10_000L, 202_500L));
+    }
+
+    @Test
+    public void callFixPlan_duplicateGuardTokenRetryAndHeartbeatRules() {
+        assertEquals(CallStatePolicy.BusyAction.PROCEED, CallStatePolicy.resolveStartAction(null, "c1"));
+        assertEquals(CallStatePolicy.BusyAction.IGNORE_SAME_CALL, CallStatePolicy.resolveStartAction("c1", "c1"));
+        assertEquals(CallStatePolicy.BusyAction.REJECT_OTHER_CALL, CallStatePolicy.resolveStartAction("c1", "c2"));
+
+        assertTrue(CallStatePolicy.shouldRetryTokenHttp(500, 0));
+        assertTrue(CallStatePolicy.shouldRetryTokenHttp(429, 1));
+        assertFalse(CallStatePolicy.shouldRetryTokenHttp(500, 2));
+        assertFalse(CallStatePolicy.shouldRetryTokenHttp(403, 0));
+        assertFalse(CallStatePolicy.shouldRetryTokenHttp(404, 0));
+        assertTrue(CallStatePolicy.shouldRefreshFirebaseTokenOnHttp(401, false));
+        assertFalse(CallStatePolicy.shouldRefreshFirebaseTokenOnHttp(401, true));
+
+        // Heartbeat 2.9s vs 3.1s & 2 cờ mất mạng
+        assertFalse(CallStatePolicy.isHeartbeatTimedOut(false, false, 1_000L, 10_000L));
+        assertFalse(CallStatePolicy.isHeartbeatTimedOut(true, true, 1_000L, 10_000L));
+        assertFalse(CallStatePolicy.isHeartbeatTimedOut(true, false, 1_000L, 3_900L));
+        assertTrue(CallStatePolicy.isHeartbeatTimedOut(true, false, 1_000L, 4_100L));
+
+        assertFalse(CallStatePolicy.isAnyDisconnectFlagActive(false, false));
+        assertTrue(CallStatePolicy.isAnyDisconnectFlagActive(true, false));
+        assertTrue(CallStatePolicy.isAnyDisconnectFlagActive(false, true));
     }
 }

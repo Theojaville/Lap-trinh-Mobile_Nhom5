@@ -102,6 +102,15 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     @NonNull
     private final Set<String> selectedChatIds = new HashSet<>();
 
+    private final android.content.BroadcastReceiver timeChangeReceiver = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, android.content.Intent intent) {
+            if (adapter != null) {
+                adapter.notifyDataSetChanged();
+            }
+        }
+    };
+
     @Override
     public void onAttach(@NonNull Context context) {
         super.onAttach(context);
@@ -1367,6 +1376,13 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     @Override
     public void onStart() {
         super.onStart();
+        android.content.IntentFilter filter = new android.content.IntentFilter();
+        filter.addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(android.content.Intent.ACTION_TIME_CHANGED);
+        requireContext().registerReceiver(timeChangeReceiver, filter);
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
         if (viewModel != null) {
             viewModel.startPresenceObservation();
             viewModel.startTagSync();
@@ -1384,6 +1400,10 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     @Override
     public void onStop() {
         super.onStop();
+        try {
+            requireContext().unregisterReceiver(timeChangeReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
         dismissRowMenuPopup();
         if (viewModel != null) {
             viewModel.stopPresenceObservation();

@@ -32,6 +32,7 @@ public class ChatEntity {
     private boolean isPinned;
     private boolean isMuted;
     private long mutedUntil;
+    private String muteSchedule;
     private boolean isArchived;
     private boolean isWorkTab;
     private boolean isSecureMode;

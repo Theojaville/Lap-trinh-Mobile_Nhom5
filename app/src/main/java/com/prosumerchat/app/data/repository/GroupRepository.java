@@ -221,25 +221,9 @@ public class GroupRepository {
             @NonNull FriendDataSource.ResultCallback<String> callback
     ) {
         ioExecutor.execute(() -> {
-            try (InputStream is = appContext.getContentResolver().openInputStream(imageUri)) {
-                if (is == null) {
-                    callback.onError(new IllegalStateException("Cannot open selected image"));
-                    return;
-                }
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inSampleSize = 2;
-                Bitmap decoded = BitmapFactory.decodeStream(is, null, opts);
-                if (decoded == null) {
-                    callback.onError(new IllegalStateException("Cannot decode selected image"));
-                    return;
-                }
-                int size = Math.min(decoded.getWidth(), decoded.getHeight());
-                int x = (decoded.getWidth() - size) / 2;
-                int y = (decoded.getHeight() - size) / 2;
-                Bitmap square = Bitmap.createBitmap(decoded, x, y, size, size);
-                if (square != decoded) {
-                    decoded.recycle();
-                }
+            try {
+                Bitmap square = com.prosumerchat.app.media.image.ImageCompressor
+                        .decodeAndCropSquareAvatar(appContext, imageUri);
 
                 avatarUploadManager.uploadCroppedAvatar(folderKey, square, new AvatarUploadManager.AvatarUploadCallback() {
                     @Override

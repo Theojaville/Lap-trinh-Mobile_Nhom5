@@ -11,8 +11,19 @@ import com.prosumerchat.app.call.model.CallStatus;
 public final class CallStatePolicy {
 
     public static final long RING_TIMEOUT_MS = 30_000L;
-    public static final long RECONNECT_TIMEOUT_MS = 15_000L;
+    public static final long RECONNECT_TIMEOUT_MS = 20_000L;
     public static final long INCOMING_FRESHNESS_WINDOW_MS = 35_000L;
+    public static final long ANSWER_CONNECT_TIMEOUT_MS = 20_000L;
+    public static final long HEARTBEAT_INTERVAL_MS = 1_000L;
+    public static final long HEARTBEAT_TIMEOUT_MS = 3_000L;
+    public static final long RECONNECT_BEEP_INTERVAL_MS = 2_000L;
+    public static final int MAX_TOKEN_ATTEMPTS = 3;
+
+    public enum BusyAction {
+        PROCEED,
+        IGNORE_SAME_CALL,
+        REJECT_OTHER_CALL
+    }
 
     private CallStatePolicy() {
     }
@@ -95,12 +106,17 @@ public final class CallStatePolicy {
         return createdAtMs > 0L && (nowMs - createdAtMs) >= RING_TIMEOUT_MS;
     }
 
-    public static boolean isIncomingCallFresh(long createdAtMs, long nowMs) {
+    public static long estimateServerNowMs(long localNowMs, long serverTimeOffsetMs) {
+        return localNowMs + serverTimeOffsetMs;
+    }
+
+    public static boolean isIncomingCallFresh(long createdAtMs, long serverNowMs) {
         if (createdAtMs <= 0L) {
             return true;
         }
-        long ageMs = nowMs - createdAtMs;
-        return ageMs >= -5_000L && ageMs <= INCOMING_FRESHNESS_WINDOW_MS;
+        long ageMs = serverNowMs - createdAtMs;
+        // Không loại cuộc gọi chỉ vì đồng hồ máy nhận lệch chậm (ageMs < 0)
+        return ageMs <= INCOMING_FRESHNESS_WINDOW_MS;
     }
 
     public static long computeDurationSeconds(long answeredAtMs, long endedAtMs) {
@@ -108,6 +124,45 @@ public final class CallStatePolicy {
             return 0L;
         }
         return (endedAtMs - answeredAtMs) / 1000L;
+    }
+
+    public static BusyAction resolveStartAction(@Nullable String activeCallId, @Nullable String incomingCallId) {
+        if (isBlank(activeCallId)) {
+            return BusyAction.PROCEED;
+        }
+        if (activeCallId.equals(incomingCallId)) {
+            return BusyAction.IGNORE_SAME_CALL;
+        }
+        return BusyAction.REJECT_OTHER_CALL;
+    }
+
+    public static boolean shouldRetryTokenHttp(int httpCode, int attemptIndex) {
+        if (attemptIndex >= MAX_TOKEN_ATTEMPTS - 1) {
+            return false;
+        }
+        return httpCode == 408 || httpCode == 429 || (httpCode >= 500 && httpCode < 600);
+    }
+
+    public static boolean shouldRefreshFirebaseTokenOnHttp(int httpCode, boolean alreadyRefreshed) {
+        return httpCode == 401 && !alreadyRefreshed;
+    }
+
+    public static long tokenRetryDelayMs(int attemptIndex) {
+        return attemptIndex == 0 ? 500L : 1_500L;
+    }
+
+    public static boolean isHeartbeatTimedOut(boolean hasReceivedHeartbeat,
+                                              boolean localNetworkDown,
+                                              long lastHeartbeatRxMs,
+                                              long nowMs) {
+        if (!hasReceivedHeartbeat || localNetworkDown || lastHeartbeatRxMs <= 0L) {
+            return false;
+        }
+        return (nowMs - lastHeartbeatRxMs) > HEARTBEAT_TIMEOUT_MS;
+    }
+
+    public static boolean isAnyDisconnectFlagActive(boolean localDisconnected, boolean remoteDisconnected) {
+        return localDisconnected || remoteDisconnected;
     }
 
     private static boolean isBlank(@Nullable String value) {

@@ -550,7 +550,7 @@
     <!-- ── Giữ từ nhánh máy này (feat/dev-b/full-code) khi gộp test-2 ── -->
     <string name="notification_channel_messages">New messages</string>
     <string name="notification_secure_body">🔒 You have a new message</string>
-    <string name="chat_voice_recording">Recording %1$s • Tap mic to send</string>
+    <string name="chat_voice_recording">Recording… %1$s</string>
     <string name="chat_voice_too_short">Message too short (under 1 second)</string>
     <string name="chat_voice_message">Voice message</string>
     <string name="chat_voice_permission_denied">Microphone permission is required to record</string>
@@ -666,4 +666,31 @@
     <string name="secure_chat_overlay_title">Protected conversation</string>
     <string name="secure_chat_overlay_subtitle">Tap to authenticate and unlock this conversation</string>
     <string name="secure_chat_no_device_lock_warning">Set up a device screen lock to protect secure chats</string>
+    <!-- Call Fixes & Security/UX Hardening -->
+    <string name="call_error_no_network">No internet connection to place a call</string>
+    <string name="call_error_firestore_permission">Call permissions are not updated in Firestore Rules</string>
+    <string name="call_error_token_server">Unable to reach the call token server</string>
+    <string name="call_error_agora_auth">Invalid Agora App ID or RTC token configuration</string>
+    <string name="notif_calls_enable_title">Incoming call notifications</string>
+    <string name="notif_calls_enable_desc">Ring for voice and video calls even when message notifications are off</string>
+    <string name="notif_fullscreen_title">Allow full-screen incoming calls</string>
+    <string name="notif_fullscreen_desc">Tap to grant full-screen intent permission on lock screen (Android 14+)</string>
+    <string name="msg_char_limit_reached">Reached the 4,000-character limit</string>
+    <string name="msg_forward_too_long">Message exceeds 4,000 characters and cannot be forwarded</string>
+    <string name="call_answered_elsewhere">Answered on another device</string>
+    <string name="call_error_busy_other_call">You are already in another call</string>
+    <string name="call_state_reconnecting_countdown">Reconnecting… %1$d</string>
+    <string name="media_images_partial_skipped">Sent %1$d photos, skipped %2$d invalid</string>
+    <string name="voice_playback_error">Unable to play voice message</string>
+    <string name="msg_action_recall">Unsend</string>
+    <string name="msg_recall_confirm_title">Unsend message</string>
+    <string name="msg_recall_confirm_message">Unsend this message for everyone?</string>
+    <string name="msg_recall_pending_offline">Will unsend when back online</string>
+    <string name="msg_recall_failed">Unable to unsend message</string>
+    <string name="chat_detail_secure_online_badge">Secure · Online</string>
+    <string name="privacy_last_seen_title">Active status</string>
+    <string name="privacy_option_everyone">Everyone</string>
+    <string name="privacy_option_friends">Friends</string>
+    <string name="privacy_option_nobody">Nobody</string>
+    <string name="privacy_last_seen_nobody_note">If you choose Nobody, you also will not see others\' active status</string>
 </resources>

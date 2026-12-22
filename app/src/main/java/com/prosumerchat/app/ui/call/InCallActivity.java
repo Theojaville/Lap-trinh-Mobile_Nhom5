@@ -46,6 +46,8 @@ public class InCallActivity extends AppCompatActivity {
     private static final String MODE_RESUME = "RESUME";
     private static final String EXTRA_SESSION = "extra_session";
     private static final String EXTRA_IS_SECURE = "extra_is_secure";
+    private static final String STATE_EXPECTED_CALL_ID = "state_expected_call_id";
+    private static final long SERVICE_WAIT_TIMEOUT_MS = 5_000L;
 
     private ActivityInCallBinding binding;
     private String myUid = "";
@@ -57,6 +59,28 @@ public class InCallActivity extends AppCompatActivity {
     private int boundRemoteUid = 0;
     private boolean localBound = false;
     private boolean finishingWithBanner = false;
+    private boolean restoredFromSystem = false;
+    private boolean waitingForPermissions = false;
+    private boolean waitingServiceStart = false;
+    private boolean hadRemoteVideo = false;
+    private boolean answerDispatched = false;
+    @Nullable
+    private CallSession pendingReadyToAnswerSession;
+    private boolean pendingReadyToAnswerSecure = false;
+    @Nullable
+    private String expectedCallId;
+    @Nullable
+    private String launchMode;
+
+    private final Runnable delayedFinishRunnable = this::finish;
+    private final Runnable serviceStartTimeoutRunnable = () -> {
+        if (!finishingWithBanner && !waitingForPermissions && !isFinishing()) {
+            finishingWithBanner = true;
+            binding.tvCallStatus.setText(R.string.call_state_failed);
+            binding.tvVideoStatus.setText(R.string.call_state_failed);
+            mainHandler.postDelayed(delayedFinishRunnable, 1200L);
+        }
+    };
 
     @Nullable
     private CallSession pendingAnswerSession;
@@ -64,6 +88,7 @@ public class InCallActivity extends AppCompatActivity {
 
     private final ActivityResultLauncher<String[]> answerPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                waitingForPermissions = false;
                 if (pendingAnswerSession == null) {
                     return;
                 }
@@ -79,7 +104,12 @@ public class InCallActivity extends AppCompatActivity {
                     Toast.makeText(this, R.string.call_permission_camera_fallback_voice, Toast.LENGTH_SHORT).show();
                     pendingAnswerSession.setType(CallType.VOICE);
                 }
-                CallService.answerIncoming(this, pendingAnswerSession, pendingAnswerSecure);
+                waitingServiceStart = true;
+                scheduleServiceStartTimeout();
+                if (!CallService.answerIncoming(this, pendingAnswerSession, pendingAnswerSecure)) {
+                    Toast.makeText(this, R.string.call_error_busy_other_call, Toast.LENGTH_SHORT).show();
+                    finish();
+                }
                 pendingAnswerSession = null;
             });
 
@@ -118,11 +148,19 @@ public class InCallActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        configureLockScreenFlags();
         binding = ActivityInCallBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         myUid = user != null ? user.getUid() : "";
+
+        restoredFromSystem = savedInstanceState != null;
+        localBound = false;
+        boundRemoteUid = 0;
+        if (savedInstanceState != null) {
+            expectedCallId = savedInstanceState.getString(STATE_EXPECTED_CALL_ID);
+        }
 
         setupControls();
         setupDraggablePip();
@@ -133,10 +171,52 @@ public class InCallActivity extends AppCompatActivity {
         }
     }
 
+    private void configureLockScreenFlags() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                            | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            );
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingReadyToAnswerSession != null && !answerDispatched) {
+            answerDispatched = true;
+            CallSession s = pendingReadyToAnswerSession;
+            boolean sec = pendingReadyToAnswerSecure;
+            pendingReadyToAnswerSession = null;
+            waitingServiceStart = true;
+            scheduleServiceStartTimeout();
+            if (!CallService.answerIncoming(this, s, sec)) {
+                Toast.makeText(this, R.string.call_error_busy_other_call, Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (expectedCallId != null) {
+            outState.putString(STATE_EXPECTED_CALL_ID, expectedCallId);
+        }
+    }
+
     @Override
     protected void onNewIntent(@NonNull Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        restoredFromSystem = false;
+        finishingWithBanner = false;
+        hadRemoteVideo = false;
+        mainHandler.removeCallbacks(delayedFinishRunnable);
+        mainHandler.removeCallbacks(serviceStartTimeoutRunnable);
         handleLaunchIntent(intent);
     }
 
@@ -144,24 +224,61 @@ public class InCallActivity extends AppCompatActivity {
         if (intent == null) {
             return;
         }
-        String mode = intent.getStringExtra(EXTRA_MODE);
-        if (MODE_ANSWER.equals(mode)) {
+        if ((intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            launchMode = MODE_RESUME;
+            CallSession active = CallService.getCurrentSession();
+            if (active == null) {
+                finish();
+                return;
+            }
+            expectedCallId = active.getCallId();
+            waitingServiceStart = false;
+            return;
+        }
+
+        launchMode = intent.getStringExtra(EXTRA_MODE);
+        if (MODE_ANSWER.equals(launchMode)) {
             CallSession s = (CallSession) intent.getSerializableExtra(EXTRA_SESSION);
             boolean secure = intent.getBooleanExtra(EXTRA_IS_SECURE, false);
             if (s == null) {
                 finish();
                 return;
             }
+            expectedCallId = s.getCallId();
+            CallSession active = CallService.getCurrentSession();
+            if (active != null && active.getCallId().equals(s.getCallId())) {
+                launchMode = MODE_RESUME;
+                waitingServiceStart = false;
+                return;
+            }
             if (secure) {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             }
             ensurePermissionsAndAnswer(s, secure);
-        } else if (MODE_OUTGOING.equals(mode)) {
+        } else if (MODE_OUTGOING.equals(launchMode)) {
+            CallSession s = (CallSession) intent.getSerializableExtra(EXTRA_SESSION);
+            expectedCallId = s != null ? s.getCallId() : null;
+            CallSession active = CallService.getCurrentSession();
+            if (active != null && expectedCallId != null && active.getCallId().equals(expectedCallId)) {
+                launchMode = MODE_RESUME;
+                waitingServiceStart = false;
+                return;
+            }
             boolean secure = intent.getBooleanExtra(EXTRA_IS_SECURE, false);
             if (secure) {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             }
+            waitingServiceStart = true;
+            scheduleServiceStartTimeout();
+        } else {
+            expectedCallId = null;
+            waitingServiceStart = false;
         }
+    }
+
+    private void scheduleServiceStartTimeout() {
+        mainHandler.removeCallbacks(serviceStartTimeoutRunnable);
+        mainHandler.postDelayed(serviceStartTimeoutRunnable, SERVICE_WAIT_TIMEOUT_MS);
     }
 
     private void ensurePermissionsAndAnswer(@NonNull CallSession s, boolean secure) {
@@ -175,8 +292,11 @@ public class InCallActivity extends AppCompatActivity {
             needed.add(Manifest.permission.CAMERA);
         }
         if (needed.isEmpty()) {
-            CallService.answerIncoming(this, s, secure);
+            pendingReadyToAnswerSession = s;
+            pendingReadyToAnswerSecure = secure;
+            answerDispatched = false;
         } else {
+            waitingForPermissions = true;
             pendingAnswerSession = s;
             pendingAnswerSecure = secure;
             answerPermissionLauncher.launch(needed.toArray(new String[0]));
@@ -231,16 +351,35 @@ public class InCallActivity extends AppCompatActivity {
             if (state == null) {
                 return;
             }
+            if (state.session != null
+                    && expectedCallId != null
+                    && !expectedCallId.equals(state.session.getCallId())) {
+                return;
+            }
             if (state.isSecureChat) {
                 getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             }
             if (!state.active) {
-                if (state.terminalBannerText != null && !finishingWithBanner) {
+                if (state.session != null && state.terminalBannerText != null && !finishingWithBanner) {
+                    waitingServiceStart = false;
+                    mainHandler.removeCallbacks(serviceStartTimeoutRunnable);
                     finishingWithBanner = true;
                     binding.tvCallStatus.setText(state.terminalBannerText);
                     binding.tvVideoStatus.setText(state.terminalBannerText);
-                    mainHandler.postDelayed(this::finish, 1200L);
-                } else if (!finishingWithBanner && pendingAnswerSession == null) {
+                    mainHandler.postDelayed(delayedFinishRunnable, 1200L);
+                    return;
+                }
+                if (state.session == null) {
+                    boolean canWaitForService = !restoredFromSystem
+                            && (MODE_OUTGOING.equals(launchMode) || MODE_ANSWER.equals(launchMode))
+                            && (waitingForPermissions || waitingServiceStart);
+                    if (canWaitForService) {
+                        return;
+                    }
+                    if (!finishingWithBanner) {
+                        finish();
+                    }
+                } else if (!finishingWithBanner && !waitingForPermissions) {
                     finish();
                 }
                 return;
@@ -248,6 +387,8 @@ public class InCallActivity extends AppCompatActivity {
             if (state.session == null) {
                 return;
             }
+            waitingServiceStart = false;
+            mainHandler.removeCallbacks(serviceStartTimeoutRunnable);
             renderActiveState(state);
         });
     }
@@ -276,7 +417,7 @@ public class InCallActivity extends AppCompatActivity {
         if (state.pausedByGsm) {
             statusText = getString(R.string.call_state_paused_gsm);
         } else if (state.reconnecting) {
-            statusText = getString(R.string.call_state_reconnecting);
+            statusText = getString(R.string.call_state_reconnecting_countdown, state.reconnectRemainingSeconds);
         } else if (CallStatus.ACCEPTED.equals(session.getStatus())) {
             statusText = CallMessageCodec.formatDurationClock(state.elapsedSeconds);
         } else if (session.isCaller(myUid)) {
@@ -295,9 +436,16 @@ public class InCallActivity extends AppCompatActivity {
         binding.btnToggleCamera.setAlpha(state.localVideoEnabled ? 1.0f : 0.55f);
         binding.layoutBtnSwitchCamera.setVisibility(state.localVideoEnabled ? View.VISIBLE : View.GONE);
 
-        // Video vs Voice layout
-        if (state.remoteVideoActive) {
+        // Video vs Voice layout: giữ khung hình cuối nếu đang mất mạng chờ kết nối lại (reconnecting)
+        if (state.remoteVideoExplicitlyMuted) {
+            hadRemoteVideo = false;
+        } else if (state.remoteVideoActive) {
+            hadRemoteVideo = true;
+        }
+        boolean showRemoteVideo = state.remoteVideoActive || (state.reconnecting && hadRemoteVideo);
+        if (showRemoteVideo) {
             binding.containerRemoteVideo.setVisibility(View.VISIBLE);
+            binding.containerRemoteVideo.setAlpha(state.reconnecting ? 0.55f : 1.0f);
             binding.layoutVideoTopOverlay.setVisibility(View.VISIBLE);
             binding.layoutVoiceCenter.setVisibility(View.GONE);
             ensureRemoteSurface(session.getRemoteAgoraUid(myUid));
@@ -325,8 +473,7 @@ public class InCallActivity extends AppCompatActivity {
             localBound = false;
         }
         if (!localBound) {
-            CallService.bindLocalVideo(localSurfaceView);
-            localBound = true;
+            localBound = CallService.bindLocalVideo(localSurfaceView);
         }
     }
 
@@ -338,8 +485,9 @@ public class InCallActivity extends AppCompatActivity {
             boundRemoteUid = 0;
         }
         if (boundRemoteUid != remoteUid) {
-            CallService.bindRemoteVideo(remoteSurfaceView, remoteUid);
-            boundRemoteUid = remoteUid;
+            if (CallService.bindRemoteVideo(remoteSurfaceView, remoteUid)) {
+                boundRemoteUid = remoteUid;
+            }
         }
     }
 

@@ -79,6 +79,7 @@ public class ProfileActivity extends AppCompatActivity {
     private ActivityProfileBinding binding;
     private AvatarUploadManager avatarUploadManager;
     private SecurePreferencesManager securePrefs;
+    private boolean loggingOut = false;
 
     @Nullable
     private String currentUid;
@@ -370,23 +371,9 @@ public class ProfileActivity extends AppCompatActivity {
         }
         binding.progressProfile.setVisibility(View.VISIBLE);
         AppExecutors.getInstance().networkIO().execute(() -> {
-            try (InputStream is = getContentResolver().openInputStream(uri)) {
-                if (is == null) {
-                    throw new IllegalStateException("Cannot open selected image");
-                }
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inSampleSize = 2;
-                Bitmap decoded = BitmapFactory.decodeStream(is, null, opts);
-                if (decoded == null) {
-                    throw new IllegalStateException("Cannot decode image");
-                }
-                int size = Math.min(decoded.getWidth(), decoded.getHeight());
-                int x = (decoded.getWidth() - size) / 2;
-                int y = (decoded.getHeight() - size) / 2;
-                Bitmap square = Bitmap.createBitmap(decoded, x, y, size, size);
-                if (square != decoded) {
-                    decoded.recycle();
-                }
+            try {
+                Bitmap square = com.prosumerchat.app.media.image.ImageCompressor
+                        .decodeAndCropSquareAvatar(this, uri);
 
                 avatarUploadManager.uploadCroppedAvatar(user.getUid(), square, new AvatarUploadManager.AvatarUploadCallback() {
                     @Override
@@ -534,6 +521,10 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void performLogout() {
+        if (loggingOut) {
+            return;
+        }
+        loggingOut = true;
         SessionManager.getInstance(this).stopListening();
         TypingIndicatorManager.getInstance().clearAllActiveTyping();
 
@@ -548,20 +539,23 @@ public class ProfileActivity extends AppCompatActivity {
                     .delete();
         }
 
-        FirebaseAuth.getInstance().signOut();
-        securePrefs.clearSession();
-        securePrefs.clearSessionState();
+        PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+            FirebaseAuth.getInstance().signOut();
+            securePrefs.clearSession();
+            securePrefs.clearSessionState();
+            com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
 
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            try {
-                AppDatabase.getInstance(getApplicationContext()).clearAllTables();
-            } catch (Exception ignored) {
-            }
-            AppExecutors.getInstance().mainThread().execute(() -> {
-                Intent intent = new Intent(this, LoginActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                startActivity(intent);
-                finish();
+            AppExecutors.getInstance().diskIO().execute(() -> {
+                try {
+                    AppDatabase.getInstance(getApplicationContext()).clearAllTables();
+                } catch (Exception ignored) {
+                }
+                AppExecutors.getInstance().mainThread().execute(() -> {
+                    Intent intent = new Intent(this, LoginActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    startActivity(intent);
+                    finish();
+                });
             });
         });
     }

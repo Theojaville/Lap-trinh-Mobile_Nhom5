@@ -145,27 +145,30 @@ public class SessionManager {
      * 5. Điều hướng về LoginActivity trên Main Thread.
      */
     private void handleRevoke() {
+        SessionRevokedCallback cb = mCallback;
         stopListening();
         com.prosumerchat.app.call.IncomingCallListener.getInstance().stop();
 
-        // signOut trên Main Thread (FirebaseAuth.signOut() là an toàn)
-        FirebaseAuth.getInstance().signOut();
+        com.prosumerchat.app.data.repository.PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+            // signOut trên Main Thread (FirebaseAuth.signOut() là an toàn)
+            FirebaseAuth.getInstance().signOut();
 
-        // Xóa sessionId local
-        boolean clearData = mPrefs.getClearDataOnLogout();
-        mPrefs.clearSession();
+            // Xóa sessionId local
+            boolean clearData = mPrefs.getClearDataOnLogout();
+            mPrefs.clearSession();
+            AppLockManager.getInstance().clearSessionLocks();
 
-        if (clearData) {
-            mExecutors.diskIO().execute(() ->
-                    AppDatabase.getInstance(mAppContext).clearAllTables());
-        }
-
-        // Gọi callback trên Main Thread
-        mExecutors.mainThread().execute(() -> {
-            SessionRevokedCallback cb = mCallback;
-            if (cb != null) {
-                cb.onSessionRevoked();
+            if (clearData) {
+                mExecutors.diskIO().execute(() ->
+                        AppDatabase.getInstance(mAppContext).clearAllTables());
             }
+
+            // Gọi callback trên Main Thread
+            mExecutors.mainThread().execute(() -> {
+                if (cb != null) {
+                    cb.onSessionRevoked();
+                }
+            });
         });
     }
 

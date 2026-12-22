@@ -1,5 +1,7 @@
 package com.prosumerchat.app.data.remote.firebase;
 
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -14,6 +16,7 @@ import com.google.firebase.database.ValueEventListener;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * PresenceDataSource — Tầng Firebase Realtime Database quản lý trạng thái Online / Last seen
@@ -37,6 +40,17 @@ public class PresenceDataSource {
     @Nullable
     private FirebaseDatabase database;
     private boolean warnedUnavailable = false;
+    private static final long OFFLINE_FLUSH_TIMEOUT_MS = 800L;
+    private long presenceGeneration = 0L;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private synchronized long nextGeneration() {
+        return ++presenceGeneration;
+    }
+
+    private synchronized boolean isCurrentGeneration(long gen) {
+        return presenceGeneration == gen;
+    }
 
     public PresenceDataSource() {
         // Khởi tạo lazy an toàn qua getDatabaseOrNull()
@@ -62,12 +76,17 @@ public class PresenceDataSource {
         return database;
     }
 
-    /**
-     * Gắn listener vào {@code .info/connected} để tự động đăng ký {@code onDisconnect()}
-     * trước khi ghi trạng thái Online vào {@code /presence/{uid}}.
-     */
+    public interface PresenceErrorListener {
+        void onError(@NonNull String reason);
+    }
+
     @Nullable
     public Registration bindLocalPresence(@NonNull String uid) {
+        return bindLocalPresence(uid, null);
+    }
+
+    @Nullable
+    public Registration bindLocalPresence(@NonNull String uid, @Nullable PresenceErrorListener errorListener) {
         FirebaseDatabase db = getDatabaseOrNull();
         if (db == null) {
             return null;
@@ -85,6 +104,7 @@ public class PresenceDataSource {
                 }
 
                 // Đăng ký onDisconnect TRƯỚC khi set online để tránh race condition khi rớt mạng đột ngột
+                long gen = nextGeneration();
                 Map<String, Object> offlinePayload =
                         PresenceTypingPolicy.buildOfflinePayload(ServerValue.TIMESTAMP);
                 Map<String, Object> onlinePayload =
@@ -92,13 +112,31 @@ public class PresenceDataSource {
 
                 userPresenceRef.onDisconnect()
                         .setValue(offlinePayload)
-                        .addOnSuccessListener(unused -> userPresenceRef.setValue(onlinePayload))
-                        .addOnFailureListener(e -> Log.w(TAG, "Không thể đăng ký onDisconnect presence", e));
+                        .addOnSuccessListener(unused -> {
+                            if (isCurrentGeneration(gen)) {
+                                userPresenceRef.setValue(onlinePayload)
+                                        .addOnFailureListener(e -> {
+                                            Log.w(TAG, "Không thể ghi trạng thái online", e);
+                                            if (errorListener != null) {
+                                                errorListener.onError(e.getMessage() != null ? e.getMessage() : "write_failed");
+                                            }
+                                        });
+                            }
+                        })
+                        .addOnFailureListener(e -> {
+                            Log.w(TAG, "Không thể đăng ký onDisconnect presence", e);
+                            if (errorListener != null) {
+                                errorListener.onError(e.getMessage() != null ? e.getMessage() : "ondisconnect_failed");
+                            }
+                        });
             }
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
                 Log.w(TAG, "Presence .info/connected listener bị hủy: " + error.getMessage());
+                if (errorListener != null) {
+                    errorListener.onError(error.getMessage());
+                }
             }
         };
 
@@ -106,18 +144,74 @@ public class PresenceDataSource {
         return () -> connectedRef.removeEventListener(connectedListener);
     }
 
-    /**
-     * Chủ động đánh dấu người dùng chuyển sang Offline (khi app vào nền hoặc đăng xuất).
-     */
-    public void setOffline(@NonNull String uid) {
+    public void writeOnlineNow(@NonNull String uid, @Nullable PresenceErrorListener errorListener) {
         FirebaseDatabase db = getDatabaseOrNull();
         if (db == null) {
             return;
         }
+        long gen = nextGeneration();
         DatabaseReference userPresenceRef = db.getReference(PresenceTypingPolicy.PATH_PRESENCE).child(uid);
-        userPresenceRef.onDisconnect().cancel();
+        Map<String, Object> offlinePayload = PresenceTypingPolicy.buildOfflinePayload(ServerValue.TIMESTAMP);
+        Map<String, Object> onlinePayload = PresenceTypingPolicy.buildOnlinePayload(ServerValue.TIMESTAMP);
+        userPresenceRef.onDisconnect()
+                .setValue(offlinePayload)
+                .addOnSuccessListener(unused -> {
+                    if (isCurrentGeneration(gen)) {
+                        userPresenceRef.setValue(onlinePayload)
+                                .addOnFailureListener(e -> {
+                                    Log.w(TAG, "writeOnlineNow failed", e);
+                                    if (errorListener != null) {
+                                        errorListener.onError(e.getMessage() != null ? e.getMessage() : "write_failed");
+                                    }
+                                });
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    Log.w(TAG, "writeOnlineNow onDisconnect failed", e);
+                    if (errorListener != null) {
+                        errorListener.onError(e.getMessage() != null ? e.getMessage() : "ondisconnect_failed");
+                    }
+                });
+    }
+
+    /**
+     * Chủ động đánh dấu người dùng chuyển sang Offline (khi app vào nền hoặc đăng xuất).
+     */
+    public void setOffline(@NonNull String uid) {
+        setOffline(uid, null);
+    }
+
+    public void setOffline(@NonNull String uid, @Nullable Runnable onComplete) {
+        FirebaseDatabase db = getDatabaseOrNull();
+        if (db == null) {
+            if (onComplete != null) {
+                mainHandler.post(onComplete);
+            }
+            return;
+        }
+        long gen = nextGeneration();
+        AtomicBoolean finished = new AtomicBoolean(false);
+        Runnable finishOnce = () -> {
+            if (finished.compareAndSet(false, true) && onComplete != null) {
+                onComplete.run();
+            }
+        };
+        if (onComplete != null) {
+            mainHandler.postDelayed(finishOnce, OFFLINE_FLUSH_TIMEOUT_MS);
+        }
+
+        DatabaseReference userPresenceRef = db.getReference(PresenceTypingPolicy.PATH_PRESENCE).child(uid);
         userPresenceRef.setValue(PresenceTypingPolicy.buildOfflinePayload(ServerValue.TIMESTAMP))
-                .addOnFailureListener(e -> Log.w(TAG, "Không thể cập nhật trạng thái offline", e));
+                .addOnSuccessListener(unused -> {
+                    if (isCurrentGeneration(gen)) {
+                        userPresenceRef.onDisconnect().cancel();
+                    }
+                    mainHandler.post(finishOnce);
+                })
+                .addOnFailureListener(e -> {
+                    Log.w(TAG, "Không thể cập nhật trạng thái offline", e);
+                    mainHandler.post(finishOnce);
+                });
     }
 
     /**
@@ -127,6 +221,15 @@ public class PresenceDataSource {
     public Registration observeUserPresence(
             @NonNull String targetUid,
             @NonNull PresenceListener listener
+    ) {
+        return observeUserPresence(targetUid, listener, null);
+    }
+
+    @Nullable
+    public Registration observeUserPresence(
+            @NonNull String targetUid,
+            @NonNull PresenceListener listener,
+            @Nullable PresenceErrorListener errorListener
     ) {
         FirebaseDatabase db = getDatabaseOrNull();
         if (db == null) {
@@ -154,6 +257,9 @@ public class PresenceDataSource {
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
                 Log.w(TAG, "observeUserPresence bị hủy: " + error.getMessage());
+                if (errorListener != null) {
+                    errorListener.onError(error.getMessage());
+                }
             }
         };
 

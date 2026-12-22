@@ -421,21 +421,12 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
         }
 
         private String formatTimestamp(long timestamp) {
-            if (timestamp <= 0L) {
-                return "";
-            }
-            if (DateUtils.isToday(timestamp)) {
-                return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(timestamp));
-            }
-            Calendar yesterday = Calendar.getInstance();
-            yesterday.add(Calendar.DAY_OF_YEAR, -1);
-            Calendar msgCal = Calendar.getInstance();
-            msgCal.setTimeInMillis(timestamp);
-            if (yesterday.get(Calendar.YEAR) == msgCal.get(Calendar.YEAR)
-                    && yesterday.get(Calendar.DAY_OF_YEAR) == msgCal.get(Calendar.DAY_OF_YEAR)) {
-                return "Hôm qua";
-            }
-            return new SimpleDateFormat("dd/MM", Locale.getDefault()).format(new Date(timestamp));
+            return com.prosumerchat.app.util.TimeZoneAwareDateFormatter.formatChatListTimestamp(
+                    timestamp,
+                    System.currentTimeMillis(),
+                    java.util.TimeZone.getDefault(),
+                    Locale.getDefault()
+            );
         }
     }
 }

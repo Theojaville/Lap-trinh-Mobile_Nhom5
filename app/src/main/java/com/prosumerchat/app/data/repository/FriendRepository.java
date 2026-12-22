@@ -201,6 +201,16 @@ public class FriendRepository {
                 FriendDao dao = friendDao;
                 if (dao != null) {
                     ioExecutor.execute(() -> {
+                        for (FriendEntity item : upserts) {
+                            FriendEntity existing = dao.getFriendshipWithUserSync(currentUserId, item.getFriendUserId());
+                            if (existing != null) {
+                                // Không ghi đè avatar/tên mới bằng bản sao cũ từ /friendships
+                                item.setFriendAvatarUrl(existing.getFriendAvatarUrl());
+                                if (existing.getFriendDisplayName() != null && !existing.getFriendDisplayName().trim().isEmpty()) {
+                                    item.setFriendDisplayName(existing.getFriendDisplayName());
+                                }
+                            }
+                        }
                         if (!upserts.isEmpty()) {
                             dao.insertAll(upserts);
                         }
@@ -359,7 +369,8 @@ public class FriendRepository {
                     FriendEntity::getFriendDisplayName, String.CASE_INSENSITIVE_ORDER));
             fallbackSearch.setValue(matches);
         });
-        return observeDaoOrFallback(fallbackSearch, dao -> dao.searchAcceptedFriends(currentUserId, keyword));
+        String escapedKeyword = com.prosumerchat.app.util.SqlSanitizer.sanitizeLikeQuery(keyword);
+        return observeDaoOrFallback(fallbackSearch, dao -> dao.searchAcceptedFriends(currentUserId, escapedKeyword));
     }
 
     /**

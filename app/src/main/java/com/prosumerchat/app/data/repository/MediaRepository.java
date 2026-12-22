@@ -19,6 +19,10 @@ public interface MediaRepository {
     interface EnqueueCallback {
         void onQueued(int count);
 
+        default void onQueued(int count, int skippedCount) {
+            onQueued(count);
+        }
+
         void onRejected(@NonNull String reason);
     }
 

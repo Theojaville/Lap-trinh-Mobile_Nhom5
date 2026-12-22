@@ -99,15 +99,19 @@ public final class MediaRepositoryImpl implements MediaRepository {
                                 @NonNull String senderId,
                                 @NonNull String senderName,
                                 @NonNull String textContent) {
+        String sanitized = InputSanitizer.sanitizeChatMessage(textContent);
+        if (sanitized.isEmpty()) {
+            return;
+        }
         ioExecutor.execute(() -> {
             ensureChatExists(chatId);
             long now = System.currentTimeMillis();
             String msgId = UUID.randomUUID().toString();
 
-            MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, textContent, now, "PENDING");
+            MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, sanitized, now, "PENDING");
 
             OutboxEntity outbox = new OutboxEntity(
-                    msgId, chatId, 0L, "SEND_TEXT", textContent, "PENDING", 0, 0L, 0L
+                    msgId, chatId, 0L, "SEND_TEXT", sanitized, "PENDING", 0, 0L, 0L
             );
 
             messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
@@ -136,42 +140,55 @@ public final class MediaRepositoryImpl implements MediaRepository {
                 ChatEntity chat = ensureChatExists(chatId);
                 boolean pinOffline = chat.isWorkTab();
                 int queuedCount = 0;
+                int skippedCount = 0;
+                String firstError = null;
 
                 for (Uri uri : imageUris) {
-                    ImageCompressor.CompressedImageResult compressed =
-                            ImageCompressor.compressForChat(appContext, uri, isHdMode);
+                    try {
+                        ImageCompressor.CompressedImageResult compressed =
+                                ImageCompressor.compressForChat(appContext, uri, isHdMode);
 
-                    String msgId = UUID.randomUUID().toString();
-                    File cachedFile = cacheManager.storeInCache(
-                            msgId, null, chatId, "IMAGE",
-                            compressed.outputFile, "image.webp", pinOffline
-                    );
+                        String msgId = UUID.randomUUID().toString();
+                        File cachedFile = cacheManager.storeInCache(
+                                msgId, null, chatId, "IMAGE",
+                                compressed.outputFile, "image.webp", pinOffline
+                        );
 
-                    long now = System.currentTimeMillis();
-                    String preview = isHdMode ? "[Ảnh HD]" : "[Hình ảnh]";
+                        long now = System.currentTimeMillis();
+                        String preview = isHdMode ? "[Ảnh HD]" : "[Hình ảnh]";
 
-                    MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, preview, now, "UPLOADING");
-                    msg.setType("IMAGE");
-                    msg.setThumbnailBase64(compressed.thumbnailBase64);
-                    msg.setLocalCachePath(cachedFile.getAbsolutePath());
-                    msg.setFileName(cachedFile.getName());
-                    msg.setFileSize(compressed.fileSize);
-                    msg.setMimeType("image/webp");
+                        MessageEntity msg = new MessageEntity(msgId, chatId, senderId, senderName, preview, now, "UPLOADING");
+                        msg.setType("IMAGE");
+                        msg.setThumbnailBase64(compressed.thumbnailBase64);
+                        msg.setLocalCachePath(cachedFile.getAbsolutePath());
+                        msg.setFileName(cachedFile.getName());
+                        msg.setFileSize(compressed.fileSize);
+                        msg.setMimeType("image/webp");
 
-                    OutboxEntity outbox = new OutboxEntity(
-                            msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
-                    );
-                    outbox.setLocalFilePath(cachedFile.getAbsolutePath());
-                    outbox.setMimeType("image/webp");
-                    outbox.setResourceType(CloudinaryConfig.RESOURCE_IMAGE);
-                    outbox.setHdImage(isHdMode);
+                        OutboxEntity outbox = new OutboxEntity(
+                                msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
+                        );
+                        outbox.setLocalFilePath(cachedFile.getAbsolutePath());
+                        outbox.setMimeType("image/webp");
+                        outbox.setResourceType(CloudinaryConfig.RESOURCE_IMAGE);
+                        outbox.setHdImage(isHdMode);
 
-                    messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
-                    queuedCount++;
+                        messageDao.enqueueOutgoingMessageAtomic(chatDao, outboxDao, msg, outbox);
+                        queuedCount++;
+                    } catch (Exception itemEx) {
+                        skippedCount++;
+                        if (firstError == null) {
+                            firstError = itemEx.getMessage();
+                        }
+                    }
                 }
 
-                OutboxScheduler.enqueueOneTimeSync(appContext);
-                callback.onQueued(queuedCount);
+                if (queuedCount > 0) {
+                    OutboxScheduler.enqueueOneTimeSync(appContext);
+                    callback.onQueued(queuedCount, skippedCount);
+                } else {
+                    callback.onRejected(firstError != null ? firstError : "Không thể xử lý ảnh");
+                }
             } catch (Exception e) {
                 callback.onRejected("Không thể xử lý ảnh: " + e.getMessage());
             }

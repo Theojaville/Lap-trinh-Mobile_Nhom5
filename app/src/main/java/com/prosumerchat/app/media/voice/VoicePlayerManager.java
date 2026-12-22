@@ -8,6 +8,7 @@ import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -28,6 +29,9 @@ public final class VoicePlayerManager {
                                     long positionMs,
                                     long durationMs,
                                     float speed);
+
+        default void onPlayerError(@NonNull String errorMessage) {
+        }
     }
 
     private static volatile VoicePlayerManager instance;
@@ -182,6 +186,16 @@ public final class VoicePlayerManager {
                         mainHandler.removeCallbacks(progressTicker);
                     }
                     notifyListener();
+                }
+
+                @Override
+                public void onPlayerError(@NonNull PlaybackException error) {
+                    mainHandler.removeCallbacks(progressTicker);
+                    activeMessageId = null;
+                    notifyListener();
+                    if (listener != null) {
+                        listener.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
+                    }
                 }
             });
         }

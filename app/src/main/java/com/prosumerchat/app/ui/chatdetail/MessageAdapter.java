@@ -32,11 +32,9 @@ import com.prosumerchat.app.databinding.ItemMessageSentBinding;
 import com.prosumerchat.app.media.cache.MediaCachePolicy;
 import com.prosumerchat.app.media.image.ImageCompressor;
 import com.prosumerchat.app.media.voice.WaveformCodec;
+import com.prosumerchat.app.util.TimeZoneAwareDateFormatter;
 
 import java.io.File;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -68,13 +66,8 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     private static final int VIEW_TYPE_SENT = 1;
     private static final int VIEW_TYPE_RECEIVED = 2;
     private static final String PAYLOAD_GROUP_MODE = "payload_group_mode";
-
-    private static final ThreadLocal<SimpleDateFormat> TIME_FORMAT_TODAY =
-            ThreadLocal.withInitial(() -> new SimpleDateFormat("HH:mm", Locale.getDefault()));
-    private static final ThreadLocal<SimpleDateFormat> TIME_FORMAT_OLDER =
-            ThreadLocal.withInitial(() -> new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()));
-    private static final ThreadLocal<Calendar> CALENDAR_CACHE =
-            ThreadLocal.withInitial(Calendar::getInstance);
+    private static final String PAYLOAD_STATUS_BADGE = "payload_status_badge";
+    private static final String PAYLOAD_VOICE_PLAYBACK = "payload_voice_playback";
 
     private final String currentUserId;
     @Nullable
@@ -86,6 +79,13 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     @Nullable
     private OnReplyQuoteClickListener replyQuoteClickListener;
     private boolean isGroupChat = false;
+    private int latestOutgoingPosition = RecyclerView.NO_POSITION;
+    private int latestSeenPosition = RecyclerView.NO_POSITION;
+    @Nullable
+    private String playingVoiceMessageId;
+    private boolean playingVoiceActive = false;
+    private long playingVoicePositionMs = 0L;
+    private long playingVoiceDurationMs = 0L;
 
     public MessageAdapter(@NonNull String currentUserId,
                           @Nullable OnMessageRetryListener retryListener) {
@@ -104,6 +104,30 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
     public void setOnReplyQuoteClickListener(@Nullable OnReplyQuoteClickListener listener) {
         this.replyQuoteClickListener = listener;
+    }
+
+    public void updateVoicePlaybackState(@Nullable String messageId,
+                                         boolean isPlaying,
+                                         long positionMs,
+                                         long durationMs) {
+        String previousId = this.playingVoiceMessageId;
+        this.playingVoiceMessageId = messageId;
+        this.playingVoiceActive = isPlaying;
+        this.playingVoicePositionMs = Math.max(0L, positionMs);
+        this.playingVoiceDurationMs = Math.max(0L, durationMs);
+
+        if (previousId != null && !previousId.equals(messageId)) {
+            int oldPos = findPositionByMessageId(previousId);
+            if (oldPos >= 0) {
+                notifyItemChanged(oldPos, PAYLOAD_VOICE_PLAYBACK);
+            }
+        }
+        if (messageId != null) {
+            int newPos = findPositionByMessageId(messageId);
+            if (newPos >= 0) {
+                notifyItemChanged(newPos, PAYLOAD_VOICE_PLAYBACK);
+            }
+        }
     }
 
     public int findPositionByMessageId(@NonNull String targetMessageId) {
@@ -125,6 +149,73 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 notifyItemRangeChanged(0, count, PAYLOAD_GROUP_MODE);
             }
         }
+    }
+
+    /**
+     * Tính lại vị trí tin nhắn gửi đi mới nhất và tin đã xem gần nhất (chỉ dùng peek, không tải trang).
+     */
+    public void recomputeOutgoingStatusPositions() {
+        int oldOutgoing = latestOutgoingPosition;
+        int oldSeen = latestSeenPosition;
+        int newOutgoing = RecyclerView.NO_POSITION;
+        int newSeen = RecyclerView.NO_POSITION;
+
+        int count = getItemCount();
+        for (int i = 0; i < count; i++) {
+            MessageEntity msg = peek(i);
+            if (msg == null) {
+                continue;
+            }
+            if (!Objects.equals(msg.getSenderId(), currentUserId)) {
+                continue;
+            }
+            if (!isStatusCandidateMessage(msg.getType(), msg.isRecalled())) {
+                continue;
+            }
+            if (newOutgoing == RecyclerView.NO_POSITION) {
+                newOutgoing = i;
+            }
+            if ("SEEN".equals(msg.getStatus()) && newSeen == RecyclerView.NO_POSITION) {
+                newSeen = i;
+            }
+            if (newOutgoing != RecyclerView.NO_POSITION && newSeen != RecyclerView.NO_POSITION) {
+                break;
+            }
+        }
+
+        latestOutgoingPosition = newOutgoing;
+        latestSeenPosition = newSeen;
+
+        notifyStatusPositionChanged(oldOutgoing, count);
+        notifyStatusPositionChanged(oldSeen, count);
+        notifyStatusPositionChanged(newOutgoing, count);
+        notifyStatusPositionChanged(newSeen, count);
+    }
+
+    private void notifyStatusPositionChanged(int pos, int count) {
+        if (pos >= 0 && pos < count) {
+            notifyItemChanged(pos, PAYLOAD_STATUS_BADGE);
+        }
+    }
+
+    public static boolean isStatusCandidateMessage(@Nullable String type, boolean isRecalled) {
+        return !isRecalled && !"CALL".equals(type);
+    }
+
+    public static boolean shouldShowOutgoingStatus(int position,
+                                                  int latestOutgoingPos,
+                                                  int latestSeenPos,
+                                                  @Nullable String status) {
+        if ("PENDING".equals(status)
+                || "SENDING".equals(status)
+                || "UPLOADING".equals(status)
+                || "FAILED".equals(status)) {
+            return true;
+        }
+        if ("SEEN".equals(status)) {
+            return position == latestOutgoingPos || position == latestSeenPos;
+        }
+        return position == latestOutgoingPos;
     }
 
     private static final DiffUtil.ItemCallback<MessageEntity> DIFF_CALLBACK =
@@ -194,11 +285,31 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder,
                                  int position,
                                  @NonNull List<Object> payloads) {
-        if (!payloads.isEmpty() && payloads.contains(PAYLOAD_GROUP_MODE)) {
+        if (!payloads.isEmpty()) {
             MessageEntity message = getItem(position);
-            if (message != null && holder instanceof ReceivedMessageViewHolder) {
-                ((ReceivedMessageViewHolder) holder).bindSenderName(message, isGroupChat);
-                return;
+            if (message != null) {
+                if (payloads.contains(PAYLOAD_GROUP_MODE) && holder instanceof ReceivedMessageViewHolder) {
+                    ((ReceivedMessageViewHolder) holder).bindSenderName(message, isGroupChat);
+                    return;
+                }
+                if (payloads.contains(PAYLOAD_STATUS_BADGE) && holder instanceof SentMessageViewHolder) {
+                    boolean show = isStatusCandidateMessage(message.getType(), message.isRecalled())
+                            && shouldShowOutgoingStatus(position, latestOutgoingPosition, latestSeenPosition, message.getStatus());
+                    ((SentMessageViewHolder) holder).refreshStatusOnly(message.getStatus(), isVisualMedia(message), show);
+                    return;
+                }
+                if (payloads.contains(PAYLOAD_VOICE_PLAYBACK)) {
+                    boolean isVoicePlaying = playingVoiceActive && Objects.equals(message.getMessageId(), playingVoiceMessageId);
+                    if (holder instanceof SentMessageViewHolder) {
+                        ((SentMessageViewHolder) holder).refreshVoicePlaybackOnly(
+                                message, isVoicePlaying, playingVoicePositionMs, playingVoiceDurationMs);
+                        return;
+                    } else if (holder instanceof ReceivedMessageViewHolder) {
+                        ((ReceivedMessageViewHolder) holder).refreshVoicePlaybackOnly(
+                                message, isVoicePlaying, playingVoicePositionMs, playingVoiceDurationMs);
+                        return;
+                    }
+                }
             }
         }
         onBindViewHolder(holder, position);
@@ -210,10 +321,17 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         if (message == null) {
             return;
         }
+        boolean isVoicePlaying = playingVoiceActive && Objects.equals(message.getMessageId(), playingVoiceMessageId);
         if (holder instanceof SentMessageViewHolder) {
-            ((SentMessageViewHolder) holder).bind(message, retryListener, longClickListener, mediaClickListener, replyQuoteClickListener);
+            boolean showStatus = isStatusCandidateMessage(message.getType(), message.isRecalled())
+                    && shouldShowOutgoingStatus(position, latestOutgoingPosition, latestSeenPosition, message.getStatus());
+            ((SentMessageViewHolder) holder).bind(
+                    message, showStatus, isVoicePlaying, playingVoicePositionMs, playingVoiceDurationMs,
+                    retryListener, longClickListener, mediaClickListener, replyQuoteClickListener);
         } else if (holder instanceof ReceivedMessageViewHolder) {
-            ((ReceivedMessageViewHolder) holder).bind(message, isGroupChat, longClickListener, mediaClickListener, replyQuoteClickListener);
+            ((ReceivedMessageViewHolder) holder).bind(
+                    message, isGroupChat, isVoicePlaying, playingVoicePositionMs, playingVoiceDurationMs,
+                    longClickListener, mediaClickListener, replyQuoteClickListener);
         }
     }
 
@@ -233,7 +351,6 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         private final ColorStateList seenTintList;
         private final ColorStateList mediaSeenTintList;
         private final ColorStateList errorTintList;
-        private final Date reusableDate = new Date();
 
         SentMessageViewHolder(@NonNull ItemMessageSentBinding binding) {
             super(binding.getRoot());
@@ -247,11 +364,15 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         }
 
         void bind(@NonNull MessageEntity message,
+                  boolean showStatus,
+                  boolean isVoicePlaying,
+                  long voicePositionMs,
+                  long voiceDurationMs,
                   @Nullable OnMessageRetryListener retryListener,
                   @Nullable OnMessageLongClickListener longClickListener,
                   @Nullable OnMessageMediaClickListener mediaClickListener,
                   @Nullable OnReplyQuoteClickListener replyQuoteClickListener) {
-            String formattedTime = formatMessageTime(message.getTimestamp(), reusableDate);
+            String formattedTime = TimeZoneAwareDateFormatter.formatMessageTime(message.getTimestamp());
             boolean visualMedia = isVisualMedia(message);
 
             if (visualMedia) {
@@ -261,7 +382,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.tvMediaForwarded.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
                 bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
                 binding.tvMediaTime.setText(formattedTime);
-                bindStatus(binding.ivMediaStatus, message.getStatus(), true);
+                bindStatus(binding.ivMediaStatus, message.getStatus(), true, showStatus);
                 attachInteractions(binding.cardMediaBubble, message, true, retryListener, longClickListener, mediaClickListener);
                 binding.layoutBubble.setOnClickListener(null);
                 binding.layoutBubble.setOnLongClickListener(null);
@@ -280,6 +401,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         true,
+                        isVoicePlaying,
+                        voicePositionMs,
+                        voiceDurationMs,
                         binding.layoutAttachment,
                         binding.ivAttachmentIcon,
                         binding.tvAttachmentName,
@@ -287,10 +411,30 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.tvMessageContent
                 );
                 binding.tvMessageTime.setText(formattedTime);
-                bindStatus(binding.ivMessageStatus, message.getStatus(), false);
+                bindStatus(binding.ivMessageStatus, message.getStatus(), false, showStatus);
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, retryListener, longClickListener, mediaClickListener);
                 binding.cardMediaBubble.setOnClickListener(null);
                 binding.cardMediaBubble.setOnLongClickListener(null);
+            }
+        }
+
+        void refreshStatusOnly(@Nullable String status, boolean visualMedia, boolean showStatus) {
+            if (visualMedia) {
+                bindStatus(binding.ivMediaStatus, status, true, showStatus);
+            } else {
+                bindStatus(binding.ivMessageStatus, status, false, showStatus);
+            }
+        }
+
+        void refreshVoicePlaybackOnly(@NonNull MessageEntity message,
+                                      boolean isVoicePlaying,
+                                      long voicePositionMs,
+                                      long voiceDurationMs) {
+            if ("VOICE".equals(message.getType()) && !message.isRecalled()) {
+                bindVoiceAttachmentUi(
+                        message, true, isVoicePlaying, voicePositionMs, voiceDurationMs,
+                        binding.ivAttachmentIcon, binding.tvAttachmentMeta
+                );
             }
         }
 
@@ -319,7 +463,12 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             }
         }
 
-        private void bindStatus(@NonNull ImageView statusIcon, String status, boolean onMediaScrim) {
+        private void bindStatus(@NonNull ImageView statusIcon, String status, boolean onMediaScrim, boolean showStatus) {
+            if (!showStatus) {
+                statusIcon.setVisibility(View.GONE);
+                return;
+            }
+            statusIcon.setVisibility(View.VISIBLE);
             Context context = binding.getRoot().getContext();
             ColorStateList normalTint = onMediaScrim ? mediaDefaultTintList : defaultTintList;
             ColorStateList readTint = onMediaScrim ? mediaSeenTintList : seenTintList;
@@ -350,7 +499,6 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     static class ReceivedMessageViewHolder extends RecyclerView.ViewHolder {
 
         private final ItemMessageReceivedBinding binding;
-        private final Date reusableDate = new Date();
 
         ReceivedMessageViewHolder(@NonNull ItemMessageReceivedBinding binding) {
             super(binding.getRoot());
@@ -359,11 +507,14 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
         void bind(@NonNull MessageEntity message,
                   boolean isGroupChat,
+                  boolean isVoicePlaying,
+                  long voicePositionMs,
+                  long voiceDurationMs,
                   @Nullable OnMessageLongClickListener longClickListener,
                   @Nullable OnMessageMediaClickListener mediaClickListener,
                   @Nullable OnReplyQuoteClickListener replyQuoteClickListener) {
             bindSenderName(message, isGroupChat);
-            String formattedTime = formatMessageTime(message.getTimestamp(), reusableDate);
+            String formattedTime = TimeZoneAwareDateFormatter.formatMessageTime(message.getTimestamp());
             boolean visualMedia = isVisualMedia(message);
 
             if (visualMedia) {
@@ -391,6 +542,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 boolean isFileAttachment = bindTextOrFileBubble(
                         message,
                         false,
+                        isVoicePlaying,
+                        voicePositionMs,
+                        voiceDurationMs,
                         binding.layoutAttachment,
                         binding.ivAttachmentIcon,
                         binding.tvAttachmentName,
@@ -401,6 +555,18 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, longClickListener, mediaClickListener);
                 binding.cardMediaBubble.setOnClickListener(null);
                 binding.cardMediaBubble.setOnLongClickListener(null);
+            }
+        }
+
+        void refreshVoicePlaybackOnly(@NonNull MessageEntity message,
+                                      boolean isVoicePlaying,
+                                      long voicePositionMs,
+                                      long voiceDurationMs) {
+            if ("VOICE".equals(message.getType()) && !message.isRecalled()) {
+                bindVoiceAttachmentUi(
+                        message, false, isVoicePlaying, voicePositionMs, voiceDurationMs,
+                        binding.ivAttachmentIcon, binding.tvAttachmentMeta
+                );
             }
         }
 
@@ -472,6 +638,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
     private static boolean bindTextOrFileBubble(@NonNull MessageEntity message,
                                                 boolean isOutgoing,
+                                                boolean isVoicePlaying,
+                                                long voicePositionMs,
+                                                long voiceDurationMs,
                                                 @NonNull LinearLayout layoutAttachment,
                                                 @NonNull ImageView ivAttachmentIcon,
                                                 @NonNull TextView tvAttachmentName,
@@ -504,13 +673,11 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         if ("VOICE".equals(type)) {
             layoutAttachment.setVisibility(View.VISIBLE);
             tvContent.setVisibility(View.GONE);
-            ivAttachmentIcon.setImageResource(R.drawable.ic_play);
             tvAttachmentName.setText(R.string.chat_voice_message);
-            String meta = WaveformCodec.formatDuration(message.getVoiceDurationMs());
-            if ("UPLOADING".equals(message.getStatus())) {
-                meta = meta + " • " + ctx.getString(R.string.msg_status_sending);
-            }
-            tvAttachmentMeta.setText(meta);
+            bindVoiceAttachmentUi(
+                    message, isOutgoing, isVoicePlaying, voicePositionMs, voiceDurationMs,
+                    ivAttachmentIcon, tvAttachmentMeta
+            );
             return true;
         }
         if ("FILE".equals(type)) {
@@ -534,6 +701,28 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         tvContent.setVisibility(View.VISIBLE);
         tvContent.setText(message.getContent());
         return false;
+    }
+
+    private static void bindVoiceAttachmentUi(@NonNull MessageEntity message,
+                                              boolean isOutgoing,
+                                              boolean isVoicePlaying,
+                                              long voicePositionMs,
+                                              long voiceDurationMs,
+                                              @NonNull ImageView ivAttachmentIcon,
+                                              @NonNull TextView tvAttachmentMeta) {
+        Context ctx = ivAttachmentIcon.getContext();
+        ivAttachmentIcon.setImageResource(isVoicePlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+        int iconColor = isOutgoing ? Color.WHITE : ContextCompat.getColor(ctx, R.color.otter_accent_blue);
+        ImageViewCompat.setImageTintList(ivAttachmentIcon, ColorStateList.valueOf(iconColor));
+
+        long totalMs = voiceDurationMs > 0L ? voiceDurationMs : message.getVoiceDurationMs();
+        String meta = isVoicePlaying
+                ? WaveformCodec.formatDuration(voicePositionMs) + " / " + WaveformCodec.formatDuration(totalMs)
+                : WaveformCodec.formatDuration(message.getVoiceDurationMs());
+        if ("UPLOADING".equals(message.getStatus())) {
+            meta = meta + " • " + ctx.getString(R.string.msg_status_sending);
+        }
+        tvAttachmentMeta.setText(meta);
     }
 
     private static void bindReplyAndForwardMeta(@NonNull MessageEntity message,
@@ -566,32 +755,5 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             layoutReplyQuote.setVisibility(View.GONE);
             layoutReplyQuote.setOnClickListener(null);
         }
-    }
-
-    private static String formatMessageTime(long timestamp, @NonNull Date reusableDate) {
-        if (timestamp <= 0L) {
-            return "";
-        }
-        reusableDate.setTime(timestamp);
-        if (isTodayFast(timestamp)) {
-            SimpleDateFormat fmt = TIME_FORMAT_TODAY.get();
-            return fmt != null ? fmt.format(reusableDate) : "";
-        }
-        SimpleDateFormat fmt = TIME_FORMAT_OLDER.get();
-        return fmt != null ? fmt.format(reusableDate) : "";
-    }
-
-    private static boolean isTodayFast(long timestamp) {
-        Calendar cal = CALENDAR_CACHE.get();
-        if (cal == null) {
-            return false;
-        }
-        cal.setTimeInMillis(System.currentTimeMillis());
-        int currentYear = cal.get(Calendar.YEAR);
-        int currentDay = cal.get(Calendar.DAY_OF_YEAR);
-
-        cal.setTimeInMillis(timestamp);
-        return cal.get(Calendar.YEAR) == currentYear
-                && cal.get(Calendar.DAY_OF_YEAR) == currentDay;
     }
 }

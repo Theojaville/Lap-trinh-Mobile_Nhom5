@@ -559,7 +559,7 @@
     <!-- ── Giữ từ nhánh máy này (feat/dev-b/full-code) khi gộp test-2 ── -->
     <string name="notification_channel_messages">Tin nhắn mới</string>
     <string name="notification_secure_body">🔒 Bạn có một tin nhắn mới</string>
-    <string name="chat_voice_recording">Đang ghi âm %1$s • Chạm mic để gửi</string>
+    <string name="chat_voice_recording">Đang ghi âm… %1$s</string>
     <string name="chat_voice_too_short">Tin nhắn quá ngắn (dưới 1 giây)</string>
     <string name="chat_voice_message">Tin nhắn thoại</string>
     <string name="chat_voice_permission_denied">Cần quyền micro để ghi âm</string>
@@ -675,4 +675,31 @@
     <string name="secure_chat_overlay_title">Nội dung bảo mật</string>
     <string name="secure_chat_overlay_subtitle">Chạm để xác thực và mở khoá cuộc trò chuyện</string>
     <string name="secure_chat_no_device_lock_warning">Thiết bị chưa cài đặt khoá màn hình để bảo vệ chat mật</string>
+    <!-- Call Fixes & Security/UX Hardening -->
+    <string name="call_error_no_network">Không có kết nối mạng để thực hiện cuộc gọi</string>
+    <string name="call_error_firestore_permission">Chưa cập nhật quyền gọi điện trên Firestore Rules</string>
+    <string name="call_error_token_server">Không kết nối được máy chủ cấp mã cuộc gọi</string>
+    <string name="call_error_agora_auth">Cấu hình Agora App ID hoặc Token không hợp lệ</string>
+    <string name="notif_calls_enable_title">Thông báo cuộc gọi đến</string>
+    <string name="notif_calls_enable_desc">Đổ chuông khi có cuộc gọi thoại hoặc video dù tắt thông báo tin nhắn</string>
+    <string name="notif_fullscreen_title">Cho phép hiển thị cuộc gọi trên màn hình khoá</string>
+    <string name="notif_fullscreen_desc">Chạm để cấp quyền toàn màn hình cho cuộc gọi đến (Android 14+)</string>
+    <string name="msg_char_limit_reached">Đã đạt giới hạn 4.000 ký tự</string>
+    <string name="msg_forward_too_long">Tin nhắn vượt quá 4.000 ký tự, không thể chuyển tiếp</string>
+    <string name="call_answered_elsewhere">Đã trả lời trên thiết bị khác</string>
+    <string name="call_error_busy_other_call">Bạn đang trong cuộc gọi khác</string>
+    <string name="call_state_reconnecting_countdown">Đang kết nối lại… %1$d</string>
+    <string name="media_images_partial_skipped">Đã gửi %1$d ảnh, bỏ qua %2$d ảnh không hợp lệ</string>
+    <string name="voice_playback_error">Không phát được tin nhắn thoại</string>
+    <string name="msg_action_recall">Thu hồi</string>
+    <string name="msg_recall_confirm_title">Thu hồi tin nhắn</string>
+    <string name="msg_recall_confirm_message">Thu hồi tin nhắn này với mọi người?</string>
+    <string name="msg_recall_pending_offline">Sẽ thu hồi khi có mạng</string>
+    <string name="msg_recall_failed">Không thể thu hồi tin nhắn</string>
+    <string name="chat_detail_secure_online_badge">Bảo mật · Đang hoạt động</string>
+    <string name="privacy_last_seen_title">Trạng thái hoạt động</string>
+    <string name="privacy_option_everyone">Mọi người</string>
+    <string name="privacy_option_friends">Bạn bè</string>
+    <string name="privacy_option_nobody">Không ai cả</string>
+    <string name="privacy_last_seen_nobody_note">Khi chọn Không ai cả, bạn cũng sẽ không thấy trạng thái của người khác</string>
 </resources>

@@ -167,7 +167,9 @@
         <activity
             android:name=".ui.call.InCallActivity"
             android:exported="false"
-            android:launchMode="singleTop" />
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <!-- ── Biometric App Lock (Thẻ 3) ──────────────────────────── -->
         <activity

@@ -87,4 +87,23 @@ public class PresenceTypingPolicyTest {
         assertTrue(PresenceTypingPolicy.isTypingEntryActive(true, now - 10_000L, now));
         assertFalse(PresenceTypingPolicy.isTypingEntryActive(true, now - 10_001L, now));
     }
+
+    @Test
+    public void getPresenceRetryDelayMs_returnsBackoffSequenceAndStopsAfterLimit() {
+        assertEquals(2_000L, PresenceTypingPolicy.getPresenceRetryDelayMs(0));
+        assertEquals(5_000L, PresenceTypingPolicy.getPresenceRetryDelayMs(1));
+        assertEquals(15_000L, PresenceTypingPolicy.getPresenceRetryDelayMs(2));
+        assertEquals(-1L, PresenceTypingPolicy.getPresenceRetryDelayMs(3));
+        assertEquals(-1L, PresenceTypingPolicy.getPresenceRetryDelayMs(-1));
+    }
+
+    @Test
+    public void shouldSelfHealOnline_respectsForegroundAndThrottle() {
+        long now = 50_000L;
+        assertFalse(PresenceTypingPolicy.shouldSelfHealOnline(false, true, 0L, now));
+        assertFalse(PresenceTypingPolicy.shouldSelfHealOnline(true, true, 0L, now));
+        assertFalse(PresenceTypingPolicy.shouldSelfHealOnline(true, false, now - 4_999L, now));
+        assertTrue(PresenceTypingPolicy.shouldSelfHealOnline(true, false, now - 5_000L, now));
+        assertTrue(PresenceTypingPolicy.shouldSelfHealOnline(true, false, 0L, now));
+    }
 }

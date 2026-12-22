@@ -1,5 +1,8 @@
 package com.prosumerchat.app.data.repository;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.DefaultLifecycleObserver;
@@ -12,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.prosumerchat.app.data.remote.firebase.PresenceDataSource;
 import com.prosumerchat.app.data.remote.firebase.PresenceModel;
+import com.prosumerchat.app.data.remote.firebase.PresenceTypingPolicy;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -42,11 +46,19 @@ public class PresenceRepository {
     private final Object stateLock = new Object();
     private boolean initialized = false;
     private boolean appInForeground = false;
+    private volatile boolean suppressAuthOffline = false;
 
     @Nullable
     private String activeLocalUid;
     @Nullable
     private PresenceDataSource.Registration localPresenceRegistration;
+    @Nullable
+    private PresenceDataSource.Registration selfPresenceWatcher;
+    private final Handler retryHandler = new Handler(Looper.getMainLooper());
+    private int writeRetryAttempt = 0;
+    private long lastSelfHealMs = 0L;
+    @Nullable
+    private Runnable pendingWriteRetry;
 
     private final Map<String, Set<String>> scopedWatchedUids = new HashMap<>();
     private final Map<String, PresenceDataSource.Registration> watchedRegistrations = new HashMap<>();
@@ -110,11 +122,14 @@ public class PresenceRepository {
                         String oldUid = activeLocalUid;
                         TypingIndicatorManager.getInstance().clearAllActiveTypingForUser(oldUid);
                         unbindLocalRegistrationLocked();
-                        dataSource.setOffline(oldUid);
+                        if (!suppressAuthOffline) {
+                            dataSource.setOffline(oldUid);
+                        }
                         activeLocalUid = null;
                     }
                     if (appInForeground && newUid != null && !newUid.isEmpty()) {
                         bindLocalUserLocked(newUid);
+                        reconcileWatchedRegistrationsLocked();
                     }
                 }
             });
@@ -137,8 +152,28 @@ public class PresenceRepository {
     }
 
     /**
-     * Chủ động chuyển trạng thái hiện tại sang Offline (ví dụ trước khi đăng xuất).
+     * Chủ động chuyển trạng thái hiện tại sang Offline trước khi gọi signOut() (khi auth vẫn còn hiệu lực).
      */
+    public void goOfflineBeforeSignOut(@NonNull Runnable afterOffline) {
+        TypingIndicatorManager.getInstance().clearAllActiveTyping();
+        String uid;
+        synchronized (stateLock) {
+            suppressAuthOffline = true;
+            uid = activeLocalUid != null ? activeLocalUid : getCurrentUserId();
+            unbindLocalRegistrationLocked();
+            activeLocalUid = null;
+        }
+        if (uid != null && !uid.isEmpty()) {
+            dataSource.setOffline(uid, () -> {
+                suppressAuthOffline = false;
+                afterOffline.run();
+            });
+        } else {
+            suppressAuthOffline = false;
+            afterOffline.run();
+        }
+    }
+
     public void goOfflineNow() {
         TypingIndicatorManager.getInstance().clearAllActiveTyping();
         goOfflineInternal();
@@ -161,13 +196,63 @@ public class PresenceRepository {
         }
         unbindLocalRegistrationLocked();
         activeLocalUid = uid;
-        localPresenceRegistration = dataSource.bindLocalPresence(uid);
+        writeRetryAttempt = 0;
+        localPresenceRegistration = dataSource.bindLocalPresence(uid, reason -> scheduleWriteRetry(uid));
+        selfPresenceWatcher = dataSource.observeUserPresence(uid, presence -> {
+            long now = System.currentTimeMillis();
+            boolean shouldHeal;
+            synchronized (stateLock) {
+                shouldHeal = uid.equals(activeLocalUid)
+                        && PresenceTypingPolicy.shouldSelfHealOnline(appInForeground, presence.isOnline(), lastSelfHealMs, now);
+                if (shouldHeal) {
+                    lastSelfHealMs = now;
+                }
+            }
+            if (shouldHeal) {
+                dataSource.writeOnlineNow(uid, reason -> scheduleWriteRetry(uid));
+            }
+        });
+    }
+
+    private void scheduleWriteRetry(@NonNull String uid) {
+        long delayMs;
+        synchronized (stateLock) {
+            if (!appInForeground || !uid.equals(activeLocalUid)) {
+                return;
+            }
+            delayMs = PresenceTypingPolicy.getPresenceRetryDelayMs(writeRetryAttempt);
+            if (delayMs < 0L) {
+                return;
+            }
+            writeRetryAttempt++;
+            if (pendingWriteRetry != null) {
+                retryHandler.removeCallbacks(pendingWriteRetry);
+            }
+            pendingWriteRetry = () -> {
+                synchronized (stateLock) {
+                    if (!appInForeground || !uid.equals(activeLocalUid)) {
+                        return;
+                    }
+                }
+                dataSource.writeOnlineNow(uid, reason -> scheduleWriteRetry(uid));
+            };
+            retryHandler.postDelayed(pendingWriteRetry, delayMs);
+        }
     }
 
     private void unbindLocalRegistrationLocked() {
+        if (pendingWriteRetry != null) {
+            retryHandler.removeCallbacks(pendingWriteRetry);
+            pendingWriteRetry = null;
+        }
+        writeRetryAttempt = 0;
         if (localPresenceRegistration != null) {
             localPresenceRegistration.remove();
             localPresenceRegistration = null;
+        }
+        if (selfPresenceWatcher != null) {
+            selfPresenceWatcher.remove();
+            selfPresenceWatcher = null;
         }
     }
 
@@ -245,22 +330,52 @@ public class PresenceRepository {
             }
         }
 
-        // Gắn listener mới cho các UID chưa được theo dõi
+        // Gắn listener mới cho các UID chưa được theo dõi (kèm retry 2s/5s/15s khi bị onCancelled)
         for (String uid : desired) {
             if (!watchedRegistrations.containsKey(uid)) {
-                PresenceDataSource.Registration reg = dataSource.observeUserPresence(uid, presence -> {
-                    synchronized (stateLock) {
-                        presenceCache.put(presence.getUid(), presence);
-                        presenceMapLiveData.postValue(new HashMap<>(presenceCache));
-                    }
-                });
-                watchedRegistrations.put(uid, reg);
+                attachWatchedUserLocked(uid, 0);
             }
         }
 
         if (changed) {
             presenceMapLiveData.postValue(new HashMap<>(presenceCache));
         }
+    }
+
+    private void attachWatchedUserLocked(@NonNull String uid, int retryAttempt) {
+        PresenceDataSource.Registration old = watchedRegistrations.remove(uid);
+        if (old != null) {
+            old.remove();
+        }
+        PresenceDataSource.Registration reg = dataSource.observeUserPresence(
+                uid,
+                presence -> {
+                    synchronized (stateLock) {
+                        presenceCache.put(presence.getUid(), presence);
+                        presenceMapLiveData.postValue(new HashMap<>(presenceCache));
+                    }
+                },
+                reason -> {
+                    long delay = PresenceTypingPolicy.getPresenceRetryDelayMs(retryAttempt);
+                    if (delay >= 0L) {
+                        retryHandler.postDelayed(() -> {
+                            synchronized (stateLock) {
+                                boolean stillDesired = false;
+                                for (Set<String> s : scopedWatchedUids.values()) {
+                                    if (s.contains(uid)) {
+                                        stillDesired = true;
+                                        break;
+                                    }
+                                }
+                                if (stillDesired) {
+                                    attachWatchedUserLocked(uid, retryAttempt + 1);
+                                }
+                            }
+                        }, delay);
+                    }
+                }
+        );
+        watchedRegistrations.put(uid, reg);
     }
 
     /**
@@ -273,18 +388,39 @@ public class PresenceRepository {
         return new LiveData<PresenceModel>() {
             @Nullable
             private PresenceDataSource.Registration registration;
+            private boolean active = false;
 
             @Override
             protected void onActive() {
                 super.onActive();
-                if (registration == null) {
-                    registration = dataSource.observeUserPresence(targetUid, this::postValue);
+                active = true;
+                attach(0);
+            }
+
+            private void attach(int retryAttempt) {
+                if (!active) {
+                    return;
                 }
+                if (registration != null) {
+                    registration.remove();
+                    registration = null;
+                }
+                registration = dataSource.observeUserPresence(
+                        targetUid,
+                        this::postValue,
+                        reason -> {
+                            long delay = PresenceTypingPolicy.getPresenceRetryDelayMs(retryAttempt);
+                            if (active && delay >= 0L) {
+                                retryHandler.postDelayed(() -> attach(retryAttempt + 1), delay);
+                            }
+                        }
+                );
             }
 
             @Override
             protected void onInactive() {
                 super.onInactive();
+                active = false;
                 if (registration != null) {
                     registration.remove();
                     registration = null;

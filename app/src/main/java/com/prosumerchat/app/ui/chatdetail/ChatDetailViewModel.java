@@ -505,6 +505,15 @@ public class ChatDetailViewModel extends AndroidViewModel {
         messageRepository.forwardMessages(Collections.singletonList(messageId), targetChatId);
     }
 
+    public void recallMessage(@NonNull String messageId,
+                              @Nullable ChatRepository.RecallCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (TextUtils.isEmpty(chatId) || TextUtils.isEmpty(messageId)) {
+            return;
+        }
+        chatRepository.recallMessage(chatId, messageId, callback);
+    }
+
     public interface ForwardTargetsCallback {
         void onLoaded(@NonNull List<ChatEntity> targets);
     }
