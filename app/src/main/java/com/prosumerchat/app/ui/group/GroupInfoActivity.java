@@ -56,13 +56,29 @@ public class GroupInfoActivity extends AppCompatActivity {
     private boolean updatingAnnouncementSwitch = false;
     private boolean updatingSecureSwitch = false;
     private boolean updatingNoForwardSwitch = false;
+    private boolean updatingAdminOnlyTasksSwitch = false;
+
+    private final ActivityResultLauncher<Intent> cropGroupAvatarLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_OK && result.getData() != null && viewModel != null) {
+                            android.net.Uri cropped = result.getData().getParcelableExtra(
+                                    com.prosumerchat.app.ui.avatar.AvatarCropActivity.EXTRA_CROPPED_URI);
+                            if (cropped != null) {
+                                viewModel.updateGroupAvatar(cropped);
+                            }
+                        }
+                    }
+            );
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickGroupAvatarLauncher =
             registerForActivityResult(
                     new ActivityResultContracts.PickVisualMedia(),
                     uri -> {
-                        if (uri != null && viewModel != null) {
-                            viewModel.updateGroupAvatar(uri);
+                        if (uri != null) {
+                            cropGroupAvatarLauncher.launch(
+                                    com.prosumerchat.app.ui.avatar.AvatarCropActivity.createCropIntent(this, uri));
                         }
                     }
             );
@@ -140,6 +156,7 @@ public class GroupInfoActivity extends AppCompatActivity {
         binding.btnSharedMedia.setOnClickListener(v -> startActivity(
                 new Intent(this, SharedMediaActivity.class)
                         .putExtra(SharedMediaActivity.EXTRA_CHAT_ID, chatId)));
+        binding.btnAuditLog.setOnClickListener(v -> startActivity(GroupAuditLogActivity.createIntent(this, chatId)));
         binding.switchAnnouncementMode.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!updatingAnnouncementSwitch && buttonView.isPressed()) {
                 viewModel.setAnnouncementOnly(isChecked);
@@ -156,6 +173,11 @@ public class GroupInfoActivity extends AppCompatActivity {
         binding.switchGroupNoForward.setOnCheckedChangeListener((buttonView, isChecked) -> {
             if (!updatingNoForwardSwitch && buttonView.isPressed()) {
                 viewModel.setGroupNoForward(isChecked);
+            }
+        });
+        binding.switchGroupAdminOnlyTasks.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (!updatingAdminOnlyTasksSwitch && buttonView.isPressed()) {
+                viewModel.setGroupAdminOnlyTasks(isChecked);
             }
         });
         binding.btnLeaveGroup.setOnClickListener(v -> confirmLeaveOrDisband());
@@ -193,6 +215,9 @@ public class GroupInfoActivity extends AppCompatActivity {
             updatingNoForwardSwitch = true;
             binding.switchGroupNoForward.setChecked(chat.isNoForward());
             updatingNoForwardSwitch = false;
+            updatingAdminOnlyTasksSwitch = true;
+            binding.switchGroupAdminOnlyTasks.setChecked(chat.isAdminOnlyTasks());
+            updatingAdminOnlyTasksSwitch = false;
         });
 
         viewModel.getMembers().observe(this, members -> {
@@ -248,6 +273,9 @@ public class GroupInfoActivity extends AppCompatActivity {
         binding.btnAddMembers.setVisibility(
                 GroupRbacPolicy.canAddMembers(currentUserRole) ? View.VISIBLE : View.GONE
         );
+        binding.btnAuditLog.setVisibility(
+                GroupRbacPolicy.canViewAuditLog(currentUserRole) ? View.VISIBLE : View.GONE
+        );
         binding.switchAnnouncementMode.setEnabled(
                 GroupRbacPolicy.canToggleAnnouncementMode(currentUserRole)
         );
@@ -256,6 +284,9 @@ public class GroupInfoActivity extends AppCompatActivity {
         );
         binding.switchGroupNoForward.setEnabled(
                 GroupRbacPolicy.canToggleNoForward(currentUserRole)
+        );
+        binding.switchGroupAdminOnlyTasks.setEnabled(
+                GroupRbacPolicy.canToggleAdminOnlyTasks(currentUserRole)
         );
 
         boolean soleMemberDisband = GroupRbacPolicy.isOwner(currentUserRole) && currentMembers.size() <= 1;

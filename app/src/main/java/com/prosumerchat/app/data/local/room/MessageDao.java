@@ -23,7 +23,9 @@ import java.util.List;
 @Dao
 public interface MessageDao {
 
-    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM messages WHERE chatId = :chatId "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "ORDER BY timestamp ASC")
     LiveData<List<MessageEntity>> getMessagesForChat(String chatId);
 
     /**
@@ -33,10 +35,31 @@ public interface MessageDao {
      * - Tin đã đồng bộ sắp xếp theo timestamp DESC, localSeq DESC.
      */
     @Query("SELECT * FROM messages WHERE chatId = :chatId "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "AND ("
+            + "  albumId IS NULL OR albumId = '' "
+            + "  OR messageId = ("
+            + "    SELECT m2.messageId FROM messages m2 "
+            + "    WHERE m2.chatId = :chatId AND m2.albumId = messages.albumId "
+            + "    AND m2.messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "    ORDER BY m2.isRecalled ASC, m2.albumIndex ASC, m2.timestamp ASC LIMIT 1"
+            + "  )"
+            + ") "
             + "ORDER BY CASE WHEN status IN ('PENDING', 'SENDING', 'UPLOADING', 'FAILED') THEN 0 ELSE 1 END ASC, "
             + "CASE WHEN status IN ('PENDING', 'SENDING', 'UPLOADING', 'FAILED') THEN localSeq ELSE timestamp END DESC, "
             + "localSeq DESC, messageId DESC")
     PagingSource<Integer, MessageEntity> getMessagesPagingSource(String chatId);
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND albumId = :albumId AND isRecalled = 0 "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "ORDER BY albumIndex ASC, timestamp ASC")
+    List<MessageEntity> getVisibleAlbumItemsSync(String chatId, String albumId);
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId "
+            + "AND type != 'TASK_EVENT' "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "ORDER BY timestamp DESC, localSeq DESC LIMIT 1")
+    MessageEntity getLatestVisibleMessageSync(String chatId);
 
     @Query("SELECT MIN(timestamp) FROM messages WHERE chatId = :chatId "
             + "AND status NOT IN ('PENDING', 'SENDING', 'UPLOADING', 'FAILED')")
@@ -60,16 +83,32 @@ public interface MessageDao {
     @Query("UPDATE messages SET isRecalled = 1, content = '' WHERE messageId = :messageId")
     void markRecalled(String messageId);
 
+    @Query("UPDATE messages SET reactionsJson = :reactionsJson WHERE messageId = :messageId")
+    void updateReactions(String messageId, String reactionsJson);
+
+    @Query("UPDATE messages SET content = :content, isEdited = :isEdited WHERE messageId = :messageId AND isRecalled = 0")
+    void updateEditedContent(String messageId, String content, boolean isEdited);
+
     @Query("UPDATE messages SET replyToPreview = :recalledPreview WHERE chatId = :chatId AND replyToMessageId = :messageId")
     void updateReplyPreviewForRecalledMessage(String chatId, String messageId, String recalledPreview);
 
     @Query("SELECT COUNT(*) FROM messages WHERE mediaId = :mediaId AND isRecalled = 0")
     int countActiveReferencesByMediaId(String mediaId);
 
-    @Query("SELECT * FROM messages WHERE chatId = :chatId AND type = :type AND isRecalled = 0 ORDER BY timestamp DESC")
+    @Query("SELECT * FROM messages WHERE chatId = :chatId AND type = :type AND isRecalled = 0 "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
+            + "ORDER BY timestamp DESC")
     LiveData<List<MessageEntity>> observeSharedMediaByType(String chatId, String type);
 
+    /** Thẻ 5: ghim / bỏ ghim tài liệu trong Kho file. */
+    @Query("UPDATE messages SET isDocPinned = :pinned WHERE messageId = :messageId")
+    void updateDocPinned(String messageId, boolean pinned);
+
+    @Query("SELECT COUNT(*) FROM messages WHERE chatId = :chatId AND type = 'FILE' AND isDocPinned = 1 AND isRecalled = 0")
+    int countPinnedDocsSync(String chatId);
+
     @Query("SELECT * FROM messages WHERE chatId = :chatId AND type = 'TEXT' "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
             + "AND (content LIKE '%' || :keyword1 || '%' ESCAPE '\\' "
             + "OR content LIKE '%' || :keyword2 || '%' ESCAPE '\\') "
             + "ORDER BY timestamp DESC")
@@ -77,6 +116,7 @@ public interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE chatId = :chatId AND isRecalled = 0 "
             + "AND type != 'CALL' "
+            + "AND messageId NOT IN (SELECT messageId FROM hidden_messages WHERE chatId = :chatId) "
             + "AND content LIKE '%' || :query || '%' ESCAPE '\\' ORDER BY timestamp DESC")
     List<MessageEntity> searchMessagesInChatSync(String chatId, String query);
 
@@ -246,6 +286,16 @@ public interface MessageDao {
                         && existing.getType() != null
                         && !"TEXT".equals(existing.getType())) {
                     remote.setType(existing.getType());
+                }
+                if ((remote.getAlbumId() == null || remote.getAlbumId().isEmpty())
+                        && existing.getAlbumId() != null && !existing.getAlbumId().isEmpty()) {
+                    remote.setAlbumId(existing.getAlbumId());
+                    remote.setAlbumIndex(existing.getAlbumIndex());
+                    remote.setAlbumCount(existing.getAlbumCount());
+                }
+                if (remote.getMediaWidth() <= 0 && existing.getMediaWidth() > 0) {
+                    remote.setMediaWidth(existing.getMediaWidth());
+                    remote.setMediaHeight(existing.getMediaHeight());
                 }
             }
             insert(remote);

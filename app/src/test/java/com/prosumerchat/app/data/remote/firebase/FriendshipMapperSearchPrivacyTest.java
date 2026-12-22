@@ -35,4 +35,32 @@ public class FriendshipMapperSearchPrivacyTest {
         assertFalse(FriendshipMapper.isValidExactEmail("minh@gmail"));
         assertFalse(FriendshipMapper.isValidExactEmail("@minh"));
     }
+
+    @Test
+    public void twoCharSubstringAndDiacritics_findsMiddleAndPrefixMatches() {
+        UserSearchModel psyx = new UserSearchModel(
+                "u_psy", "psyx", "PSyx", "psy@mail.com", null, null, UserSearchModel.STATUS_NONE);
+        UserSearchModel phu = new UserSearchModel(
+                "u_phu", "phu", "Phú Trần", "phu@mail.com", null, null, UserSearchModel.STATUS_NONE);
+        UserSearchModel thuy = new UserSearchModel(
+                "u_thuy", "thuy", "Thuý An", "thuy@mail.com", null, null, UserSearchModel.STATUS_NONE);
+
+        List<UserSearchModel> pool = Arrays.asList(psyx, phu, thuy);
+
+        List<UserSearchModel> syHits = FriendshipMapper.filterAndRankUsers(pool, "sy", null, 20);
+        assertEquals(1, syHits.size());
+        assertEquals("u_psy", syHits.get(0).getUid());
+
+        List<UserSearchModel> syUpperHits = FriendshipMapper.filterAndRankUsers(pool, "Sy", null, 20);
+        assertEquals(1, syUpperHits.size());
+        assertEquals("u_psy", syUpperHits.get(0).getUid());
+
+        List<UserSearchModel> phHits = FriendshipMapper.filterAndRankUsers(pool, "ph", null, 20);
+        assertEquals(1, phHits.size());
+        assertEquals("u_phu", phHits.get(0).getUid());
+
+        List<UserSearchModel> thuyHits = FriendshipMapper.filterAndRankUsers(pool, "thuy", null, 20);
+        assertEquals(1, thuyHits.size());
+        assertEquals("u_thuy", thuyHits.get(0).getUid());
+    }
 }

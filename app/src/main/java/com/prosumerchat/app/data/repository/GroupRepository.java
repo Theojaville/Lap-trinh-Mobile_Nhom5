@@ -46,6 +46,11 @@ public class GroupRepository {
     private final AvatarUploadManager avatarUploadManager;
     private final Executor ioExecutor;
 
+    /** Thẻ 4: tên thành viên theo nhóm (cập nhật mỗi lần đồng bộ nhóm) để ghi nhật ký không cần đọc Room. */
+    private final Map<String, Map<String, String>> memberNameCache = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Thẻ 4: xem trước tin đang ghim, khoá {@code chatId/messageId}, để ghi nhật ký khi bỏ ghim. */
+    private final Map<String, String> pinPreviewCache = new java.util.concurrent.ConcurrentHashMap<>();
+
     public static GroupRepository getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
             synchronized (GroupRepository.class) {
@@ -309,6 +314,13 @@ public class GroupRepository {
                     .syncFlagFromRemote(chat.getChatId(), chat.isSecureMode());
 
             chatDao.upsertPreservingMessages(chat);
+            java.util.Map<String, String> names = new java.util.concurrent.ConcurrentHashMap<>();
+            for (ChatMemberEntity m : members) {
+                if (m.getUserId() != null && m.getDisplayName() != null && !m.getDisplayName().trim().isEmpty()) {
+                    names.put(m.getUserId(), m.getDisplayName().trim());
+                }
+            }
+            memberNameCache.put(chat.getChatId(), names);
             memberDao.deleteAllForChat(chat.getChatId());
             if (!members.isEmpty()) {
                 memberDao.insertAll(members);
@@ -321,6 +333,9 @@ public class GroupRepository {
         return dataSource.listenPinnedMessages(chatId, new GroupDataSource.PinsSyncListener() {
             @Override
             public void onSynced(@NonNull List<PinnedMessageEntity> pins) {
+                for (PinnedMessageEntity pin : pins) {
+                    pinPreviewCache.put(chatId + "/" + pin.getMessageId(), pin.getContentPreview());
+                }
                 ioExecutor.execute(() -> {
                     PinnedMessageDao dao = AppDatabase.getInstance(appContext).pinnedMessageDao();
                     dao.deleteAllForChat(chatId);
@@ -347,7 +362,8 @@ public class GroupRepository {
             callback.onError(new IllegalArgumentException("INVALID_GROUP_TITLE"));
             return;
         }
-        dataSource.updateGroupTitle(chatId, normalized, callback);
+        dataSource.updateGroupTitle(chatId, normalized,
+                audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.TITLE_CHANGED, null, normalized), callback);
     }
 
     /**
@@ -365,7 +381,8 @@ public class GroupRepository {
                     callback.onError(new IllegalStateException("Empty Cloudinary URL"));
                     return;
                 }
-                dataSource.updateGroupAvatar(chatId, secureUrl, new FriendDataSource.ResultCallback<Void>() {
+                dataSource.updateGroupAvatar(chatId, secureUrl,
+                        audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.AVATAR_CHANGED, null, null), new FriendDataSource.ResultCallback<Void>() {
                     @Override
                     public void onSuccess(@Nullable Void data) {
                         ioExecutor.execute(() -> {
@@ -403,7 +420,8 @@ public class GroupRepository {
             @NonNull String recalledPlaceholder,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.deleteViolatingMessage(chatId, messageId, recalledPlaceholder, new FriendDataSource.ResultCallback<Void>() {
+        dataSource.deleteViolatingMessage(chatId, messageId, recalledPlaceholder,
+                audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.MESSAGE_DELETED, null, null), new FriendDataSource.ResultCallback<Void>() {
             @Override
             public void onSuccess(@Nullable Void data) {
                 ioExecutor.execute(() -> {
@@ -430,7 +448,9 @@ public class GroupRepository {
             boolean announcementOnly,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.setAnnouncementOnly(chatId, announcementOnly, callback);
+        dataSource.setAnnouncementOnly(chatId, announcementOnly, audit(chatId,
+                com.prosumerchat.app.data.remote.firebase.AuditLogAction.toggleAction(com.prosumerchat.app.data.remote.firebase.AuditLogAction.ANNOUNCEMENT_ON, com.prosumerchat.app.data.remote.firebase.AuditLogAction.ANNOUNCEMENT_OFF, announcementOnly),
+                null, null), callback);
     }
 
     public void setGroupSecureMode(
@@ -438,7 +458,9 @@ public class GroupRepository {
             boolean secureMode,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.setGroupSecureMode(chatId, secureMode, new FriendDataSource.ResultCallback<Void>() {
+        dataSource.setGroupSecureMode(chatId, secureMode, audit(chatId,
+                com.prosumerchat.app.data.remote.firebase.AuditLogAction.toggleAction(com.prosumerchat.app.data.remote.firebase.AuditLogAction.SECURE_ON, com.prosumerchat.app.data.remote.firebase.AuditLogAction.SECURE_OFF, secureMode),
+                null, null), new FriendDataSource.ResultCallback<Void>() {
             @Override
             public void onSuccess(@Nullable Void data) {
                 com.prosumerchat.app.security.SecureModeStore.getInstance(appContext)
@@ -456,12 +478,40 @@ public class GroupRepository {
         });
     }
 
+    /** Thẻ 7: OWNER bật / tắt "Chỉ quản trị viên được giao việc". */
+    public void setGroupAdminOnlyTasks(
+            @NonNull String chatId,
+            boolean enabled,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        dataSource.setGroupAdminOnlyTasks(chatId, enabled, audit(chatId,
+                com.prosumerchat.app.data.remote.firebase.AuditLogAction.toggleAction(
+                        com.prosumerchat.app.data.remote.firebase.AuditLogAction.ADMIN_ONLY_TASKS_ON,
+                        com.prosumerchat.app.data.remote.firebase.AuditLogAction.ADMIN_ONLY_TASKS_OFF, enabled),
+                null, null), new FriendDataSource.ResultCallback<Void>() {
+            @Override
+            public void onSuccess(@Nullable Void data) {
+                ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
+                        .chatDao()
+                        .updateAdminOnlyTasks(chatId, enabled, System.currentTimeMillis()));
+                callback.onSuccess(null);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
+    }
+
     public void setGroupNoForward(
             @NonNull String chatId,
             boolean noForward,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.setGroupNoForward(chatId, noForward, new FriendDataSource.ResultCallback<Void>() {
+        dataSource.setGroupNoForward(chatId, noForward, audit(chatId,
+                com.prosumerchat.app.data.remote.firebase.AuditLogAction.toggleAction(com.prosumerchat.app.data.remote.firebase.AuditLogAction.NO_FORWARD_ON, com.prosumerchat.app.data.remote.firebase.AuditLogAction.NO_FORWARD_OFF, noForward),
+                null, null), new FriendDataSource.ResultCallback<Void>() {
             @Override
             public void onSuccess(@Nullable Void data) {
                 ioExecutor.execute(() -> AppDatabase.getInstance(appContext)
@@ -482,7 +532,14 @@ public class GroupRepository {
             @NonNull List<String> newMemberUids,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.addMembers(chatId, newMemberUids, callback);
+        java.util.List<com.prosumerchat.app.data.remote.firebase.AuditLogEntry> audits = new ArrayList<>();
+        for (String uid : newMemberUids) {
+            com.prosumerchat.app.data.remote.firebase.AuditLogEntry entry = audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.MEMBER_ADDED, uid, null);
+            if (entry != null) {
+                audits.add(entry);
+            }
+        }
+        dataSource.addMembers(chatId, newMemberUids, audits, callback);
     }
 
     public void removeMember(
@@ -490,7 +547,11 @@ public class GroupRepository {
             @NonNull String targetUid,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.removeMember(chatId, targetUid, new FriendDataSource.ResultCallback<Void>() {
+        com.prosumerchat.app.data.remote.firebase.AuditLogEntry removedAudit = audit(chatId,
+                com.prosumerchat.app.data.remote.firebase.AuditLogAction.MEMBER_REMOVED, targetUid, null);
+        // Thẻ 7: thẻ việc đang mở của người bị xoá chuyển "Cần giao lại" trong cùng batch
+        TaskRepository.getInstance(appContext).prepareReassignOnRemoval(chatId, targetUid, extra ->
+                dataSource.removeMember(chatId, targetUid, removedAudit, extra, new FriendDataSource.ResultCallback<Void>() {
             @Override
             public void onSuccess(@Nullable Void data) {
                 ioExecutor.execute(() ->
@@ -503,7 +564,7 @@ public class GroupRepository {
             public void onError(@NonNull Exception error) {
                 callback.onError(error);
             }
-        });
+        }));
     }
 
     public void updateMemberRole(
@@ -512,7 +573,10 @@ public class GroupRepository {
             @NonNull String newRole,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.updateMemberRole(chatId, targetUid, newRole, new FriendDataSource.ResultCallback<Void>() {
+        dataSource.updateMemberRole(chatId, targetUid, newRole, audit(chatId,
+                ChatMemberEntity.ROLE_MODERATOR.equals(GroupRbacPolicy.normalizeRole(newRole))
+                        ? com.prosumerchat.app.data.remote.firebase.AuditLogAction.MODERATOR_ASSIGNED : com.prosumerchat.app.data.remote.firebase.AuditLogAction.MODERATOR_REVOKED,
+                targetUid, null), new FriendDataSource.ResultCallback<Void>() {
             @Override
             public void onSuccess(@Nullable Void data) {
                 ioExecutor.execute(() ->
@@ -538,7 +602,8 @@ public class GroupRepository {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_SIGN_IN_REQUIRED));
             return;
         }
-        dataSource.transferOwnership(chatId, currentUid, newOwnerUid, callback);
+        dataSource.transferOwnership(chatId, currentUid, newOwnerUid,
+                audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.OWNER_TRANSFERRED, newOwnerUid, null), callback);
     }
 
     public void leaveOrDisbandGroup(
@@ -558,6 +623,7 @@ public class GroupRepository {
                     AppDatabase db = AppDatabase.getInstance(appContext);
                     db.chatMemberDao().deleteAllForChat(chatId);
                     db.pinnedMessageDao().deleteAllForChat(chatId);
+                    db.taskDao().deleteForChat(chatId);
                     ChatEntity existing = db.chatDao().getChatByIdSync(chatId);
                     if (existing != null) {
                         db.chatDao().delete(existing);
@@ -575,7 +641,11 @@ public class GroupRepository {
         if (disband) {
             dataSource.disbandGroup(chatId, cleanupCallback);
         } else {
-            dataSource.removeMember(chatId, currentUid, cleanupCallback);
+            // Thẻ 7: thẻ việc đang mở của mình chuyển "Cần giao lại" trong cùng batch rời nhóm
+            com.prosumerchat.app.data.remote.firebase.AuditLogEntry leftAudit = audit(chatId,
+                    com.prosumerchat.app.data.remote.firebase.AuditLogAction.MEMBER_LEFT, currentUid, null);
+            TaskRepository.getInstance(appContext).prepareReassignOnRemoval(chatId, currentUid, extra ->
+                    dataSource.removeMember(chatId, currentUid, leftAudit, extra, cleanupCallback));
         }
     }
 
@@ -590,7 +660,8 @@ public class GroupRepository {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_SIGN_IN_REQUIRED));
             return;
         }
-        dataSource.pinMessage(chatId, messageId, contentPreview, uid, callback);
+        dataSource.pinMessage(chatId, messageId, contentPreview, uid, audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.MESSAGE_PINNED, null,
+                GroupRbacPolicy.buildPinPreview(contentPreview)), callback);
     }
 
     public void unpinMessage(
@@ -598,6 +669,51 @@ public class GroupRepository {
             @NonNull String messageId,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        dataSource.unpinMessage(chatId, messageId, callback);
+        dataSource.unpinMessage(chatId, messageId, audit(chatId, com.prosumerchat.app.data.remote.firebase.AuditLogAction.MESSAGE_UNPINNED, null,
+                pinPreviewCache.get(chatId + "/" + messageId)), callback);
+    }
+
+    /**
+     * Thẻ 4: dựng một dòng nhật ký cho thao tác của người đang đăng nhập. Tên lấy từ bộ nhớ đệm
+     * (không chạy Room trên Main Thread); thiếu tên thì màn nhật ký tự tìm tên hiện tại khi hiển thị.
+     */
+    @Nullable
+    private com.prosumerchat.app.data.remote.firebase.AuditLogEntry audit(
+            @NonNull String chatId,
+            @NonNull String action,
+            @Nullable String targetUid,
+            @Nullable String extra) {
+        String actorId = getCurrentUserId();
+        if (actorId == null) {
+            return null;
+        }
+        Map<String, String> names = memberNameCache.get(chatId);
+        String actorName = names != null ? names.get(actorId) : null;
+        if (actorName == null || actorName.trim().isEmpty()) {
+            actorName = getCurrentUserDisplayName();
+        }
+        String targetName = targetUid != null && names != null ? names.get(targetUid) : null;
+        return com.prosumerchat.app.data.remote.firebase.AuditLogEntry.draft(
+                actorId, actorName, action, targetUid, targetName, extra);
+    }
+
+    /** Thẻ 4: tải một trang Nhật ký quản trị (chỉ OWNER / MODERATOR được đọc theo rules). */
+    public void loadAuditLogs(@NonNull String chatId,
+                              @Nullable com.google.firebase.firestore.DocumentSnapshot startAfter,
+                              int pageSize,
+                              @NonNull GroupDataSource.AuditPageCallback callback) {
+        dataSource.loadAuditLogs(chatId, startAfter, pageSize, callback);
+    }
+
+    /** Tên hiện tại của thành viên nhóm (đọc Room, gọi từ luồng nền). */
+    @NonNull
+    public Map<String, String> getMemberNamesSync(@NonNull String chatId) {
+        Map<String, String> names = new java.util.HashMap<>();
+        for (ChatMemberEntity m : AppDatabase.getInstance(appContext).chatMemberDao().getMembersForChatSync(chatId)) {
+            if (m.getUserId() != null && m.getDisplayName() != null && !m.getDisplayName().trim().isEmpty()) {
+                names.put(m.getUserId(), m.getDisplayName().trim());
+            }
+        }
+        return names;
     }
 }

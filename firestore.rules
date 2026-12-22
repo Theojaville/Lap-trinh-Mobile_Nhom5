@@ -183,6 +183,7 @@ service cloud.firestore {
         && request.auth.uid in newData.memberIds
         && newData.get('isSecureMode', false) is bool
         && newData.get('isNoForward', false) is bool
+        && newData.get('adminOnlyTasks', false) is bool
         && (avatar == null || avatar == '' || isValidCloudinaryUrl(avatar));
     }
 
@@ -190,6 +191,106 @@ service cloud.firestore {
       let chatData = getChatData(chatId);
       // FR-04.02 Announcement Mode: khi isAnnouncementOnly == true, chỉ OWNER/MODERATOR được gửi tin.
       return !chatData.get('isAnnouncementOnly', false) || isChatAdminData(chatData);
+    }
+
+    // ── Thẻ 7: Giao việc trong chat (/chats/{chatId}/tasks/{taskId}) ─────────
+    // Luật chuyển trạng thái viết giống hệt TaskStatusPolicy (unit test thay cho Emulator).
+    function taskPath(chatId, taskId) {
+      return /databases/$(database)/documents/chats/$(chatId)/tasks/$(taskId);
+    }
+
+    function isMemberUid(chatData, uid) {
+      return ('memberIds' in chatData && uid in chatData.memberIds)
+        || ('participants' in chatData && uid in chatData.participants);
+    }
+
+    // Khớp GroupRbacPolicy.canAssignTask: nhóm chỉ quản trị viên nhắn / bật adminOnlyTasks → chỉ OWNER, MODERATOR.
+    function canAssignTaskIn(chatData) {
+      return chatData.get('type', '') != 'GROUP'
+        || (!chatData.get('isAnnouncementOnly', false) && !chatData.get('adminOnlyTasks', false))
+        || isChatAdminData(chatData);
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return data.get(key, null) == null || (data.get(key, null) is string && data.get(key, '').size() <= maxLen);
+    }
+
+    function isValidTaskData(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 120
+        && isOptionalString(data, 'description', 2000)
+        && isOptionalString(data, 'declineReason', 300)
+        && isOptionalString(data, 'assignerName', 100)
+        && isOptionalString(data, 'assigneeName', 100)
+        && isOptionalString(data, 'lastActorName', 100)
+        && isOptionalString(data, 'dueZoneId', 64)
+        && isOptionalString(data, 'batchId', 64)
+        && isOptionalString(data, 'sourceMessageId', 128)
+        && (data.get('dueAt', null) == null || data.dueAt is timestamp);
+    }
+
+    // Người nhận: Nhận / Từ chối (kèm lý do) / Bắt đầu / Gửi duyệt / Gửi duyệt lại sau khi sửa.
+    function isTaskAssigneeMove() {
+      return request.auth.uid == resource.data.assigneeId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['status', 'fromStatus', 'statusChangedAt', 'updatedAt', 'lastActorId', 'lastActorName', 'declineReason'])
+        && (resource.data.status + '>' + request.resource.data.status) in
+             ['ASSIGNED>ACCEPTED', 'ASSIGNED>DECLINED', 'ACCEPTED>IN_PROGRESS', 'IN_PROGRESS>IN_REVIEW', 'REVISING>IN_REVIEW']
+        && (request.resource.data.status == 'DECLINED'
+            || request.resource.data.get('declineReason', null) == resource.data.get('declineReason', null));
+    }
+
+    // Người giao: Duyệt xong / Yêu cầu sửa / Huỷ (mọi bước trước Hoàn thành).
+    function isTaskAssignerMove() {
+      return request.auth.uid == resource.data.assignerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['status', 'fromStatus', 'statusChangedAt', 'updatedAt', 'lastActorId', 'lastActorName'])
+        && (
+          (resource.data.status + '>' + request.resource.data.status) in ['IN_REVIEW>DONE', 'IN_REVIEW>REVISING']
+          || request.resource.data.status == 'CANCELLED'
+        );
+    }
+
+    // Người giao giao lại thẻ Đã từ chối / Cần giao lại cho một thành viên hiện tại.
+    function isTaskReassign(chatData) {
+      let newAssignee = request.resource.data.assigneeId;
+      return request.auth.uid == resource.data.assignerId
+        && resource.data.status in ['DECLINED', 'NEEDS_REASSIGN']
+        && request.resource.data.status == 'ASSIGNED'
+        && newAssignee is string
+        && newAssignee != request.auth.uid
+        && isMemberUid(chatData, newAssignee)
+        && request.resource.data.participants == [resource.data.assignerId, newAssignee]
+        && request.resource.data.get('declineReason', null) == null
+        && canAssignTaskIn(chatData);
+    }
+
+    // Người nhận rời nhóm / bị OWNER, MODERATOR xoá → thẻ đang mở chuyển Cần giao lại (cùng batch xoá thành viên).
+    function isTaskNeedsReassign(chatId, chatData) {
+      let chatAfter = getAfter(chatPath(chatId)).data;
+      return request.resource.data.status == 'NEEDS_REASSIGN'
+        && resource.data.status in ['ASSIGNED', 'ACCEPTED', 'IN_PROGRESS', 'IN_REVIEW', 'REVISING']
+        && (request.auth.uid == resource.data.assigneeId || isChatAdminData(chatData))
+        && !isMemberUid(chatAfter, resource.data.assigneeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+             ['status', 'fromStatus', 'statusChangedAt', 'updatedAt', 'lastActorId', 'lastActorName']);
+    }
+
+    // Tin TASK (bong bóng thẻ việc) và TASK_EVENT (dòng đổi trạng thái) phải khớp thẻ việc sau batch.
+    function isValidTaskMessage(chatId, data) {
+      let type = data.get('type', 'TEXT');
+      return !(type in ['TASK', 'TASK_EVENT'])
+        || (
+          data.get('taskId', null) is string
+          && existsAfter(taskPath(chatId, data.taskId))
+          && (
+            (type == 'TASK'
+              && getAfter(taskPath(chatId, data.taskId)).data.assignerId == request.auth.uid
+              && getAfter(taskPath(chatId, data.taskId)).data.get('batchId', null) == data.get('taskBatchId', null))
+            || (type == 'TASK_EVENT'
+              && getAfter(taskPath(chatId, data.taskId)).data.lastActorId == request.auth.uid
+              && getAfter(taskPath(chatId, data.taskId)).data.status == data.get('content', ''))
+          )
+        );
     }
 
     function isValidCloudinaryUrl(url) {
@@ -206,7 +307,11 @@ service cloud.firestore {
       allow create, update, delete: if isOwner(uid);
 
       match /sessions/{sessionId} {
-        allow read, write: if isOwner(uid);
+        allow read, create, delete: if isOwner(uid);
+        // Phiên đã bị thu hồi (Quản lý thiết bị) không được tự bỏ cờ isRevoked để đăng nhập lại
+        allow update: if isOwner(uid)
+          && !(resource.data.get('isRevoked', false) == true
+               && request.resource.data.get('isRevoked', false) != true);
       }
 
       match /contacts/{targetUid} {
@@ -224,6 +329,12 @@ service cloud.firestore {
       match /chat_prefs/{chatId} {
         allow read, write: if isOwner(uid);
       }
+    }
+
+    // ── Giai đoạn 3: /push_receipts/{chatId_messageId} ──
+    // Chỉ server Vercel (Admin SDK) ghi để mỗi tin chỉ gửi thông báo một lần; app không đọc/ghi.
+    match /push_receipts/{receiptId} {
+      allow read, write: if false;
     }
 
     // ── Dev A: /usernames/{username} ────────────────────────────────────────
@@ -274,6 +385,22 @@ service cloud.firestore {
                       || (
                         request.resource.data.status == 'BLOCKED'
                         && request.resource.data.blockedBy == request.auth.uid
+                        && (
+                          resource.data.status != 'BLOCKED'
+                          || resource.data.blockedBy == request.auth.uid
+                        )
+                        && (
+                          resource.data.status == 'BLOCKED'
+                          || request.resource.data.get('statusBeforeBlock', null) == resource.data.status
+                        )
+                      )
+                      || (
+                        resource.data.status == 'BLOCKED'
+                        && resource.data.blockedBy == request.auth.uid
+                        && resource.data.get('statusBeforeBlock', '') in ['ACCEPTED', 'FRIEND']
+                        && request.resource.data.status == 'ACCEPTED'
+                        && !('blockedBy' in request.resource.data)
+                        && !('statusBeforeBlock' in request.resource.data)
                       )
                     );
 
@@ -387,7 +514,14 @@ service cloud.firestore {
 
         // FR-04.02: canSendToChat(chatId) chặn MEMBER gửi tin khi nhóm bật isAnnouncementOnly == true.
         allow create: if isChatMember(chatId)
-          && canSendToChat(chatId)
+          // Thẻ 7: dòng TASK_EVENT của người nhận vẫn ghi được trong nhóm chỉ quản trị viên nhắn
+          && (canSendToChat(chatId) || request.resource.data.get('type', 'TEXT') == 'TASK_EVENT')
+          && isValidTaskMessage(chatId, request.resource.data)
+          && !(
+            getChatData(chatId).type == 'DIRECT'
+            && exists(/databases/$(database)/documents/friendships/$(chatId))
+            && get(/databases/$(database)/documents/friendships/$(chatId)).data.status == 'BLOCKED'
+          )
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.chatId == chatId
           && request.resource.data.get('clientTempId', messageId) == messageId
@@ -400,6 +534,7 @@ service cloud.firestore {
               && isValidMediaSize(request.resource.data.fileSize)
             )
           )
+          && (!('content' in request.resource.data) || (request.resource.data.content is string && request.resource.data.content.size() <= 4000))
           && (!('replyToSenderName' in request.resource.data) || (request.resource.data.replyToSenderName is string && request.resource.data.replyToSenderName.size() <= 100))
           && (!('replyToPreview' in request.resource.data) || (request.resource.data.replyToPreview is string && request.resource.data.replyToPreview.size() <= 200))
           && (!('forwarded' in request.resource.data) || request.resource.data.forwarded is bool);
@@ -415,21 +550,68 @@ service cloud.firestore {
           && request.resource.data.get('replyToPreview', null) == resource.data.get('replyToPreview', null)
           && request.resource.data.get('forwarded', false) == resource.data.get('forwarded', false)
           && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['content'])
+            || (request.resource.data.content is string && request.resource.data.content.size() <= 4000)
+          )
+          && (
             (
               request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['status', 'deliveredTo', 'seenBy', 'reactions'])
               && request.resource.data.get('status', 'SENT') in ['SENT', 'DELIVERED', 'SEEN']
+              && (
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+                || resource.data.get('status', 'SENT') != 'SEEN'
+                || request.resource.data.get('status', 'SENT') == 'SEEN'
+              )
+              // FR-03.04: mỗi người chỉ thêm/đổi/gỡ cảm xúc của chính mình, 1 emoji ngắn.
+              && (
+                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reactions'])
+                || (
+                  request.resource.data.reactions is map
+                  && request.resource.data.reactions
+                       .diff(resource.data.get('reactions', {})).affectedKeys()
+                       .hasOnly([request.auth.uid])
+                  && (
+                    !(request.auth.uid in request.resource.data.reactions)
+                    || (
+                      request.resource.data.reactions[request.auth.uid] is string
+                      && request.resource.data.reactions[request.auth.uid].size() > 0
+                      && request.resource.data.reactions[request.auth.uid].size() <= 16
+                    )
+                  )
+                )
+              )
             )
             || (
               resource.data.senderId == request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['content', 'isEdited', 'editedAt', 'isRecalled', 'recalledAt'])
+              && (
+                // Thu hồi
+                request.resource.data.get('isRecalled', false) == true
+                // FR-03.04: sửa tin văn bản chưa thu hồi, trong 24 giờ kể từ lúc gửi
+                || (
+                  resource.data.get('isRecalled', false) == false
+                  && resource.data.get('type', 'TEXT') == 'TEXT'
+                  && request.resource.data.get('isEdited', false) == true
+                  && request.resource.data.content is string
+                  && request.resource.data.content.size() > 0
+                  && request.time < resource.data.timestamp + duration.value(24, 'h')
+                )
+              )
             )
             || (
               // OWNER và MODERATOR được xóa/thu hồi tin nhắn vi phạm trong nhóm (FR-04.01)
               isChatAdminData(getChatData(chatId))
               && request.resource.data.diff(resource.data).affectedKeys()
                 .hasOnly(['content', 'isRecalled', 'recalledAt'])
+            )
+            || (
+              // Thẻ 5: OWNER và MODERATOR ghim / bỏ ghim tệp trong Kho file nhóm
+              isChatAdminData(getChatData(chatId))
+              && resource.data.get('type', 'TEXT') == 'FILE'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['docPinned'])
+              && request.resource.data.docPinned is bool
             )
           );
 
@@ -447,6 +629,113 @@ service cloud.firestore {
         allow create, update, delete: if isChatMember(chatId)
           && isChatAdminData(getChatData(chatId));
       }
+
+      // Thẻ 4: Nhật ký quản trị nhóm. Chỉ OWNER / MODERATOR đọc. Chỉ thêm mới, không ai sửa / xoá.
+      // Ghi trong cùng batch với thao tác quản trị; get() đọc trạng thái nhóm TRƯỚC batch nên
+      // người vừa rời nhóm / vừa chuyển quyền vẫn ghi được dòng log của chính thao tác đó.
+      match /audit_logs/{logId} {
+        allow read: if isChatMember(chatId)
+          && isChatAdminData(getChatData(chatId));
+        allow create: if isChatMember(chatId)
+          && getChatData(chatId).get('type', '') == 'GROUP'
+          && request.resource.data.keys().hasOnly(
+               ['actorId', 'actorName', 'action', 'targetId', 'targetName', 'extra', 'timestamp'])
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.timestamp == request.time
+          && request.resource.data.action in [
+               'MEMBER_ADDED', 'MEMBER_REMOVED', 'MEMBER_LEFT',
+               'MODERATOR_ASSIGNED', 'MODERATOR_REVOKED', 'OWNER_TRANSFERRED',
+               'ANNOUNCEMENT_ON', 'ANNOUNCEMENT_OFF', 'SECURE_ON', 'SECURE_OFF',
+               'NO_FORWARD_ON', 'NO_FORWARD_OFF', 'ADMIN_ONLY_TASKS_ON', 'ADMIN_ONLY_TASKS_OFF',
+               'TITLE_CHANGED', 'AVATAR_CHANGED',
+               'MESSAGE_PINNED', 'MESSAGE_UNPINNED', 'MESSAGE_DELETED']
+          && (
+            isChatAdminData(getChatData(chatId))
+            || (request.resource.data.action == 'MEMBER_LEFT'
+                && request.resource.data.get('targetId', null) == request.auth.uid)
+          )
+          && (request.resource.data.get('actorName', null) == null
+              || (request.resource.data.actorName is string && request.resource.data.actorName.size() <= 100))
+          && (request.resource.data.get('targetName', null) == null
+              || (request.resource.data.targetName is string && request.resource.data.targetName.size() <= 100))
+          && (request.resource.data.get('targetId', null) == null
+              || (request.resource.data.targetId is string && request.resource.data.targetId.size() <= 128))
+          && (request.resource.data.get('extra', null) == null
+              || (request.resource.data.extra is string && request.resource.data.extra.size() <= 200));
+        allow update, delete: if false;
+      }
+
+      // Thẻ 7: Giao việc trong chat. Mọi thành viên xem; tạo khi có quyền giao việc và người nhận là thành viên;
+      // đổi trạng thái kèm fromStatus == trạng thái trên server (hai người cùng bấm khi offline → từ chối);
+      // mốc tiến độ dùng giờ server; Đã hoàn thành / Đã huỷ là trạng thái cuối.
+      match /tasks/{taskId} {
+        allow read: if isChatMember(chatId);
+
+        allow create: if isChatMember(chatId)
+          && canAssignTaskIn(getChatData(chatId))
+          && request.resource.data.keys().hasOnly([
+               'taskId', 'chatId', 'title', 'description', 'assignerId', 'assignerName', 'assigneeId',
+               'assigneeName', 'participants', 'batchId', 'dueAt', 'dueZoneId', 'status', 'fromStatus',
+               'declineReason', 'lastActorId', 'lastActorName', 'sourceMessageId', 'statusChangedAt',
+               'createdAt', 'updatedAt'])
+          && request.resource.data.taskId == taskId
+          && request.resource.data.chatId == chatId
+          && request.resource.data.assignerId == request.auth.uid
+          && request.resource.data.lastActorId == request.auth.uid
+          && request.resource.data.assigneeId is string
+          && request.resource.data.assigneeId != request.auth.uid
+          && isMemberUid(getChatData(chatId), request.resource.data.assigneeId)
+          && request.resource.data.participants == [request.auth.uid, request.resource.data.assigneeId]
+          && request.resource.data.status == 'ASSIGNED'
+          && request.resource.data.get('fromStatus', null) == null
+          && request.resource.data.get('declineReason', null) == null
+          && request.resource.data.statusChangedAt == request.time
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && isValidTaskData(request.resource.data);
+
+        allow update: if isChatMember(chatId)
+          && !(resource.data.status in ['DONE', 'CANCELLED'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'fromStatus', 'statusChangedAt', 'updatedAt', 'lastActorId', 'lastActorName',
+               'declineReason', 'assigneeId', 'assigneeName', 'participants'])
+          && request.resource.data.fromStatus == resource.data.status
+          && request.resource.data.status != resource.data.status
+          && request.resource.data.lastActorId == request.auth.uid
+          && request.resource.data.statusChangedAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && isValidTaskData(request.resource.data)
+          && (
+            isTaskAssigneeMove()
+            || isTaskAssignerMove()
+            || isTaskReassign(getChatData(chatId))
+            || isTaskNeedsReassign(chatId, getChatData(chatId))
+          );
+
+        allow delete: if false;
+
+        // Lịch sử tiến độ: chỉ thêm mới (giờ server), khớp trạng thái thẻ sau batch; không sửa / xoá.
+        match /events/{eventId} {
+          allow read: if isChatMember(chatId);
+          allow create: if isChatMember(chatId)
+            && request.resource.data.keys().hasOnly(['fromStatus', 'toStatus', 'actorId', 'actorName', 'note', 'at'])
+            && request.resource.data.actorId == request.auth.uid
+            && request.resource.data.at == request.time
+            && existsAfter(taskPath(chatId, taskId))
+            && getAfter(taskPath(chatId, taskId)).data.status == request.resource.data.toStatus
+            && getAfter(taskPath(chatId, taskId)).data.lastActorId == request.auth.uid
+            && isOptionalString(request.resource.data, 'actorName', 100)
+            && isOptionalString(request.resource.data, 'note', 300);
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // Thẻ 7: collection group — mỗi người đọc được các thẻ việc mình là người giao / người nhận
+    // (listener "việc của tôi" và TaskSyncWorker). Cần index: tasks (participants CONTAINS, updatedAt DESC),
+    // phạm vi Collection group — link tạo index in ra Logcat ở lần chạy đầu.
+    match /{path=**}/tasks/{taskId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
     }
 
     // ── Thẻ 9: /calls/{callId} (Báo hiệu gọi thoại & video 1-1 Agora) ─────────

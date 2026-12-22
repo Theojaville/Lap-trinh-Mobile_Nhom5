@@ -17,6 +17,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.widget.ImageViewCompat;
 import androidx.paging.PagingDataAdapter;
 import androidx.recyclerview.widget.DiffUtil;
@@ -32,6 +33,7 @@ import com.prosumerchat.app.databinding.ItemMessageSentBinding;
 import com.prosumerchat.app.media.cache.MediaCachePolicy;
 import com.prosumerchat.app.media.image.ImageCompressor;
 import com.prosumerchat.app.media.voice.WaveformCodec;
+import com.prosumerchat.app.ui.widget.WaveformView;
 import com.prosumerchat.app.util.TimeZoneAwareDateFormatter;
 
 import java.io.File;
@@ -59,12 +61,19 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         void onMessageMediaClick(@NonNull MessageEntity message);
     }
 
+    public interface OnVoiceSeekListener {
+        void onVoiceSeek(@NonNull MessageEntity message, float fraction);
+    }
+
     public interface OnReplyQuoteClickListener {
         void onReplyQuoteClick(@NonNull String replyToMessageId);
     }
 
     private static final int VIEW_TYPE_SENT = 1;
     private static final int VIEW_TYPE_RECEIVED = 2;
+    /** Thẻ 7: bong bóng thẻ việc và dòng đổi trạng thái. */
+    private static final int VIEW_TYPE_TASK = 3;
+    private static final int VIEW_TYPE_TASK_EVENT = 4;
     private static final String PAYLOAD_GROUP_MODE = "payload_group_mode";
     private static final String PAYLOAD_STATUS_BADGE = "payload_status_badge";
     private static final String PAYLOAD_VOICE_PLAYBACK = "payload_voice_playback";
@@ -78,20 +87,40 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     private OnMessageMediaClickListener mediaClickListener;
     @Nullable
     private OnReplyQuoteClickListener replyQuoteClickListener;
+    @Nullable
+    private com.prosumerchat.app.ui.task.TaskBubbleBinder.Listener taskListener;
+    /** Thẻ 7: dữ liệu thẻ việc của chat (Room), theo taskId và theo batchId. */
+    private final java.util.Map<String, com.prosumerchat.app.data.local.room.TaskEntity> tasksById =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, List<com.prosumerchat.app.data.local.room.TaskEntity>> tasksByBatch =
+            new java.util.HashMap<>();
     private boolean isGroupChat = false;
     private int latestOutgoingPosition = RecyclerView.NO_POSITION;
     private int latestSeenPosition = RecyclerView.NO_POSITION;
     @Nullable
     private String playingVoiceMessageId;
     private boolean playingVoiceActive = false;
+    @Nullable
+    private OnVoiceSeekListener voiceSeekListener;
     private long playingVoicePositionMs = 0L;
     private long playingVoiceDurationMs = 0L;
+    private final java.util.Map<String, List<MessageEntity>> albumCache =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> loadingAlbumKeys =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    /** Album đã nạp sau lần đổi dữ liệu gần nhất; dữ liệu đổi -> nạp lại ở nền (ảnh mới tới, đổi trạng thái, thu hồi, ẩn). */
+    private final java.util.Set<String> freshAlbumKeys =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     public MessageAdapter(@NonNull String currentUserId,
                           @Nullable OnMessageRetryListener retryListener) {
         super(DIFF_CALLBACK);
         this.currentUserId = currentUserId;
         this.retryListener = retryListener;
+        addOnPagesUpdatedListener(() -> {
+            freshAlbumKeys.clear();
+            return kotlin.Unit.INSTANCE;
+        });
     }
 
     public void setOnMessageLongClickListener(@Nullable OnMessageLongClickListener listener) {
@@ -102,8 +131,62 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         this.mediaClickListener = listener;
     }
 
+    public void setOnVoiceSeekListener(@Nullable OnVoiceSeekListener listener) {
+        this.voiceSeekListener = listener;
+    }
+
     public void setOnReplyQuoteClickListener(@Nullable OnReplyQuoteClickListener listener) {
         this.replyQuoteClickListener = listener;
+    }
+
+    public void setTaskListener(@Nullable com.prosumerchat.app.ui.task.TaskBubbleBinder.Listener listener) {
+        this.taskListener = listener;
+    }
+
+    /** Thẻ 7: cập nhật dữ liệu thẻ việc rồi vẽ lại các bong bóng TASK / TASK_EVENT đang có. */
+    public void setTasks(@Nullable List<com.prosumerchat.app.data.local.room.TaskEntity> tasks) {
+        tasksById.clear();
+        tasksByBatch.clear();
+        if (tasks != null) {
+            for (com.prosumerchat.app.data.local.room.TaskEntity t : tasks) {
+                tasksById.put(t.getTaskId(), t);
+                if (t.getBatchId() != null) {
+                    List<com.prosumerchat.app.data.local.room.TaskEntity> list = tasksByBatch.get(t.getBatchId());
+                    if (list == null) {
+                        list = new java.util.ArrayList<>();
+                        tasksByBatch.put(t.getBatchId(), list);
+                    }
+                    list.add(t);
+                }
+            }
+        }
+        int count = getItemCount();
+        for (int i = 0; i < count; i++) {
+            MessageEntity m = peek(i);
+            if (m != null && ("TASK".equals(m.getType()) || "TASK_EVENT".equals(m.getType()))) {
+                notifyItemChanged(i);
+            }
+        }
+    }
+
+    @Nullable
+    private com.prosumerchat.app.data.local.room.TaskEntity taskFor(@NonNull MessageEntity m) {
+        return m.getTaskId() != null ? tasksById.get(m.getTaskId()) : null;
+    }
+
+    @NonNull
+    private List<com.prosumerchat.app.data.local.room.TaskEntity> batchFor(@NonNull MessageEntity m) {
+        List<com.prosumerchat.app.data.local.room.TaskEntity> list =
+                m.getTaskBatchId() != null ? tasksByBatch.get(m.getTaskBatchId()) : null;
+        return list != null ? list : java.util.Collections.emptyList();
+    }
+
+    private static boolean isTaskBubble(@Nullable MessageEntity m) {
+        return m != null && !m.isRecalled() && "TASK".equals(m.getType());
+    }
+
+    private static boolean isTaskEventLine(@Nullable MessageEntity m) {
+        return m != null && !m.isRecalled() && "TASK_EVENT".equals(m.getType());
     }
 
     public void updateVoicePlaybackState(@Nullable String messageId,
@@ -199,7 +282,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     }
 
     public static boolean isStatusCandidateMessage(@Nullable String type, boolean isRecalled) {
-        return !isRecalled && !"CALL".equals(type);
+        return !isRecalled && !"CALL".equals(type) && !"TASK".equals(type) && !"TASK_EVENT".equals(type);
     }
 
     public static boolean shouldShowOutgoingStatus(int position,
@@ -244,7 +327,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                             && Objects.equals(oldItem.getReplyToSenderName(), newItem.getReplyToSenderName())
                             && Objects.equals(oldItem.getReplyToPreview(), newItem.getReplyToPreview())
                             && oldItem.isForwarded() == newItem.isForwarded()
-                            && oldItem.isRecalled() == newItem.isRecalled();
+                            && oldItem.isRecalled() == newItem.isRecalled()
+                            && oldItem.isEdited() == newItem.isEdited()
+                            && Objects.equals(oldItem.getReactionsJson(), newItem.getReactionsJson());
                 }
             };
 
@@ -262,6 +347,12 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     @Override
     public int getItemViewType(int position) {
         MessageEntity item = getItem(position);
+        if (isTaskBubble(item)) {
+            return VIEW_TYPE_TASK;
+        }
+        if (isTaskEventLine(item)) {
+            return VIEW_TYPE_TASK_EVENT;
+        }
         if (item != null && Objects.equals(item.getSenderId(), currentUserId)) {
             return VIEW_TYPE_SENT;
         }
@@ -272,6 +363,14 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
+        if (viewType == VIEW_TYPE_TASK) {
+            return new com.prosumerchat.app.ui.task.TaskBubbleBinder.TaskViewHolder(
+                    com.prosumerchat.app.databinding.ItemMessageTaskBinding.inflate(inflater, parent, false));
+        }
+        if (viewType == VIEW_TYPE_TASK_EVENT) {
+            return new com.prosumerchat.app.ui.task.TaskBubbleBinder.EventViewHolder(
+                    com.prosumerchat.app.databinding.ItemMessageTaskEventBinding.inflate(inflater, parent, false));
+        }
         if (viewType == VIEW_TYPE_SENT) {
             ItemMessageSentBinding binding = ItemMessageSentBinding.inflate(inflater, parent, false);
             return new SentMessageViewHolder(binding);
@@ -321,6 +420,16 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         if (message == null) {
             return;
         }
+        if (holder instanceof com.prosumerchat.app.ui.task.TaskBubbleBinder.TaskViewHolder) {
+            ((com.prosumerchat.app.ui.task.TaskBubbleBinder.TaskViewHolder) holder).bind(
+                    message, taskFor(message), batchFor(message), currentUserId, isGroupChat, taskListener);
+            return;
+        }
+        if (holder instanceof com.prosumerchat.app.ui.task.TaskBubbleBinder.EventViewHolder) {
+            ((com.prosumerchat.app.ui.task.TaskBubbleBinder.EventViewHolder) holder).bind(
+                    message, taskFor(message), taskListener);
+            return;
+        }
         boolean isVoicePlaying = playingVoiceActive && Objects.equals(message.getMessageId(), playingVoiceMessageId);
         if (holder instanceof SentMessageViewHolder) {
             boolean showStatus = isStatusCandidateMessage(message.getType(), message.isRecalled())
@@ -343,7 +452,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         return "IMAGE".equals(type) || "VIDEO".equals(type);
     }
 
-    static class SentMessageViewHolder extends RecyclerView.ViewHolder {
+    class SentMessageViewHolder extends RecyclerView.ViewHolder {
 
         private final ItemMessageSentBinding binding;
         private final ColorStateList defaultTintList;
@@ -380,8 +489,18 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.layoutMetaSent.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 binding.tvMediaForwarded.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
-                bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
+                bindVisualMediaCard(
+                        message,
+                        binding.ivMessageImage,
+                        binding.albumGridView,
+                        binding.layoutVideoPlayBadge,
+                        retryListener,
+                        longClickListener,
+                        mediaClickListener
+                );
                 binding.tvMediaTime.setText(formattedTime);
+                bindReactions(binding.tvMediaReactions, message);
+                binding.tvReactions.setVisibility(View.GONE);
                 bindStatus(binding.ivMediaStatus, message.getStatus(), true, showStatus);
                 attachInteractions(binding.cardMediaBubble, message, true, retryListener, longClickListener, mediaClickListener);
                 binding.layoutBubble.setOnClickListener(null);
@@ -410,7 +529,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.tvAttachmentMeta,
                         binding.tvMessageContent
                 );
-                binding.tvMessageTime.setText(formattedTime);
+                binding.tvMessageTime.setText(withEditedLabel(binding.tvMessageTime.getContext(), formattedTime, message));
+                bindVoiceWaveform(binding.waveformVoice, binding.tvAttachmentName, message, true);
+                bindReactions(binding.tvReactions, message);
+                binding.tvMediaReactions.setVisibility(View.GONE);
                 bindStatus(binding.ivMessageStatus, message.getStatus(), false, showStatus);
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, retryListener, longClickListener, mediaClickListener);
                 binding.cardMediaBubble.setOnClickListener(null);
@@ -435,6 +557,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         message, true, isVoicePlaying, voicePositionMs, voiceDurationMs,
                         binding.ivAttachmentIcon, binding.tvAttachmentMeta
                 );
+                updateWaveformProgress(binding.waveformVoice, message);
             }
         }
 
@@ -496,7 +619,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         }
     }
 
-    static class ReceivedMessageViewHolder extends RecyclerView.ViewHolder {
+    class ReceivedMessageViewHolder extends RecyclerView.ViewHolder {
 
         private final ItemMessageReceivedBinding binding;
 
@@ -522,8 +645,18 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 binding.tvMessageTime.setVisibility(View.GONE);
                 binding.cardMediaBubble.setVisibility(View.VISIBLE);
                 binding.tvMediaForwarded.setVisibility(message.isForwarded() ? View.VISIBLE : View.GONE);
-                bindVisualMediaCard(message, binding.ivMessageImage, binding.layoutVideoPlayBadge);
+                bindVisualMediaCard(
+                        message,
+                        binding.ivMessageImage,
+                        binding.albumGridView,
+                        binding.layoutVideoPlayBadge,
+                        null,
+                        longClickListener,
+                        mediaClickListener
+                );
                 binding.tvMediaTime.setText(formattedTime);
+                bindReactions(binding.tvMediaReactions, message);
+                binding.tvReactions.setVisibility(View.GONE);
                 attachInteractions(binding.cardMediaBubble, message, true, longClickListener, mediaClickListener);
                 binding.layoutBubble.setOnClickListener(null);
                 binding.layoutBubble.setOnLongClickListener(null);
@@ -551,7 +684,10 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.tvAttachmentMeta,
                         binding.tvMessageContent
                 );
-                binding.tvMessageTime.setText(formattedTime);
+                binding.tvMessageTime.setText(withEditedLabel(binding.tvMessageTime.getContext(), formattedTime, message));
+                bindVoiceWaveform(binding.waveformVoice, binding.tvAttachmentName, message, false);
+                bindReactions(binding.tvReactions, message);
+                binding.tvMediaReactions.setVisibility(View.GONE);
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, longClickListener, mediaClickListener);
                 binding.cardMediaBubble.setOnClickListener(null);
                 binding.cardMediaBubble.setOnLongClickListener(null);
@@ -567,6 +703,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         message, false, isVoicePlaying, voicePositionMs, voiceDurationMs,
                         binding.ivAttachmentIcon, binding.tvAttachmentMeta
                 );
+                updateWaveformProgress(binding.waveformVoice, message);
             }
         }
 
@@ -601,10 +738,119 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         }
     }
 
-    private static void bindVisualMediaCard(@NonNull MessageEntity message,
-                                            @NonNull ImageView ivImage,
-                                            @NonNull FrameLayout playBadge) {
+    private void reloadAlbumAsync(@NonNull Context appCtx,
+                                  @NonNull String cacheKey,
+                                  @NonNull String chatId,
+                                  @NonNull String albumId,
+                                  @NonNull String anchorMessageId) {
+        if (!loadingAlbumKeys.add(cacheKey)) {
+            return;
+        }
+        com.prosumerchat.app.util.AppExecutors.getInstance().diskIO().execute(() -> {
+            try {
+                List<MessageEntity> loaded = com.prosumerchat.app.data.local.room.AppDatabase
+                        .getInstance(appCtx)
+                        .messageDao()
+                        .getVisibleAlbumItemsSync(chatId, albumId);
+                if (loaded == null) {
+                    loaded = java.util.Collections.emptyList();
+                }
+                List<MessageEntity> previous = albumCache.put(cacheKey, loaded);
+                freshAlbumKeys.add(cacheKey);
+                if (!sameAlbumContent(previous, loaded)) {
+                    com.prosumerchat.app.util.AppExecutors.getInstance().mainThread().execute(() -> {
+                        int pos = findPositionByMessageId(anchorMessageId);
+                        if (pos >= 0) {
+                            notifyItemChanged(pos);
+                        }
+                    });
+                }
+            } finally {
+                loadingAlbumKeys.remove(cacheKey);
+            }
+        });
+    }
+
+    /** So sánh những gì ô album hiển thị: ảnh nào, trạng thái gửi, đường dẫn ảnh. */
+    private static boolean sameAlbumContent(@Nullable List<MessageEntity> a, @NonNull List<MessageEntity> b) {
+        if (a == null) {
+            return b.size() < 2; // trước chưa có album, nay vẫn chưa đủ 2 ảnh: giữ nguyên ảnh đơn
+        }
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            MessageEntity x = a.get(i);
+            MessageEntity y = b.get(i);
+            if (!Objects.equals(x.getMessageId(), y.getMessageId())
+                    || !Objects.equals(x.getStatus(), y.getStatus())
+                    || x.isRecalled() != y.isRecalled()
+                    || !Objects.equals(x.getMediaUrl(), y.getMediaUrl())
+                    || !Objects.equals(x.getLocalCachePath(), y.getLocalCachePath())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void bindVisualMediaCard(@NonNull MessageEntity message,
+                                     @NonNull ImageView ivImage,
+                                     @NonNull AlbumGridView albumGridView,
+                                     @NonNull FrameLayout playBadge,
+                                     @Nullable OnMessageRetryListener retryListener,
+                                     @Nullable OnMessageLongClickListener longClickListener,
+                                     @Nullable OnMessageMediaClickListener mediaClickListener) {
         Context ctx = ivImage.getContext();
+        int chatW = ivImage.getParent() instanceof View && ((View) ivImage.getParent()).getParent() instanceof View
+                && ((View) ((View) ivImage.getParent()).getParent()).getParent() instanceof View
+                ? ((View) ((View) ((View) ivImage.getParent()).getParent()).getParent()).getWidth()
+                : 0;
+        if (chatW <= 0) {
+            chatW = ctx.getResources().getDisplayMetrics().widthPixels;
+        }
+        int chatH = ctx.getResources().getDisplayMetrics().heightPixels;
+
+        String albumId = message.getAlbumId();
+        if ("IMAGE".equals(message.getType()) && !TextUtils.isEmpty(albumId)) {
+            String cacheKey = message.getChatId() + "_" + albumId;
+            List<MessageEntity> cachedAlbum = albumCache.get(cacheKey);
+            if (!freshAlbumKeys.contains(cacheKey)) {
+                reloadAlbumAsync(ctx.getApplicationContext(), cacheKey, message.getChatId(), albumId,
+                        message.getMessageId());
+            }
+            if (cachedAlbum != null && cachedAlbum.size() >= 2) {
+                ivImage.setVisibility(View.GONE);
+                playBadge.setVisibility(View.GONE);
+                albumGridView.setVisibility(View.VISIBLE);
+                albumGridView.bindAlbum(cachedAlbum, chatW, new AlbumGridView.OnTileInteractionListener() {
+                    @Override
+                    public void onTileClick(@NonNull MessageEntity item) {
+                        if (mediaClickListener != null) {
+                            mediaClickListener.onMessageMediaClick(item);
+                        }
+                    }
+
+                    @Override
+                    public void onTileLongClick(@NonNull MessageEntity item, @NonNull View anchor) {
+                        if (longClickListener != null) {
+                            longClickListener.onMessageLongClick(item, anchor);
+                        }
+                    }
+
+                    @Override
+                    public void onTileRetry(@NonNull MessageEntity item) {
+                        if (retryListener != null) {
+                            retryListener.onRetryMessage(item);
+                        }
+                    }
+                });
+                return;
+            }
+        }
+
+        albumGridView.setVisibility(View.GONE);
+        ivImage.setVisibility(View.VISIBLE);
+
         boolean isVideo = "VIDEO".equals(message.getType());
         playBadge.setVisibility(isVideo ? View.VISIBLE : View.GONE);
 
@@ -612,6 +858,24 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         BitmapDrawable placeholder = microThumb != null
                 ? new BitmapDrawable(ctx.getResources(), microThumb)
                 : null;
+
+        int mediaW = message.getMediaWidth();
+        int mediaH = message.getMediaHeight();
+        if ((mediaW <= 0 || mediaH <= 0) && microThumb != null) {
+            mediaW = microThumb.getWidth();
+            mediaH = microThumb.getHeight();
+        }
+        AlbumLayoutPolicy.SizePx targetSize = AlbumLayoutPolicy.computeSingleImageSize(
+                chatW, chatH, mediaW, mediaH);
+        ViewGroup.LayoutParams lp = ivImage.getLayoutParams();
+        if (lp != null && (lp.width != targetSize.widthPx || lp.height != targetSize.heightPx)) {
+            lp.width = targetSize.widthPx;
+            lp.height = targetSize.heightPx;
+            ivImage.setLayoutParams(lp);
+        }
+        ivImage.setScaleType(targetSize.croppedExtremeTall
+                ? ImageView.ScaleType.CENTER_CROP
+                : ImageView.ScaleType.FIT_CENTER);
 
         Object model = null;
         if (!TextUtils.isEmpty(message.getLocalCachePath())
@@ -622,13 +886,17 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
         }
 
         if (model != null) {
-            Glide.with(ctx)
+            com.bumptech.glide.RequestBuilder<android.graphics.drawable.Drawable> req = Glide.with(ctx)
                     .load(model)
                     .placeholder(placeholder)
                     .error(isVideo ? R.drawable.ic_video_file : R.drawable.ic_image)
-                    .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .centerCrop()
-                    .into(ivImage);
+                    .diskCacheStrategy(DiskCacheStrategy.ALL);
+            if (targetSize.croppedExtremeTall) {
+                req = req.centerCrop();
+            } else {
+                req = req.fitCenter();
+            }
+            req.into(ivImage);
         } else if (placeholder != null) {
             ivImage.setImageDrawable(placeholder);
         } else {
@@ -665,7 +933,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                     ? ContextCompat.getColor(ctx, R.color.otter_error_red)
                     : (isOutgoing ? Color.WHITE : ContextCompat.getColor(ctx, R.color.otter_accent_blue));
             ImageViewCompat.setImageTintList(ivAttachmentIcon, ColorStateList.valueOf(iconColor));
-            boolean isVi = Locale.getDefault().getLanguage().startsWith("vi");
+            boolean isVi = com.prosumerchat.app.util.AppLocale.isVietnamese(ctx);
             tvAttachmentName.setText(CallMessageCodec.formatSummary(message.getContent(), isOutgoing, isVi));
             tvAttachmentMeta.setText(R.string.call_tap_to_callback);
             return true;
@@ -723,6 +991,60 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             meta = meta + " • " + ctx.getString(R.string.msg_status_sending);
         }
         tvAttachmentMeta.setText(meta);
+    }
+
+    /** 2.4: sóng âm tin thoại trong khung chat; chạm / kéo để tua. */
+    private void bindVoiceWaveform(@NonNull WaveformView waveform,
+                                   @NonNull TextView tvAttachmentName,
+                                   @NonNull MessageEntity message,
+                                   boolean isOutgoing) {
+        boolean isVoice = "VOICE".equals(message.getType()) && !message.isRecalled();
+        tvAttachmentName.setVisibility(isVoice ? View.GONE : View.VISIBLE);
+        waveform.setVisibility(isVoice ? View.VISIBLE : View.GONE);
+        if (!isVoice) {
+            waveform.setOnSeekListener(null);
+            return;
+        }
+        int active = isOutgoing
+                ? Color.WHITE
+                : ContextCompat.getColor(waveform.getContext(), R.color.otter_accent_blue);
+        waveform.setBarColors(active, ColorUtils.setAlphaComponent(active, 0x59));
+        waveform.setBars(WaveformCodec.decode(message.getWaveformData()));
+        updateWaveformProgress(waveform, message);
+        boolean canPlay = !TextUtils.isEmpty(message.getMediaUrl())
+                || !TextUtils.isEmpty(message.getLocalCachePath());
+        waveform.setOnSeekListener(!canPlay ? null : fraction -> {
+            if (voiceSeekListener != null) {
+                voiceSeekListener.onVoiceSeek(message, fraction);
+            }
+        });
+    }
+
+    private void updateWaveformProgress(@NonNull WaveformView waveform, @NonNull MessageEntity message) {
+        if (waveform.isDragging()) {
+            return;
+        }
+        boolean active = Objects.equals(message.getMessageId(), playingVoiceMessageId);
+        long duration = playingVoiceDurationMs > 0L ? playingVoiceDurationMs : message.getVoiceDurationMs();
+        waveform.setProgressFraction(active ? WaveformCodec.progressFraction(playingVoicePositionMs, duration) : 0f);
+    }
+
+    private static void bindReactions(@NonNull TextView target, @NonNull MessageEntity message) {
+        String summary = message.isRecalled()
+                ? ""
+                : MessageReactionPolicy.formatSummary(MessageReactionPolicy.decode(message.getReactionsJson()));
+        target.setText(summary);
+        target.setVisibility(summary.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    @NonNull
+    private static String withEditedLabel(@NonNull Context ctx,
+                                          @NonNull String formattedTime,
+                                          @NonNull MessageEntity message) {
+        if (!message.isEdited() || message.isRecalled()) {
+            return formattedTime;
+        }
+        return ctx.getString(R.string.msg_time_edited_format, formattedTime);
     }
 
     private static void bindReplyAndForwardMeta(@NonNull MessageEntity message,

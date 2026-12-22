@@ -146,6 +146,14 @@ public class ChatListFragment extends Fragment implements ChatListAdapter.OnChat
     }
 
     private void setupToolbarAndMultiSelectBar() {
+        View landSearchBtn = binding.getRoot().findViewById(R.id.btn_land_search_toggle);
+        if (landSearchBtn != null) {
+            landSearchBtn.setOnClickListener(v -> {
+                if (binding == null) return;
+                boolean showing = binding.layoutSearchAndFilters.getVisibility() == View.VISIBLE;
+                binding.layoutSearchAndFilters.setVisibility(showing ? View.GONE : View.VISIBLE);
+            });
+        }
         // Section bar circular buttons (Checklist & Filter)
         binding.btnSelectMode.setOnClickListener(v -> enterMultiSelectMode());
         binding.btnFilterTags.setOnClickListener(v -> showTagFilterBottomSheet());

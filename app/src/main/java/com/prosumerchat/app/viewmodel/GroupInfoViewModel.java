@@ -177,6 +177,14 @@ public class GroupInfoViewModel extends AndroidViewModel {
                 simpleCallback(enabled ? R.string.group_feedback_secure_on : R.string.group_feedback_secure_off));
     }
 
+    public void setGroupAdminOnlyTasks(boolean enabled) {
+        String chatId = chatIdLiveData.getValue();
+        if (chatId == null || !GroupRbacPolicy.canToggleAdminOnlyTasks(currentUserRole.getValue())) return;
+        loading.setValue(true);
+        groupRepository.setGroupAdminOnlyTasks(chatId, enabled,
+                simpleCallback(enabled ? R.string.group_feedback_admin_only_tasks_on : R.string.group_feedback_admin_only_tasks_off));
+    }
+
     public void setGroupNoForward(boolean enabled) {
         String chatId = chatIdLiveData.getValue();
         if (chatId == null || !GroupRbacPolicy.canToggleNoForward(currentUserRole.getValue())) return;

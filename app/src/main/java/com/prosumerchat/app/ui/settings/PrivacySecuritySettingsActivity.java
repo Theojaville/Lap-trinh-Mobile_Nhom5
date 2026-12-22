@@ -112,6 +112,8 @@ public class PrivacySecuritySettingsActivity extends AppCompatActivity {
             securePrefs.setClearDataOnLogout(isChecked);
         });
         binding.cardClearDataOnLogout.setOnClickListener(v -> binding.switchClearDataOnLogout.toggle());
+        binding.cardChangePassword.setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, ChangePasswordActivity.class)));
 
         binding.cardLastSeenPrivacy.setOnClickListener(v -> showLastSeenPrivacyDialog());
         PublicProfileRepository.getInstance(this).observeCurrentUserLastSeenPrivacy().observe(this, level -> {

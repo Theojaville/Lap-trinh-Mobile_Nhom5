@@ -95,18 +95,60 @@ public class WaveformView extends View {
         }
     }
 
+    /** Đổi màu phần đã phát / chưa phát (ví dụ bong bóng gửi đi nền xanh dùng màu trắng). */
+    public void setBarColors(int activeColor, int inactiveColor) {
+        if (activePaint.getColor() != activeColor || inactivePaint.getColor() != inactiveColor) {
+            activePaint.setColor(activeColor);
+            inactivePaint.setColor(inactiveColor);
+            invalidate();
+        }
+    }
+
+    /** Đang kéo tay trên dải sóng: bỏ qua cập nhật tiến độ từ trình phát để không giật. */
+    public boolean isDragging() {
+        return dragging;
+    }
+
+    private boolean dragging;
+    private float progressBeforeDrag;
+
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         if (seekListener == null || getWidth() <= 0) {
             return super.onTouchEvent(event);
         }
-        if (event.getAction() == MotionEvent.ACTION_DOWN || event.getAction() == MotionEvent.ACTION_MOVE) {
-            float fraction = (event.getX() - getPaddingLeft()) / Math.max(1f, getWidth() - getPaddingLeft() - getPaddingRight());
-            fraction = Math.max(0f, Math.min(1f, fraction));
-            setProgressFraction(fraction);
-            seekListener.onSeek(fraction);
-            return true;
+        float fraction = com.prosumerchat.app.media.voice.WaveformCodec.touchFraction(
+                event.getX(), getPaddingLeft(), getWidth(), getPaddingRight());
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragging = true;
+                progressBeforeDrag = progressFraction;
+                // Giữ cử chỉ cho dải sóng để kéo ngang không bị danh sách cuộn cướp mất.
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                setProgressFraction(fraction);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                setProgressFraction(fraction);
+                return true;
+            case MotionEvent.ACTION_UP:
+                dragging = false;
+                setProgressFraction(fraction);
+                performClick();
+                seekListener.onSeek(fraction);
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false;
+                setProgressFraction(progressBeforeDrag);
+                return true;
+            default:
+                return super.onTouchEvent(event);
         }
-        return super.onTouchEvent(event);
+    }
+
+    @Override
+    public boolean performClick() {
+        return super.performClick();
     }
 }

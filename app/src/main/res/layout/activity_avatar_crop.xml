@@ -14,6 +14,7 @@
         app:title="@string/avatar_crop_title" />
 
     <FrameLayout
+        android:id="@+id/cropContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -23,7 +24,8 @@
             android:id="@+id/ivAvatarSource"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="centerCrop" />
+            android:contentDescription="@null"
+            android:scaleType="matrix" />
 
         <com.prosumerchat.app.ui.avatar.CropOverlayView
             android:id="@+id/cropOverlay"
@@ -36,6 +38,33 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:padding="16dp">
+
+        <!-- Thanh công cụ Xoay 90° / Đặt lại -->
+        <LinearLayout
+            android:id="@+id/layoutCropTools"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="10dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRotate90"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="@string/avatar_crop_rotate" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnResetCrop"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="@string/avatar_crop_reset" />
+        </LinearLayout>
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/progressAvatarUpload"
@@ -54,6 +83,32 @@
             android:textSize="12sp" />
 
         <LinearLayout
+            android:id="@+id/layoutCropConfirmActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCancelCrop"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:text="@string/common_cancel" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnConfirmCrop"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:enabled="false"
+                android:text="@string/avatar_crop_done" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/layoutLegacyUploadActions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal">

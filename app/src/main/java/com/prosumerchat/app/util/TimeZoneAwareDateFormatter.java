@@ -97,4 +97,10 @@ public final class TimeZoneAwareDateFormatter {
         cal.setTimeInMillis(timestampMs);
         return cal.get(Calendar.YEAR) * 1000 + cal.get(Calendar.DAY_OF_YEAR);
     }
+
+    /** Thẻ 7: hạn chót thẻ việc theo múi giờ máy người xem ("Hôm nay 17:00", "Ngày mai 09:30", "17:00 23/12"). */
+    @NonNull
+    public static String formatTaskDue(long dueAtMs, long nowMs, @NonNull TimeZone viewerZone, boolean isVi) {
+        return com.prosumerchat.app.task.TaskTimePolicy.formatTaskDue(dueAtMs, nowMs, viewerZone, isVi);
+    }
 }

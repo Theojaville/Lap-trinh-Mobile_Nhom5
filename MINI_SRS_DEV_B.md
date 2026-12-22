@@ -18,7 +18,7 @@
 | **FR-02.04** | Trạng thái hiện diện Realtime (RTDB Presence) | Should-Have | Hoàn thành | 100% | `.info/connected`, `onDisconnect()`; hiển thị trên `FriendAdapter`, `PublicProfileActivity`, `ChatListAdapter` và toolbar `ChatDetailFragment`; lọc `privacy.lastSeen` qua `FriendAdapter.setPrivacyState` |
 | **FR-03.05** | Trạng thái Đang gõ phím (RTDB Typing Indicator) | Should-Have | Hoàn thành | 100% | Đã gắn hoàn chỉnh `TypingIndicatorManager` vào `ChatDetailViewModel` & `ChatDetailFragment` |
 | **FR-04.01/02** | Nhóm chat, RBAC 3 cấp, Announcement Mode, Ghim tin | Must-Have | Hoàn thành | 100% | `CreateGroupActivity`, `GroupInfoActivity`, `GroupRbacPolicy` + `GroupRbacPolicyTest` |
-| **Tin nhắn nâng cao** | Reply, Reactions, Forward, Edit, Recall | Should-Have | Chưa làm | 0% | Các hàm trong `ChatRepository` vẫn ném `UnsupportedOperationException` (gắn nhãn TODO Dev B) |
+| **Tin nhắn nâng cao** | Reply, Reactions, Forward, Edit, Recall | Should-Have | Đã có code (22/12/2026) | 100% | Reactions (`toggleReaction`, `MessageReactionPolicy`) và Edit 24h (`editTextMessage`, `MessageActionPolicy.canEdit`) xong 22/12, test `MessageReactionEditPolicyTest`; rules mới chờ Publish, chưa thử 2 máy |
 | **Infra** | Merge A+B+C+D, SQLCipher/Gradle, Room hợp nhất v8 | Bắt buộc | Hoàn thành | 100% | Thống nhất SQLCipher/Tink; `AppDatabase` duy nhất v8 (`MIGRATION_1_2` → `MIGRATION_7_8`) |
 
 **Ước tính tổng tiến độ phần việc Dev B:** **~90%** (các điểm nối với Dev C / Dev A đã xong; còn nhóm thao tác tin nhắn Reply/Reaction/Forward/Edit/Recall và deploy Security Rules).
@@ -130,7 +130,7 @@
 > **Đã xong (xác nhận trong code tại commit `b2b22d3`):** nút "Nhắn tin" thật, presence trên `ChatListAdapter` & toolbar `ChatDetailFragment`, rule `DIRECT` bắt buộc kết bạn, lọc `privacy.lastSeen` trên `FriendAdapter`.
 
 1. ~~**Tìm & kết bạn bằng số điện thoại (Rubric):**~~ Đã xong 15/12/2026 — `FriendshipMapper.toPhoneSearchKey` + truy vấn khớp chính xác trong `FriendDataSource.searchUsersByPrefix()`; test `FriendshipMapperTest.toPhoneSearchKey_normalizesPhonesAndRejectsOtherQueries`.
-2. **Thao tác tin nhắn:** hiện thực Reply, Reactions, Forward, Edit, Recall trong `ChatRepository` (đang `UnsupportedOperationException`).
+2. ~~**Thao tác tin nhắn:**~~ đã có code đủ Reply, Reactions, Forward, Edit, Recall (22/12/2026); còn Publish rules và thử 2 máy.
 3. **Deploy Security Rules:** publish `firestore.rules` và `database.rules.json` lên Firebase Console trước khi test 2 máy thật.
 4. **Chạy lại toàn bộ Unit Test** sau khi hợp nhất Room v8.
 

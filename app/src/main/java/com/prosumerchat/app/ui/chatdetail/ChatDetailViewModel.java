@@ -71,6 +71,7 @@ public class ChatDetailViewModel extends AndroidViewModel {
     private final LiveData<List<PinnedMessageEntity>> pinnedMessages;
     private final LiveData<PresenceModel> peerPresence;
     private final MediatorLiveData<Boolean> canShowPeerPresence = new MediatorLiveData<>();
+    private final MutableLiveData<String> directPeerRelationshipStatus = new MutableLiveData<>(null);
 
     @NonNull
     private String myLastSeenPrivacy = PublicProfileModel.PRIVACY_EVERYONE;
@@ -247,22 +248,40 @@ public class ChatDetailViewModel extends AndroidViewModel {
         return canShowPeerPresence;
     }
 
+    @NonNull
+    public LiveData<String> getDirectPeerRelationshipStatus() {
+        return directPeerRelationshipStatus;
+    }
+
+    public void unblockDirectPeer(@NonNull com.prosumerchat.app.data.remote.firebase.FriendDataSource.ResultCallback<Void> callback) {
+        String peer = directPeerUid.getValue();
+        if (TextUtils.isEmpty(peer)) {
+            callback.onError(new IllegalStateException("Missing peerUid"));
+            return;
+        }
+        friendRepository.unblockUser(peer, callback);
+    }
+
     private void updatePeerRelationshipFlags(@Nullable List<FriendEntity> relationships) {
         String peer = directPeerUid.getValue();
         if (TextUtils.isEmpty(peer) || relationships == null) {
             isFriendWithPeer = false;
             isBlockedWithPeer = false;
+            directPeerRelationshipStatus.postValue(null);
             return;
         }
         isFriendWithPeer = false;
         isBlockedWithPeer = false;
+        String foundStatus = null;
         for (FriendEntity item : relationships) {
             if (peer.equals(item.getFriendUserId())) {
                 isFriendWithPeer = item.isAccepted();
                 isBlockedWithPeer = item.isAnyBlocked();
+                foundStatus = item.getStatus();
                 break;
             }
         }
+        directPeerRelationshipStatus.postValue(foundStatus);
     }
 
     private void recomputeCanShowPeerPresence() {
@@ -512,6 +531,38 @@ public class ChatDetailViewModel extends AndroidViewModel {
             return;
         }
         chatRepository.recallMessage(chatId, messageId, callback);
+    }
+
+    public void toggleReaction(@NonNull String messageId,
+                               @NonNull String emoji,
+                               @Nullable ChatRepository.MessageActionCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId) && !TextUtils.isEmpty(messageId)) {
+            chatRepository.toggleReaction(chatId, messageId, emoji, callback);
+        }
+    }
+
+    public void editMessage(@NonNull String messageId,
+                            @NonNull String newContent,
+                            @Nullable ChatRepository.MessageActionCallback callback) {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId) && !TextUtils.isEmpty(messageId)) {
+            chatRepository.editTextMessage(chatId, messageId, newContent, callback);
+        }
+    }
+
+    public void hideMessageForMe(@NonNull String messageId) {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId) && !TextUtils.isEmpty(messageId)) {
+            chatRepository.hideMessageForMe(chatId, messageId);
+        }
+    }
+
+    public void unhideMessageForMe(@NonNull String messageId) {
+        String chatId = currentChatId.getValue();
+        if (!TextUtils.isEmpty(chatId) && !TextUtils.isEmpty(messageId)) {
+            chatRepository.unhideMessageForMe(chatId, messageId);
+        }
     }
 
     public interface ForwardTargetsCallback {

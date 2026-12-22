@@ -53,10 +53,22 @@ public class AccountSettingsActivity extends AppCompatActivity {
     @Nullable
     private String currentAvatarUrl;
 
+    private final ActivityResultLauncher<android.content.Intent> cropAvatarLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri cropped = result.getData().getParcelableExtra(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.EXTRA_CROPPED_URI);
+                    if (cropped != null) {
+                        uploadSelectedAvatar(cropped);
+                    }
+                }
+            });
+
     private final ActivityResultLauncher<PickVisualMediaRequest> pickAvatarLauncher =
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
-                    uploadSelectedAvatar(uri);
+                    cropAvatarLauncher.launch(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.createCropIntent(this, uri));
                 }
             });
 
@@ -165,6 +177,16 @@ public class AccountSettingsActivity extends AppCompatActivity {
                         if (!TextUtils.isEmpty(avatarUrl)) {
                             currentAvatarUrl = avatarUrl;
                             renderAvatar(avatarUrl);
+                        } else if (user.getPhotoUrl() != null) {
+                            String authAvatar = user.getPhotoUrl().toString();
+                            currentAvatarUrl = authAvatar;
+                            renderAvatar(authAvatar);
+                            java.util.Map<String, Object> syncMap = new HashMap<>();
+                            syncMap.put("avatarUrl", authAvatar);
+                            FirebaseFirestore.getInstance()
+                                    .collection(FirebaseAuthDataSource.COL_USERS)
+                                    .document(user.getUid())
+                                    .set(syncMap, SetOptions.merge());
                         }
                     }
                 })
@@ -250,6 +272,7 @@ public class AccountSettingsActivity extends AppCompatActivity {
 
         Map<String, Object> updates = new HashMap<>();
         updates.put("displayName", displayName);
+        updates.put("displayNameLower", displayName.toLowerCase(java.util.Locale.ROOT));
         updates.put("phoneNumber", phone);
         updates.put("bio", bio);
         if (currentAvatarUrl != null) {

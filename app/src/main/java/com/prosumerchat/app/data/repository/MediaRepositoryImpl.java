@@ -142,11 +142,18 @@ public final class MediaRepositoryImpl implements MediaRepository {
                 int queuedCount = 0;
                 int skippedCount = 0;
                 String firstError = null;
+                String sharedAlbumId = imageUris.size() >= 2 ? UUID.randomUUID().toString() : null;
+                int totalImages = imageUris.size();
 
-                for (Uri uri : imageUris) {
+                for (int idx = 0; idx < totalImages; idx++) {
+                    Uri uri = imageUris.get(idx);
                     try {
                         ImageCompressor.CompressedImageResult compressed =
                                 ImageCompressor.compressForChat(appContext, uri, isHdMode);
+
+                        android.graphics.BitmapFactory.Options dimOpts = new android.graphics.BitmapFactory.Options();
+                        dimOpts.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeFile(compressed.outputFile.getAbsolutePath(), dimOpts);
 
                         String msgId = UUID.randomUUID().toString();
                         File cachedFile = cacheManager.storeInCache(
@@ -164,6 +171,13 @@ public final class MediaRepositoryImpl implements MediaRepository {
                         msg.setFileName(cachedFile.getName());
                         msg.setFileSize(compressed.fileSize);
                         msg.setMimeType("image/webp");
+                        msg.setMediaWidth(Math.max(0, dimOpts.outWidth));
+                        msg.setMediaHeight(Math.max(0, dimOpts.outHeight));
+                        if (sharedAlbumId != null) {
+                            msg.setAlbumId(sharedAlbumId);
+                            msg.setAlbumIndex(idx);
+                            msg.setAlbumCount(totalImages);
+                        }
 
                         OutboxEntity outbox = new OutboxEntity(
                                 msgId, chatId, 0L, "UPLOAD_MEDIA", null, "PENDING", 0, 0L, 0L
@@ -540,5 +554,50 @@ public final class MediaRepositoryImpl implements MediaRepository {
             }
         }
         return out;
+    }
+
+    @Override
+    public void setDocumentPinned(@NonNull String chatId,
+                                  @NonNull String messageId,
+                                  boolean pinned,
+                                  @NonNull DocPinCallback callback) {
+        ioExecutor.execute(() -> {
+            MessageEntity msg = messageDao.getMessageByIdSync(messageId);
+            if (msg == null || msg.isRecalled() || !"FILE".equals(msg.getType())) {
+                postPinError(callback, PIN_ERROR_FAILED);
+                return;
+            }
+            if (msg.isDocPinned() == pinned) {
+                AppExecutors.getInstance().mainThread().execute(() -> callback.onDone(pinned));
+                return;
+            }
+            if (pinned && !com.prosumerchat.app.ui.sharedmedia.SharedMediaFilterPolicy.canPinMore(
+                    messageDao.countPinnedDocsSync(chatId))) {
+                postPinError(callback, PIN_ERROR_LIMIT);
+                return;
+            }
+            messageDao.updateDocPinned(messageId, pinned);
+            com.google.firebase.firestore.FirebaseFirestore firestore;
+            try {
+                firestore = com.google.firebase.firestore.FirebaseFirestore.getInstance();
+            } catch (IllegalStateException e) {
+                messageDao.updateDocPinned(messageId, !pinned);
+                postPinError(callback, PIN_ERROR_FAILED);
+                return;
+            }
+            firestore.collection("chats").document(chatId)
+                    .collection("messages").document(messageId)
+                    .update("docPinned", pinned)
+                    .addOnSuccessListener(unused -> callback.onDone(pinned))
+                    .addOnFailureListener(e -> {
+                        android.util.Log.w("MediaRepositoryImpl", "setDocumentPinned rejected", e);
+                        ioExecutor.execute(() -> messageDao.updateDocPinned(messageId, !pinned));
+                        callback.onError(PIN_ERROR_FAILED);
+                    });
+        });
+    }
+
+    private static void postPinError(@NonNull DocPinCallback callback, @NonNull String reason) {
+        AppExecutors.getInstance().mainThread().execute(() -> callback.onError(reason));
     }
 }

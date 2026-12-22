@@ -31,6 +31,8 @@ public final class SecurePreferencesManager {
     private static final String KEY_CLEAR_DATA_ON_LOGOUT = "clear_data_on_logout";
     private static final String KEY_PREFERRED_LANGUAGE = "preferred_language";
     private static final String KEY_FCM_TOKEN = "fcm_token";
+    private static final String KEY_FCM_TOKEN_PENDING_SYNC = "fcm_token_pending_sync";
+    private static final String KEY_LOCAL_DATA_OWNER_UID = "local_data_owner_uid";
     private static final String KEY_NOTIFICATIONS_ENABLED = "notifications_enabled";
     private static final String KEY_CALL_NOTIFICATIONS_ENABLED = "call_notifications_enabled";
     private static final String KEY_NOTIFICATION_SOUND = "notification_sound_enabled";
@@ -118,6 +120,27 @@ public final class SecurePreferencesManager {
         }
     }
 
+    public boolean isFcmTokenPendingSync() {
+        return getEncryptedBoolean(KEY_FCM_TOKEN_PENDING_SYNC, false);
+    }
+
+    public void setFcmTokenPendingSync(boolean pending) {
+        putEncryptedBoolean(KEY_FCM_TOKEN_PENDING_SYNC, pending);
+    }
+
+    @Nullable
+    public String getLocalDataOwnerUid() {
+        return getEncryptedString(KEY_LOCAL_DATA_OWNER_UID, null);
+    }
+
+    public void setLocalDataOwnerUid(@Nullable String uid) {
+        if (uid == null || uid.trim().isEmpty()) {
+            removeKey(KEY_LOCAL_DATA_OWNER_UID);
+        } else {
+            putEncryptedString(KEY_LOCAL_DATA_OWNER_UID, uid.trim());
+        }
+    }
+
     // â”€â”€ Biometric Lock â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public boolean isBiometricEnabled() {
@@ -151,7 +174,7 @@ public final class SecurePreferencesManager {
     // â”€â”€ Privacy / Logout / Language â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     public boolean isClearDataOnLogout() {
-        return getEncryptedBoolean(KEY_CLEAR_DATA_ON_LOGOUT, false);
+        return getEncryptedBoolean(KEY_CLEAR_DATA_ON_LOGOUT, true);
     }
 
     public void setClearDataOnLogout(boolean clearDataOnLogout) {
@@ -236,6 +259,7 @@ public final class SecurePreferencesManager {
                 .remove(KEY_CURRENT_SESSION_ID)
                 .remove(KEY_LAST_BACKGROUND_TIMESTAMP)
                 .remove(KEY_FCM_TOKEN)
+                .remove(KEY_FCM_TOKEN_PENDING_SYNC)
                 .apply();
     }
 
@@ -331,12 +355,8 @@ public final class SecurePreferencesManager {
         return id;
     }
 
-    public boolean getClearDataOnLogout() {
-        return getEncryptedBoolean("clear_data_on_logout", true);
-    }
-
     public void clearSession() {
-        removeKey("current_session_id");
+        removeKey(KEY_CURRENT_SESSION_ID);
         removeKey("current_user_id");
     }
 }

@@ -55,9 +55,11 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory;
                 PinnedMessageEntity.class,
                 MediaCacheEntity.class,
                 ChatTagEntity.class,
-                ChatTagCrossRef.class
+                ChatTagCrossRef.class,
+                HiddenMessageEntity.class,
+                TaskEntity.class
         },
-        version = 10,
+        version = 14,
         exportSchema = true
 )
 public abstract class AppDatabase extends RoomDatabase {
@@ -85,6 +87,12 @@ public abstract class AppDatabase extends RoomDatabase {
 
     // ── Chat Tagging DAO (Many-to-Many chats ↔ chat_tags) ───
     public abstract ChatTagDao chatTagDao();
+
+    // ── Đợt 7: Hidden Messages DAO (Gỡ ở phía tôi) ──────────
+    public abstract HiddenMessageDao hiddenMessageDao();
+
+    // ── Thẻ 7: giao việc trong chat ──
+    public abstract TaskDao taskDao();
 
     /**
      * Migration v1 → v2 (Dev C): bổ sung field Outbox trên messages + hoàn thiện bảng outbox.
@@ -326,6 +334,70 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /**
+     * Migration v10 → v11 (Đợt 7): tạo bảng hidden_messages phục vụ "Gỡ ở phía tôi".
+     */
+    public static final Migration MIGRATION_10_11 = new Migration(10, 11) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `hidden_messages` ("
+                            + "`messageId` TEXT NOT NULL, "
+                            + "`chatId` TEXT NOT NULL, "
+                            + "`hiddenAt` INTEGER NOT NULL, "
+                            + "PRIMARY KEY(`messageId`))"
+            );
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_hidden_messages_chatId` ON `hidden_messages` (`chatId`)");
+        }
+    };
+
+    /**
+     * Migration v11 → v12 (Đợt 10): bổ sung thông tin album và kích thước ảnh gốc trên bảng messages.
+     */
+    public static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN albumId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN albumIndex INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN albumCount INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN mediaWidth INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE messages ADD COLUMN mediaHeight INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
+    /**
+     * Thẻ 5 (v12 -> v13): cột isDocPinned cho tài liệu được ghim trong Kho file nhóm.
+     */
+    public static final Migration MIGRATION_12_13 = new Migration(12, 13) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL("ALTER TABLE messages ADD COLUMN isDocPinned INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
+    /** Thẻ 7: phải trùng createSql của bảng tasks trong schemas/14.json (AppDatabaseSchemaTest kiểm tra). */
+    public static final String SQL_CREATE_TASKS = "CREATE TABLE IF NOT EXISTS `tasks` (`taskId` TEXT NOT NULL, `chatId` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT, `assignerId` TEXT NOT NULL, `assignerName` TEXT, `assigneeId` TEXT NOT NULL, `assigneeName` TEXT, `batchId` TEXT,"
+            + " `dueAt` INTEGER NOT NULL, `dueZoneId` TEXT, `status` TEXT NOT NULL,"
+            + " `declineReason` TEXT, `lastActorId` TEXT, `lastActorName` TEXT, `sourceMessageId` TEXT,"
+            + " `statusChangedAt` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `pendingSync` INTEGER NOT NULL, PRIMARY KEY(`taskId`))";
+
+    /**
+     * Thẻ 7 (v13 -> v14): bảng tasks (giao việc trong chat), cột taskId / taskBatchId trên messages,
+     * cột adminOnlyTasks trên chats.
+     */
+    public static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase db) {
+            db.execSQL(SQL_CREATE_TASKS);
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_chatId` ON `tasks` (`chatId`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_assigneeId` ON `tasks` (`assigneeId`)");
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_batchId` ON `tasks` (`batchId`)");
+            db.execSQL("ALTER TABLE messages ADD COLUMN taskId TEXT");
+            db.execSQL("ALTER TABLE messages ADD COLUMN taskBatchId TEXT");
+            db.execSQL("ALTER TABLE chats ADD COLUMN adminOnlyTasks INTEGER NOT NULL DEFAULT 0");
+        }
+    };
+
     // ── Singleton ──────────────────────────────────────────────
     private static volatile AppDatabase INSTANCE;
     private static volatile boolean sSqlCipherLoaded = false;
@@ -379,7 +451,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     DATABASE_NAME
                             )
                             .openHelperFactory(factory)
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                             .fallbackToDestructiveMigration(false)
                             .build();
                 }

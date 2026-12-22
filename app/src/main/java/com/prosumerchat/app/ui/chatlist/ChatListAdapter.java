@@ -324,7 +324,11 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
             Context context = binding.getRoot().getContext();
 
             // 1. Title + icon ghim nhỏ + icon chuông gạch chéo nhỏ cạnh tên
-            String title = !TextUtils.isEmpty(chat.getTitle()) ? chat.getTitle() : chat.getChatId();
+            String title = com.prosumerchat.app.util.ChatPreviewLocalizer.savedChatTitle(
+                    chat.getType(), chat.getTitle(), context.getString(R.string.label_saved_messages));
+            if (TextUtils.isEmpty(title)) {
+                title = chat.getChatId();
+            }
             binding.tvChatTitle.setText(title);
             binding.ivBadgePin.setVisibility(chat.isPinned() ? View.VISIBLE : View.GONE);
             binding.ivBadgeMute.setVisibility(
@@ -354,8 +358,9 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                     ? CallMessageCodec.formatSummary(
                             rawPreview,
                             false,
-                            Locale.getDefault().getLanguage().startsWith("vi"))
-                    : rawPreview;
+                            com.prosumerchat.app.util.AppLocale.isVietnamese(context))
+                    : com.prosumerchat.app.util.ChatPreviewLocalizer.localize(
+                            rawPreview, com.prosumerchat.app.util.AppLocale.isVietnamese(context));
             if (chat.isSecureMode()) {
                 binding.tvLastMessage.setText(R.string.secure_message_preview);
             } else if (!TextUtils.isEmpty(displayPreview)) {
@@ -425,7 +430,7 @@ public class ChatListAdapter extends ListAdapter<ChatEntity, ChatListAdapter.Cha
                     timestamp,
                     System.currentTimeMillis(),
                     java.util.TimeZone.getDefault(),
-                    Locale.getDefault()
+                    com.prosumerchat.app.util.AppLocale.getLocale(binding.getRoot().getContext())
             );
         }
     }

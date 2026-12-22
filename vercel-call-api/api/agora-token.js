@@ -55,7 +55,9 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ token, channelName, agoraUid });
   } catch (err) {
     const status = err.statusCode || (err.code && String(err.code).startsWith("auth/") ? 401 : 500);
-    console.error("agora-token error:", err);
-    return res.status(status).json({ error: err.message || "Internal server error" });
+    console.error("agora-token error:", err && err.message ? err.message : "unknown");
+    return res.status(status).json({
+      error: status === 500 ? "Internal server error" : (err.message || "Request rejected"),
+    });
   }
 };

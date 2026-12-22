@@ -70,6 +70,14 @@
                         app:settingsIcon="@drawable/ic_lock_outline_24"
                         app:settingsSubtitle="@string/settings_privacy_security_subtitle"
                         app:settingsTitle="@string/settings_privacy_security" />
+
+                    <com.prosumerchat.app.ui.settings.SettingsMenuItemView
+                        android:id="@+id/itemLinkedDevices"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        app:settingsIcon="@drawable/ic_devices_outline"
+                        app:settingsSubtitle="@string/settings_active_devices_desc"
+                        app:settingsTitle="@string/settings_active_devices" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

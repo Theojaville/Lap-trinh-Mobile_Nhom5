@@ -15,6 +15,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.FieldPath;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.firestore.ListenerRegistration;
@@ -90,6 +91,8 @@ public class ChatRepository implements MessageRepository {
     private final FriendDao friendDao;
     @Nullable
     private final PinnedMessageDao pinnedMessageDao;
+    @Nullable
+    private final com.prosumerchat.app.data.local.room.HiddenMessageDao hiddenMessageDao;
     private final ExecutorService executorService;
     @Nullable
     private final Context appContext;
@@ -122,6 +125,7 @@ public class ChatRepository implements MessageRepository {
         this.outboxDao = db.outboxDao();
         this.friendDao = db.friendDao();
         this.pinnedMessageDao = db.pinnedMessageDao();
+        this.hiddenMessageDao = db.hiddenMessageDao();
         this.executorService = Executors.newFixedThreadPool(2);
         this.firestore = FirebaseFirestore.getInstance();
         this.firebaseAuth = FirebaseAuth.getInstance();
@@ -162,6 +166,7 @@ public class ChatRepository implements MessageRepository {
         this.outboxDao = outboxDao;
         this.friendDao = null;
         this.pinnedMessageDao = null;
+        this.hiddenMessageDao = null;
         this.executorService = executorService;
         this.firestore = null;
         this.firebaseAuth = null;
@@ -555,7 +560,7 @@ public class ChatRepository implements MessageRepository {
         if (firestore == null || isEmpty(myUid)) {
             return null;
         }
-        return firestore.collection(COLLECTION_CHATS)
+        ListenerRegistration chatsReg = firestore.collection(COLLECTION_CHATS)
                 .whereArrayContains("memberIds", myUid)
                 .addSnapshotListener((snapshots, error) -> {
                     if (error != null) {
@@ -568,6 +573,76 @@ public class ChatRepository implements MessageRepository {
                     List<DocumentSnapshot> docs = snapshots.getDocuments();
                     executorService.execute(() -> syncRemoteChatsToRoomSync(myUid, docs));
                 });
+
+        ListenerRegistration prefsReg = firestore.collection("users")
+                .document(myUid)
+                .collection("chat_prefs")
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null || snapshots == null) {
+                        return;
+                    }
+                    List<DocumentSnapshot> docs = snapshots.getDocuments();
+                    executorService.execute(() -> syncChatPrefsToRoomSync(docs));
+                });
+
+        return () -> {
+            chatsReg.remove();
+            prefsReg.remove();
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private void syncChatPrefsToRoomSync(@NonNull List<DocumentSnapshot> docs) {
+        if (hiddenMessageDao == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (DocumentSnapshot doc : docs) {
+            String chatId = doc.getId();
+            Object rawHidden = doc.get("hiddenMessageIds");
+            List<com.prosumerchat.app.data.local.room.HiddenMessageEntity> items = new ArrayList<>();
+            if (rawHidden instanceof List<?>) {
+                for (Object idObj : (List<?>) rawHidden) {
+                    if (idObj instanceof String && !((String) idObj).trim().isEmpty()) {
+                        items.add(new com.prosumerchat.app.data.local.room.HiddenMessageEntity(
+                                ((String) idObj).trim(), chatId, now));
+                    }
+                }
+            }
+            java.util.Set<String> before = new java.util.HashSet<>(hiddenMessageDao.getHiddenIdsForChatSync(chatId));
+            java.util.Set<String> after = new java.util.HashSet<>();
+            for (com.prosumerchat.app.data.local.room.HiddenMessageEntity item : items) {
+                after.add(item.getMessageId());
+            }
+            if (before.equals(after)) {
+                continue; // đổi tắt thông báo/nhãn… không động tới tin ẩn: giữ nguyên xem trước từ Firestore
+            }
+            hiddenMessageDao.replaceHiddenForChat(chatId, items);
+            refreshVisibleChatPreviewSync(chatId);
+        }
+    }
+
+    private void refreshVisibleChatPreviewSync(@NonNull String chatId) {
+        ChatEntity chat = chatDao.getChatByIdSync(chatId);
+        if (chat == null) {
+            return;
+        }
+        MessageEntity latestVisible = messageDao.getLatestVisibleMessageSync(chatId);
+        if (latestVisible != null) {
+            String preview = latestVisible.isRecalled()
+                    ? getRecalledPlaceholder()
+                    : "TASK".equals(latestVisible.getType())
+                    ? (latestVisible.getContent() != null && !latestVisible.getContent().isEmpty()
+                    ? "[Việc] " + latestVisible.getContent() : "[Việc]")
+                    : (latestVisible.getContent() != null ? latestVisible.getContent() : "");
+            chat.setLastMessagePreview(preview);
+            chat.setLastMessageSenderName(latestVisible.getSenderName() != null ? latestVisible.getSenderName() : "");
+            chat.setLastMessageTimestamp(latestVisible.getTimestamp());
+        } else {
+            chat.setLastMessagePreview("");
+            chat.setLastMessageSenderName("");
+        }
+        chatDao.update(chat);
     }
 
     @SuppressWarnings("unchecked")
@@ -631,6 +706,10 @@ public class ChatRepository implements MessageRepository {
                 if (isEmpty(title)) {
                     title = existing != null && !isEmpty(existing.getTitle()) ? existing.getTitle() : chatId;
                 }
+                if ("SAVED".equals(type) && appContext != null) {
+                    title = com.prosumerchat.app.util.ChatPreviewLocalizer.savedChatTitle(type, title,
+                            com.prosumerchat.app.util.AppLocale.getString(appContext, com.prosumerchat.app.R.string.label_saved_messages));
+                }
                 if (isEmpty(avatarUrl) && existing != null) {
                     avatarUrl = existing.getAvatarUrl();
                 }
@@ -645,6 +724,29 @@ public class ChatRepository implements MessageRepository {
                 preview = existing.getLastMessagePreview();
                 senderName = existing.getLastMessageSenderName() != null ? existing.getLastMessageSenderName() : "";
                 lastTs = Math.max(lastTs, existing.getLastMessageTimestamp());
+            }
+            if (hiddenMessageDao != null) {
+                Object rawLast = doc.get("lastMessage");
+                String lastMsgId = null;
+                if (rawLast instanceof Map<?, ?>) {
+                    Object idObj = ((Map<?, ?>) rawLast).get("messageId");
+                    if (idObj instanceof String) {
+                        lastMsgId = (String) idObj;
+                    }
+                }
+                if (!isEmpty(lastMsgId) && hiddenMessageDao.isMessageHiddenSync(lastMsgId) > 0) {
+                    MessageEntity latestVisible = messageDao.getLatestVisibleMessageSync(chatId);
+                    if (latestVisible != null) {
+                        preview = latestVisible.isRecalled()
+                                ? getRecalledPlaceholder()
+                                : (latestVisible.getContent() != null ? latestVisible.getContent() : "");
+                        senderName = latestVisible.getSenderName() != null ? latestVisible.getSenderName() : "";
+                        lastTs = latestVisible.getTimestamp();
+                    } else {
+                        preview = "";
+                        senderName = "";
+                    }
+                }
             }
 
             int unread = existing != null ? existing.getUnreadCount() : 0;
@@ -689,6 +791,7 @@ public class ChatRepository implements MessageRepository {
                     updatedAt
             );
             merged.setNoForward(isNoForward);
+            merged.setAdminOnlyTasks(isGroup && Boolean.TRUE.equals(doc.getBoolean("adminOnlyTasks")));
             merged.setMutedUntil(preservedMutedUntil);
             chatDao.upsertPreservingMessages(merged);
         }
@@ -1062,7 +1165,8 @@ public class ChatRepository implements MessageRepository {
         final String senderId = getCurrentUserId();
         final String senderName = getCurrentUserDisplayName();
         final long localTimestamp = System.currentTimeMillis();
-        final boolean isVietnamese = java.util.Locale.getDefault().getLanguage().startsWith("vi");
+        final boolean isVietnamese = appContext == null
+                || com.prosumerchat.app.util.AppLocale.isVietnamese(appContext);
 
         getPerChatSendExecutor(chatId).execute(() -> {
             MessageEntity original = messageDao.getMessageByIdSync(replyToMessageId);
@@ -1125,8 +1229,144 @@ public class ChatRepository implements MessageRepository {
     public void toggleReaction(@NonNull String chatId,
                                @NonNull String messageId,
                                @NonNull String emoji) {
-        // TODO Dev B: Implement Message Reactions (FR-03.04)
-        throw new UnsupportedOperationException("TODO Dev B: Message Reactions chưa được implement.");
+        toggleReaction(chatId, messageId, emoji, null);
+    }
+
+    /** Kết quả thao tác trên một tin nhắn (thả cảm xúc, sửa tin); gọi trên Main Thread. */
+    public interface MessageActionCallback {
+        void onSuccess();
+
+        void onError(@NonNull Exception error);
+    }
+
+    /**
+     * FR-03.04: Thả / đổi / gỡ cảm xúc. Mỗi người 1 cảm xúc trên 1 tin, chạm lại đúng cảm xúc đó thì gỡ.
+     * Ghi Room trước cho mượt, ghi Firestore {@code reactions.{uid}}; server từ chối thì trả lại như cũ.
+     * Mất mạng: Firestore giữ lệnh ghi trong hàng đợi và gửi khi có mạng.
+     */
+    public void toggleReaction(@NonNull String chatId,
+                               @NonNull String messageId,
+                               @NonNull String emoji,
+                               @Nullable MessageActionCallback callback) {
+        final String myUid = getCurrentUserId();
+        if (isEmpty(chatId) || isEmpty(messageId) || isEmpty(myUid)
+                || !com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.isAllowedEmoji(emoji)) {
+            postActionError(callback, new IllegalArgumentException("Invalid reaction"));
+            return;
+        }
+        executorService.execute(() -> {
+            MessageEntity msg = messageDao.getMessageByIdSync(messageId);
+            if (msg == null || msg.isRecalled() || firestore == null) {
+                postActionError(callback, new IllegalStateException("Message not available"));
+                return;
+            }
+            final String previousJson = msg.getReactionsJson();
+            Map<String, String> current =
+                    com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.decode(previousJson);
+            String next = com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.nextReaction(
+                    current.get(myUid), emoji);
+            messageDao.updateReactions(messageId,
+                    com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.encode(
+                            com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.apply(current, myUid, next)));
+
+            firestore.collection(COLLECTION_CHATS).document(chatId)
+                    .collection(SUBCOLLECTION_MESSAGES).document(messageId)
+                    .update(FieldPath.of("reactions", myUid), next != null ? next : FieldValue.delete())
+                    .addOnSuccessListener(unused -> {
+                        if (callback != null) {
+                            callback.onSuccess();
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        Log.w(TAG, "toggleReaction rejected", e);
+                        executorService.execute(() -> messageDao.updateReactions(messageId, previousJson));
+                        if (callback != null) {
+                            callback.onError(e);
+                        }
+                    });
+        });
+    }
+
+    /**
+     * FR-03.04: Sửa tin văn bản của chính mình trong 24 giờ. Ghi Room trước, server từ chối thì trả lại.
+     */
+    public void editTextMessage(@NonNull String chatId,
+                                @NonNull String messageId,
+                                @NonNull String newContent,
+                                @Nullable MessageActionCallback callback) {
+        final String myUid = getCurrentUserId();
+        if (isEmpty(chatId) || isEmpty(messageId) || isEmpty(myUid)) {
+            postActionError(callback, new IllegalArgumentException("Invalid message"));
+            return;
+        }
+        final String content = newContent.trim();
+        executorService.execute(() -> {
+            MessageEntity msg = messageDao.getMessageByIdSync(messageId);
+            if (msg == null || firestore == null
+                    || !com.prosumerchat.app.ui.chatdetail.MessageActionPolicy.canEdit(
+                    msg.getSenderId(), myUid, msg.getType(), msg.getStatus(), msg.isRecalled(),
+                    msg.getTimestamp(), System.currentTimeMillis())
+                    || com.prosumerchat.app.ui.chatdetail.MessageActionPolicy.validateEdit(msg.getContent(), content)
+                    != com.prosumerchat.app.ui.chatdetail.MessageActionPolicy.EditValidation.OK) {
+                postActionError(callback, new IllegalStateException("Message cannot be edited"));
+                return;
+            }
+            final String oldContent = msg.getContent();
+            final boolean wasEdited = msg.isEdited();
+            final long msgTimestamp = msg.getTimestamp();
+            messageDao.updateEditedContent(messageId, content, true);
+            chatDao.updateLastMessagePreviewIfLatest(chatId, msgTimestamp, content);
+
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("content", content);
+            updates.put("isEdited", true);
+            updates.put("editedAt", FieldValue.serverTimestamp());
+            com.google.firebase.firestore.DocumentReference chatRef =
+                    firestore.collection(COLLECTION_CHATS).document(chatId);
+            chatRef.collection(SUBCOLLECTION_MESSAGES).document(messageId)
+                    .update(updates)
+                    .addOnSuccessListener(unused -> {
+                        executorService.execute(() -> updateRemoteLastMessageIfLatest(chatRef, messageId, content));
+                        if (callback != null) {
+                            callback.onSuccess();
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        Log.w(TAG, "editTextMessage rejected", e);
+                        executorService.execute(() -> {
+                            messageDao.updateEditedContent(messageId, oldContent, wasEdited);
+                            chatDao.updateLastMessagePreviewIfLatest(chatId, msgTimestamp, oldContent);
+                        });
+                        if (callback != null) {
+                            callback.onError(e);
+                        }
+                    });
+        });
+    }
+
+    private void updateRemoteLastMessageIfLatest(
+            @NonNull com.google.firebase.firestore.DocumentReference chatRef,
+            @NonNull String messageId,
+            @NonNull String preview) {
+        try {
+            DocumentSnapshot chatSnap = Tasks.await(chatRef.get(), 5L, TimeUnit.SECONDS);
+            Object lastMsgObj = chatSnap.get("lastMessage");
+            if (lastMsgObj instanceof Map<?, ?>
+                    && messageId.equals(((Map<?, ?>) lastMsgObj).get("messageId"))) {
+                Map<String, Object> chatUpdates = new HashMap<>();
+                chatUpdates.put("lastMessage.content", preview);
+                chatUpdates.put("lastMessage.contentPreview", preview);
+                Tasks.await(chatRef.update(chatUpdates), 5L, TimeUnit.SECONDS);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "update lastMessage after edit skipped", e);
+        }
+    }
+
+    private static void postActionError(@Nullable MessageActionCallback callback, @NonNull Exception error) {
+        if (callback != null) {
+            AppExecutors.getInstance().mainThread().execute(() -> callback.onError(error));
+        }
     }
 
     @Override
@@ -1261,12 +1501,14 @@ public class ChatRepository implements MessageRepository {
     public void editTextMessage(@NonNull String chatId,
                                 @NonNull String messageId,
                                 @NonNull String newContent) {
-        // TODO Dev B: Implement Edit message trong 24h (FR-03.04)
-        throw new UnsupportedOperationException("TODO Dev B: Edit message chưa được implement.");
+        editTextMessage(chatId, messageId, newContent, null);
     }
 
     public interface RecallCallback {
         void onSynced();
+        default void onNoNetwork() {
+            onPendingOffline();
+        }
         void onPendingOffline();
         void onError(@NonNull Exception error);
     }
@@ -1274,6 +1516,56 @@ public class ChatRepository implements MessageRepository {
     @Override
     public void recallMessage(@NonNull String chatId, @NonNull String messageId) {
         recallMessage(chatId, messageId, null);
+    }
+
+    /**
+     * Đợt 7: Gỡ tin nhắn ở phía tôi (lưu Room hidden_messages + Firestore /users/{uid}/chat_prefs/{chatId}).
+     */
+    public void hideMessageForMe(@NonNull String chatId, @NonNull String messageId) {
+        if (isEmpty(chatId) || isEmpty(messageId)) {
+            return;
+        }
+        executorService.execute(() -> {
+            if (hiddenMessageDao != null) {
+                hiddenMessageDao.hideMessage(new com.prosumerchat.app.data.local.room.HiddenMessageEntity(
+                        messageId, chatId, System.currentTimeMillis()));
+            }
+            refreshVisibleChatPreviewSync(chatId);
+            String myUid = getCurrentUserId();
+            if (firestore != null && !isEmpty(myUid)) {
+                Map<String, Object> data = new HashMap<>();
+                data.put("hiddenMessageIds", FieldValue.arrayUnion(messageId));
+                data.put("updatedAt", FieldValue.serverTimestamp());
+                firestore.collection("users")
+                        .document(myUid)
+                        .collection("chat_prefs")
+                        .document(chatId)
+                        .set(data, SetOptions.merge());
+            }
+        });
+    }
+
+    public void unhideMessageForMe(@NonNull String chatId, @NonNull String messageId) {
+        if (isEmpty(chatId) || isEmpty(messageId)) {
+            return;
+        }
+        executorService.execute(() -> {
+            if (hiddenMessageDao != null) {
+                hiddenMessageDao.unhideMessage(messageId);
+            }
+            refreshVisibleChatPreviewSync(chatId);
+            String myUid = getCurrentUserId();
+            if (firestore != null && !isEmpty(myUid)) {
+                Map<String, Object> data = new HashMap<>();
+                data.put("hiddenMessageIds", FieldValue.arrayRemove(messageId));
+                data.put("updatedAt", FieldValue.serverTimestamp());
+                firestore.collection("users")
+                        .document(myUid)
+                        .collection("chat_prefs")
+                        .document(chatId)
+                        .set(data, SetOptions.merge());
+            }
+        });
     }
 
     public void recallMessage(@NonNull String chatId,
@@ -1296,29 +1588,12 @@ public class ChatRepository implements MessageRepository {
             }
             String mediaId = msg.getMediaId();
             String localPath = msg.getLocalCachePath();
+            long msgTimestamp = msg.getTimestamp();
             String recalledText = getRecalledPlaceholder();
-
-            messageDao.markRecalled(messageId);
-            messageDao.updateReplyPreviewForRecalledMessage(chatId, messageId, recalledText);
-            if (pinnedMessageDao != null) {
-                pinnedMessageDao.updatePreviewForRecalledMessage(chatId, messageId, recalledText);
-            }
-            chatDao.updateLastMessagePreviewIfLatest(chatId, msg.getTimestamp(), recalledText);
-
-            if (!isEmpty(localPath)) {
-                try {
-                    java.io.File file = new java.io.File(localPath);
-                    if (file.exists() && (isEmpty(mediaId) || messageDao.countActiveReferencesByMediaId(mediaId) == 0)) {
-                        //noinspection ResultOfMethodCallIgnored
-                        file.delete();
-                    }
-                } catch (Exception ignored) {
-                }
-            }
 
             if (firestore == null) {
                 if (callback != null) {
-                    AppExecutors.getInstance().mainThread().execute(callback::onPendingOffline);
+                    AppExecutors.getInstance().mainThread().execute(callback::onNoNetwork);
                 }
                 return;
             }
@@ -1333,7 +1608,35 @@ public class ChatRepository implements MessageRepository {
                 updates.put("content", "");
                 updates.put("isRecalled", true);
                 updates.put("recalledAt", FieldValue.serverTimestamp());
-                Tasks.await(msgRef.update(updates), 10L, TimeUnit.SECONDS);
+
+                // Transaction chỉ báo thay đổi cho listener sau khi server xác nhận -> tránh lệch trạng thái 2 máy
+                Tasks.await(firestore.runTransaction(transaction -> {
+                    DocumentSnapshot snap = transaction.get(msgRef);
+                    if (!snap.exists()) {
+                        throw new IllegalStateException("Message not found");
+                    }
+                    transaction.update(msgRef, updates);
+                    return null;
+                }), 10L, TimeUnit.SECONDS);
+
+                // Chỉ cập nhật Room và xoá file cục bộ SAU KHI server đã đồng ý
+                messageDao.markRecalled(messageId);
+                messageDao.updateReplyPreviewForRecalledMessage(chatId, messageId, recalledText);
+                if (pinnedMessageDao != null) {
+                    pinnedMessageDao.updatePreviewForRecalledMessage(chatId, messageId, recalledText);
+                }
+                chatDao.updateLastMessagePreviewIfLatest(chatId, msgTimestamp, recalledText);
+
+                if (!isEmpty(localPath)) {
+                    try {
+                        java.io.File file = new java.io.File(localPath);
+                        if (file.exists() && (isEmpty(mediaId) || messageDao.countActiveReferencesByMediaId(mediaId) == 0)) {
+                            //noinspection ResultOfMethodCallIgnored
+                            file.delete();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
 
                 try {
                     DocumentSnapshot chatSnap = Tasks.await(chatRef.get(), 5L, TimeUnit.SECONDS);
@@ -1362,10 +1665,13 @@ public class ChatRepository implements MessageRepository {
                     AppExecutors.getInstance().mainThread().execute(callback::onSynced);
                 }
             } catch (Exception e) {
-                boolean offline = isOfflineRecallException(e);
+                com.prosumerchat.app.ui.chatdetail.RecallResultPolicy.Outcome outcome =
+                        com.prosumerchat.app.ui.chatdetail.RecallResultPolicy.classify(e);
                 if (callback != null) {
                     AppExecutors.getInstance().mainThread().execute(() -> {
-                        if (offline) {
+                        if (outcome == com.prosumerchat.app.ui.chatdetail.RecallResultPolicy.Outcome.NO_NETWORK) {
+                            callback.onNoNetwork();
+                        } else if (outcome == com.prosumerchat.app.ui.chatdetail.RecallResultPolicy.Outcome.TIMEOUT) {
                             callback.onPendingOffline();
                         } else {
                             callback.onError(e);
@@ -1379,7 +1685,7 @@ public class ChatRepository implements MessageRepository {
     @NonNull
     private String getRecalledPlaceholder() {
         if (appContext != null) {
-            return appContext.getString(com.prosumerchat.app.R.string.msg_recalled);
+            return com.prosumerchat.app.util.AppLocale.getString(appContext, com.prosumerchat.app.R.string.msg_recalled);
         }
         return "Tin nhắn đã thu hồi";
     }
@@ -1426,6 +1732,7 @@ public class ChatRepository implements MessageRepository {
                 }
                 if (acknowledgeDelivered
                         && !doc.getMetadata().hasPendingWrites()
+                        && !doc.getMetadata().isFromCache()
                         && !isEmpty(currentUserId)
                         && !Objects.equals(entity.getSenderId(), currentUserId)
                         && shouldAcknowledgeDelivered(doc, entity.getStatus(), isGroupChat, currentUserId)) {
@@ -1438,13 +1745,19 @@ public class ChatRepository implements MessageRepository {
             messageDao.upsertFromFirestoreAtomic(entities);
         }
         if (newest != null) {
-            String preview = newest.isRecalled() ? getRecalledPlaceholder() : newest.getContent();
-            updateLocalChatPreviewSync(
-                    chatId,
-                    preview,
-                    newest.getSenderName(),
-                    newest.getTimestamp()
-            );
+            boolean isNewestHidden = hiddenMessageDao != null
+                    && hiddenMessageDao.isMessageHiddenSync(newest.getMessageId()) > 0;
+            if (isNewestHidden) {
+                refreshVisibleChatPreviewSync(chatId);
+            } else {
+                String preview = newest.isRecalled() ? getRecalledPlaceholder() : newest.getContent();
+                updateLocalChatPreviewSync(
+                        chatId,
+                        preview,
+                        newest.getSenderName(),
+                        newest.getTimestamp()
+                );
+            }
         }
         if (!toMarkDeliveredIds.isEmpty()) {
             acknowledgeDeliveredBatch(chatId, toMarkDeliveredIds, isGroupChat, currentUserId);
@@ -1469,9 +1782,9 @@ public class ChatRepository implements MessageRepository {
         if (firestore == null || messageIds.isEmpty()) {
             return;
         }
-        WriteBatch batch = firestore.batch();
-        for (String messageId : messageIds) {
-            if (isGroupChat) {
+        if (isGroupChat) {
+            WriteBatch batch = firestore.batch();
+            for (String messageId : messageIds) {
                 batch.update(
                         firestore.collection(COLLECTION_CHATS)
                                 .document(chatId)
@@ -1480,19 +1793,32 @@ public class ChatRepository implements MessageRepository {
                         "deliveredTo",
                         FieldValue.arrayUnion(currentUserId)
                 );
-            } else {
-                batch.update(
-                        firestore.collection(COLLECTION_CHATS)
-                                .document(chatId)
-                                .collection(SUBCOLLECTION_MESSAGES)
-                                .document(messageId),
-                        "status",
-                        "DELIVERED"
-                );
             }
+            batch.commit().addOnFailureListener(e ->
+                    Log.w(TAG, "Failed to acknowledge DELIVERED for group chat=" + chatId, e));
+            return;
         }
-        batch.commit().addOnFailureListener(e ->
-                Log.w(TAG, "Failed to acknowledge DELIVERED for chat=" + chatId, e));
+        // Chat 1-1: dùng transaction kiểm tra trạng thái trên server còn là SENT mới nâng lên DELIVERED
+        // để tránh ghi đè ngược khi tin đã được đánh dấu SEEN.
+        for (String messageId : messageIds) {
+            com.google.firebase.firestore.DocumentReference msgRef = firestore.collection(COLLECTION_CHATS)
+                    .document(chatId)
+                    .collection(SUBCOLLECTION_MESSAGES)
+                    .document(messageId);
+            firestore.runTransaction(tx -> {
+                DocumentSnapshot snap = tx.get(msgRef);
+                if (!snap.exists()) {
+                    return null;
+                }
+                String serverStatus = snap.getString("status");
+                if (com.prosumerchat.app.data.remote.firebase.BlockPolicy
+                        .canUpgradeMessageStatus(serverStatus, "DELIVERED")) {
+                    tx.update(msgRef, "status", "DELIVERED");
+                }
+                return null;
+            }).addOnFailureListener(e ->
+                    Log.w(TAG, "Failed to acknowledge DELIVERED for msg=" + messageId, e));
+        }
     }
 
     @Nullable
@@ -1581,7 +1907,27 @@ public class ChatRepository implements MessageRepository {
         entity.setReplyToPreview(doc.getString("replyToPreview"));
         entity.setForwarded(Boolean.TRUE.equals(doc.getBoolean("forwarded")));
         entity.setEdited(Boolean.TRUE.equals(doc.getBoolean("isEdited")));
+        entity.setReactionsJson(com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.encode(
+                com.prosumerchat.app.ui.chatdetail.MessageReactionPolicy.sanitize(doc.get("reactions"))));
         entity.setRecalled(Boolean.TRUE.equals(isRecalled));
+        entity.setAlbumId(doc.getString("albumId"));
+        entity.setDocPinned(Boolean.TRUE.equals(doc.getBoolean("docPinned")));
+        entity.setTaskId(doc.getString("taskId"));
+        entity.setTaskBatchId(doc.getString("taskBatchId"));
+        Long albumIndex = doc.getLong("albumIndex");
+        if (albumIndex != null) {
+            entity.setAlbumIndex(albumIndex.intValue());
+        }
+        Long albumCount = doc.getLong("albumCount");
+        if (albumCount != null) {
+            entity.setAlbumCount(albumCount.intValue());
+        }
+        Long mediaWidth = doc.getLong("mediaWidth");
+        Long mediaHeight = doc.getLong("mediaHeight");
+        if (mediaWidth != null && mediaHeight != null && mediaWidth > 0L && mediaHeight > 0L) {
+            entity.setMediaWidth(mediaWidth.intValue());
+            entity.setMediaHeight(mediaHeight.intValue());
+        }
         return entity;
     }
 

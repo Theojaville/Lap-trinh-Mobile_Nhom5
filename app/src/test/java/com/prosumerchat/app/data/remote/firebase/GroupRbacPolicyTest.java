@@ -87,4 +87,32 @@ public class GroupRbacPolicyTest {
         assertTrue(GroupRbacPolicy.canCopyOrForward(true, mod));
         assertTrue(GroupRbacPolicy.canCopyOrForward(true, owner));
     }
+
+    @Test
+    public void canViewAuditLog_onlyOwnerAndModerator() {
+        assertTrue(GroupRbacPolicy.canViewAuditLog(ChatMemberEntity.ROLE_OWNER));
+        assertTrue(GroupRbacPolicy.canViewAuditLog(ChatMemberEntity.ROLE_MODERATOR));
+        assertFalse(GroupRbacPolicy.canViewAuditLog(ChatMemberEntity.ROLE_MEMBER));
+        assertFalse(GroupRbacPolicy.canViewAuditLog(null));
+    }
+
+    @Test
+    public void canPinDocument_onlyOwnerAndModerator() {
+        assertTrue(GroupRbacPolicy.canPinDocument(ChatMemberEntity.ROLE_OWNER));
+        assertTrue(GroupRbacPolicy.canPinDocument(ChatMemberEntity.ROLE_MODERATOR));
+        assertFalse(GroupRbacPolicy.canPinDocument(ChatMemberEntity.ROLE_MEMBER));
+        assertFalse(GroupRbacPolicy.canPinDocument(null));
+    }
+
+    @Test
+    public void canAssignTask_respectsAnnouncementModeAndAdminOnlySwitch() {
+        assertTrue(GroupRbacPolicy.canAssignTask(ChatMemberEntity.ROLE_MEMBER, false, false));
+        assertFalse(GroupRbacPolicy.canAssignTask(ChatMemberEntity.ROLE_MEMBER, true, false));
+        assertFalse(GroupRbacPolicy.canAssignTask(ChatMemberEntity.ROLE_MEMBER, false, true));
+        assertTrue(GroupRbacPolicy.canAssignTask(ChatMemberEntity.ROLE_MODERATOR, true, true));
+        assertTrue(GroupRbacPolicy.canAssignTask(ChatMemberEntity.ROLE_OWNER, false, true));
+        assertFalse(GroupRbacPolicy.canAssignTask(null, false, false));
+        assertTrue(GroupRbacPolicy.canToggleAdminOnlyTasks(ChatMemberEntity.ROLE_OWNER));
+        assertFalse(GroupRbacPolicy.canToggleAdminOnlyTasks(ChatMemberEntity.ROLE_MODERATOR));
+    }
 }

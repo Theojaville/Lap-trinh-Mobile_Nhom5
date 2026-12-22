@@ -1,45 +1,5 @@
 const { getFirebaseAdmin, verifyBearerUser } = require("../lib/firebaseAdmin");
-
-async function sendDataToUserSessions(db, messaging, uid, dataPayload, ttlMs) {
-  const snap = await db.collection("users").doc(uid).collection("sessions").get();
-  const entries = [];
-  snap.forEach((doc) => {
-    const data = doc.data() || {};
-    if (data.isRevoked === true) return;
-    if (typeof data.fcmToken === "string" && data.fcmToken.trim().length > 0) {
-      entries.push({ sessionId: doc.id, token: data.fcmToken.trim() });
-    }
-  });
-  if (entries.length === 0) return 0;
-
-  const response = await messaging.sendEachForMulticast({
-    tokens: entries.map((e) => e.token),
-    data: dataPayload,
-    android: {
-      priority: "high",
-      ttl: ttlMs,
-    },
-  });
-
-  const cleanup = [];
-  response.responses.forEach((r, idx) => {
-    if (!r.success && r.error) {
-      const code = r.error.code || "";
-      if (
-        code === "messaging/registration-token-not-registered" ||
-        code === "messaging/invalid-registration-token"
-      ) {
-        cleanup.push(
-          db.collection("users").doc(uid).collection("sessions").doc(entries[idx].sessionId)
-            .update({ fcmToken: "" })
-            .catch(() => {})
-        );
-      }
-    }
-  });
-  await Promise.all(cleanup);
-  return response.successCount || 0;
-}
+const { sendDataToUserSessions } = require("../lib/push");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -111,7 +71,9 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({ ok: true, sent });
   } catch (err) {
     const status = err.statusCode || (err.code && String(err.code).startsWith("auth/") ? 401 : 500);
-    console.error("call-notify error:", err);
-    return res.status(status).json({ error: err.message || "Internal server error" });
+    console.error("call-notify error:", err && err.message ? err.message : "unknown");
+    return res.status(status).json({
+      error: status === 500 ? "Internal server error" : (err.message || "Request rejected"),
+    });
   }
 };

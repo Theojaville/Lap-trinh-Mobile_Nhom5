@@ -139,8 +139,13 @@ public class ChatDetailFragment extends Fragment {
     @Nullable
     private PresenceModel latestPeerPresence;
     private boolean canShowPeerPresence = false;
+    @Nullable
+    private String latestDirectRelationshipStatus;
     @NonNull
     private String latestUserRole = ChatMemberEntity.ROLE_MEMBER;
+    /** Thẻ 7: giao việc trong chat. */
+    @Nullable
+    private com.prosumerchat.app.ui.task.TaskViewModel taskViewModel;
     @NonNull
     private List<PinnedMessageEntity> latestPins = Collections.emptyList();
     @Nullable
@@ -171,15 +176,21 @@ public class ChatDetailFragment extends Fragment {
             });
 
     private final ActivityResultLauncher<PickVisualMediaRequest> pickVisualMediaLauncher =
-            registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
-                if (uri == null || viewModel == null || !isAdded()) {
+            registerForActivityResult(new ActivityResultContracts.PickMultipleVisualMedia(10), uris -> {
+                if (uris == null || uris.isEmpty() || viewModel == null || !isAdded()) {
                     return;
                 }
-                String mime = requireContext().getContentResolver().getType(uri);
-                if (mime != null && mime.startsWith("video/")) {
-                    viewModel.sendVideo(uri, createMediaEnqueueCallback());
-                } else {
-                    viewModel.sendImages(Collections.singletonList(uri), createMediaEnqueueCallback());
+                List<Uri> imageUris = new ArrayList<>();
+                for (Uri uri : uris) {
+                    String mime = requireContext().getContentResolver().getType(uri);
+                    if (mime != null && mime.startsWith("video/")) {
+                        viewModel.sendVideo(uri, createMediaEnqueueCallback());
+                    } else {
+                        imageUris.add(uri);
+                    }
+                }
+                if (!imageUris.isEmpty()) {
+                    viewModel.sendImages(imageUris, createMediaEnqueueCallback());
                 }
             });
 
@@ -316,6 +327,9 @@ public class ChatDetailFragment extends Fragment {
 
         binding.layoutEmptyChat.setVisibility(View.GONE);
         binding.layoutChatContent.setVisibility(View.VISIBLE);
+        boolean isLandscape = getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        binding.btnChatBack.setVisibility(isLandscape ? View.GONE : View.VISIBLE);
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), recordingBackCallback);
 
         viewModel = new ViewModelProvider(this).get(ChatDetailViewModel.class);
@@ -344,11 +358,17 @@ public class ChatDetailFragment extends Fragment {
         filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_TIME_CHANGED);
         requireContext().registerReceiver(timeChangeReceiver, filter);
+        if (taskViewModel != null && !TextUtils.isEmpty(chatId)) {
+            taskViewModel.startListening(chatId);
+        }
     }
 
     @Override
     public void onStop() {
         super.onStop();
+        if (taskViewModel != null) {
+            taskViewModel.stopListening();
+        }
         try {
             requireContext().unregisterReceiver(timeChangeReceiver);
         } catch (IllegalArgumentException ignored) {
@@ -358,6 +378,7 @@ public class ChatDetailFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        com.prosumerchat.app.notification.ActiveChatTracker.onChatVisible(requireContext(), chatId);
         refreshTimeSensitiveUi();
         if (latestChat != null && com.prosumerchat.app.security.AppLockManager.getInstance()
                 .shouldPromptForSecureChat(chatId, latestChat.isSecureMode())) {
@@ -372,6 +393,7 @@ public class ChatDetailFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
+        com.prosumerchat.app.notification.ActiveChatTracker.onChatHidden(chatId);
         if (viewModel != null) {
             viewModel.onLocalUserStoppedTyping();
         }
@@ -606,6 +628,35 @@ public class ChatDetailFragment extends Fragment {
         messageAdapter.setOnMessageLongClickListener(this::showMessageActionsPopup);
         messageAdapter.setOnMessageMediaClickListener(this::handleMessageMediaClick);
         messageAdapter.setOnReplyQuoteClickListener(this::scrollToMessage);
+        // Thẻ 7: bong bóng thẻ việc
+        taskViewModel = new ViewModelProvider(this).get(com.prosumerchat.app.ui.task.TaskViewModel.class);
+        messageAdapter.setTaskListener(new com.prosumerchat.app.ui.task.TaskBubbleBinder.Listener() {
+            @Override
+            public void onTaskAction(@NonNull com.prosumerchat.app.data.local.room.TaskEntity task,
+                                     @NonNull com.prosumerchat.app.task.TaskStatusPolicy.Action action) {
+                if (isAdded() && taskViewModel != null) {
+                    com.prosumerchat.app.ui.task.TaskActionHandler.perform(requireContext(), taskViewModel, task, action);
+                }
+            }
+
+            @Override
+            public void onTaskOpen(@NonNull MessageEntity message) {
+                openTaskDetail(message);
+            }
+        });
+        taskViewModel.observeTasksForChat(chatId).observe(getViewLifecycleOwner(), messageAdapter::setTasks);
+        taskViewModel.getEvents().observe(getViewLifecycleOwner(), event -> {
+            if (event != null && binding != null) {
+                com.prosumerchat.app.ui.task.TaskActionHandler.showEvent(binding.getRoot(), event.consume());
+            }
+        });
+        messageAdapter.setOnVoiceSeekListener((message, fraction) -> {
+            String local = message.getLocalCachePath();
+            String source = local != null && new File(local).exists() ? local : message.getMediaUrl();
+            if (!TextUtils.isEmpty(source)) {
+                VoicePlayerManager.getInstance(requireContext()).seekOrPlayFrom(message.getMessageId(), source, fraction);
+            }
+        });
         messageAdapter.registerAdapterDataObserver(scrollToBottomObserver);
         VoicePlayerManager.getInstance(requireContext()).setListener(new VoicePlayerManager.PlaybackListener() {
             @Override
@@ -846,6 +897,15 @@ public class ChatDetailFragment extends Fragment {
                     requestGalleryPermissionsAndPick();
                 }
         );
+        View optTask = popupView.findViewById(R.id.optTask);
+        if (canAssignTaskHere()) {
+            bindAttachOption(optTask, R.drawable.ic_checklist, getString(R.string.task_attach_option), () -> {
+                popupWindow.dismiss();
+                openCreateTask(null, null);
+            });
+        } else {
+            optTask.setVisibility(View.GONE);
+        }
 
         popupView.measure(
                 View.MeasureSpec.makeMeasureSpec(popupWidthPx, View.MeasureSpec.EXACTLY),
@@ -1195,7 +1255,11 @@ public class ChatDetailFragment extends Fragment {
                 return;
             }
             latestChat = chat;
-            String resolvedTitle = !TextUtils.isEmpty(chat.getTitle()) ? chat.getTitle() : chatTitle;
+            String resolvedTitle = com.prosumerchat.app.util.ChatPreviewLocalizer.savedChatTitle(
+                    chat.getType(), chat.getTitle(), getString(R.string.label_saved_messages));
+            if (TextUtils.isEmpty(resolvedTitle)) {
+                resolvedTitle = chatTitle;
+            }
             bindHeaderIdentity(resolvedTitle, chat.getAvatarUrl());
             boolean isGroup = "GROUP".equals(chat.getType());
             messageAdapter.setGroupChat(isGroup);
@@ -1223,6 +1287,14 @@ public class ChatDetailFragment extends Fragment {
         viewModel.getCanShowPeerPresence().observe(getViewLifecycleOwner(), allowed -> {
             canShowPeerPresence = Boolean.TRUE.equals(allowed);
             updateToolbarSubtitle();
+        });
+
+        viewModel.getDirectPeerRelationshipStatus().observe(getViewLifecycleOwner(), status -> {
+            latestDirectRelationshipStatus = status;
+            if (latestChat != null && "DIRECT".equals(latestChat.getType())) {
+                refreshDirectCallEligibility(latestChat);
+            }
+            updateAnnouncementInputState();
         });
 
         viewModel.getCurrentUserRole().observe(getViewLifecycleOwner(), role -> {
@@ -1269,7 +1341,7 @@ public class ChatDetailFragment extends Fragment {
                 String sender = !TextUtils.isEmpty(replyMsg.getSenderName())
                         ? replyMsg.getSenderName()
                         : getString(R.string.app_name);
-                boolean isVi = Locale.getDefault().getLanguage().startsWith("vi");
+                boolean isVi = com.prosumerchat.app.util.AppLocale.isVietnamese(requireContext());
                 String preview = MessageActionPolicy.buildReplyPreview(
                         replyMsg.getType(),
                         replyMsg.getContent(),
@@ -1352,7 +1424,67 @@ public class ChatDetailFragment extends Fragment {
             return;
         }
         boolean isGroup = "GROUP".equals(latestChat.getType());
-        boolean canSend = !isGroup || GroupRbacPolicy.canSendMessage(latestChat.isAnnouncementOnly(), latestUserRole);
+        boolean isDirect = "DIRECT".equals(latestChat.getType());
+        boolean isBlockedDirect = isDirect
+                && com.prosumerchat.app.data.remote.firebase.BlockPolicy.isBlockedStatus(latestDirectRelationshipStatus);
+        boolean canSend = !isBlockedDirect
+                && (!isGroup || GroupRbacPolicy.canSendMessage(latestChat.isAnnouncementOnly(), latestUserRole));
+
+        if (isDirect) {
+            com.prosumerchat.app.data.remote.firebase.BlockPolicy.ChatBlockUiState uiState =
+                    com.prosumerchat.app.data.remote.firebase.BlockPolicy
+                            .resolveDirectChatUiState(latestDirectRelationshipStatus);
+            if (uiState == com.prosumerchat.app.data.remote.firebase.BlockPolicy.ChatBlockUiState.NORMAL) {
+                binding.layoutRelationshipBanner.setVisibility(View.GONE);
+            } else if (uiState == com.prosumerchat.app.data.remote.firebase.BlockPolicy.ChatBlockUiState.BLOCKED_BY_ME) {
+                binding.layoutRelationshipBanner.setVisibility(View.VISIBLE);
+                binding.tvRelationshipBanner.setText(R.string.chat_blocked_by_me_banner);
+                binding.btnRelationshipAction.setVisibility(View.VISIBLE);
+                binding.btnRelationshipAction.setText(R.string.chat_action_unblock);
+                binding.btnRelationshipAction.setOnClickListener(v -> {
+                    if (viewModel != null) {
+                        viewModel.unblockDirectPeer(new com.prosumerchat.app.data.remote.firebase.FriendDataSource.ResultCallback<Void>() {
+                            @Override
+                            public void onSuccess(@Nullable Void data) {
+                                // LiveData quan hệ tự cập nhật
+                            }
+
+                            @Override
+                            public void onError(@NonNull Exception error) {
+                                if (binding != null && isAdded()) {
+                                    Snackbar.make(binding.getRoot(), R.string.error_generic, Snackbar.LENGTH_SHORT).show();
+                                }
+                            }
+                        });
+                    }
+                });
+            } else if (uiState == com.prosumerchat.app.data.remote.firebase.BlockPolicy.ChatBlockUiState.BLOCKED_BY_OTHER) {
+                binding.layoutRelationshipBanner.setVisibility(View.VISIBLE);
+                binding.tvRelationshipBanner.setText(R.string.chat_blocked_by_other_banner);
+                binding.btnRelationshipAction.setVisibility(View.GONE);
+            } else {
+                binding.layoutRelationshipBanner.setVisibility(View.VISIBLE);
+                binding.tvRelationshipBanner.setText(R.string.chat_not_friends_banner);
+                binding.btnRelationshipAction.setVisibility(View.VISIBLE);
+                binding.btnRelationshipAction.setText(R.string.chat_action_add_friend);
+                binding.btnRelationshipAction.setOnClickListener(v -> {
+                    String peerUid = viewModel != null ? viewModel.getDirectPeerUid() : null;
+                    if (!TextUtils.isEmpty(peerUid) && isAdded()) {
+                        startActivity(com.prosumerchat.app.ui.friends.PublicProfileActivity.createIntent(
+                                requireContext(),
+                                peerUid,
+                                latestChat != null ? latestChat.getTitle() : null,
+                                latestChat != null ? latestChat.getAvatarUrl() : null,
+                                null,
+                                chatId
+                        ));
+                    }
+                });
+            }
+        } else {
+            binding.layoutRelationshipBanner.setVisibility(View.GONE);
+        }
+
         if (lastCanSendState != null && lastCanSendState == canSend) {
             return;
         }
@@ -1378,7 +1510,9 @@ public class ChatDetailFragment extends Fragment {
         }
         PinnedMessageEntity topPin = latestPins.get(0);
         binding.tvPinnedBannerText.setText(
-                getString(R.string.group_pinned_banner_format, latestPins.size(), topPin.getContentPreview())
+                getString(R.string.group_pinned_banner_format, latestPins.size(),
+                        com.prosumerchat.app.util.ChatPreviewLocalizer.localize(topPin.getContentPreview(),
+                                com.prosumerchat.app.util.AppLocale.isVietnamese(requireContext())))
         );
         binding.layoutPinnedBanner.setVisibility(View.VISIBLE);
     }
@@ -1405,10 +1539,24 @@ public class ChatDetailFragment extends Fragment {
                 message.getSenderId(), viewModel.getCurrentUserId(),
                 message.getType(), message.getStatus(), message.isRecalled(),
                 message.getTimestamp(), System.currentTimeMillis());
+        boolean canHideForMe = MessageActionPolicy.canHideForMe(message.getStatus());
         boolean canPin = isGroup && GroupRbacPolicy.canPinMessages(latestUserRole);
         boolean canDelete = isGroup && GroupRbacPolicy.canDeleteViolatingMessage(latestUserRole);
+        boolean isBlockedDirect = latestChat != null && "DIRECT".equals(latestChat.getType())
+                && com.prosumerchat.app.data.remote.firebase.BlockPolicy.isBlockedStatus(latestDirectRelationshipStatus);
+        boolean canReact = !isBlockedDirect && MessageReactionPolicy.canReact(
+                message.getType(), message.getStatus(), message.isRecalled());
+        boolean canEdit = !isBlockedDirect && canSendHere && MessageActionPolicy.canEdit(
+                message.getSenderId(), viewModel.getCurrentUserId(),
+                message.getType(), message.getStatus(), message.isRecalled(),
+                message.getTimestamp(), System.currentTimeMillis());
 
-        if (!canReply && !canCopy && !canForward && !canRecall && !canPin && !canDelete) {
+        boolean canAssignTaskFromMessage = !isBlockedDirect && canAssignTaskHere()
+                && !message.isRecalled() && "TEXT".equals(message.getType())
+                && message.getContent() != null && !message.getContent().trim().isEmpty();
+
+        if (!canReact && !canEdit && !canReply && !canCopy && !canForward && !canRecall && !canHideForMe && !canPin && !canDelete
+                && !canAssignTaskFromMessage) {
             return;
         }
 
@@ -1439,15 +1587,34 @@ public class ChatDetailFragment extends Fragment {
                     popup.dismiss();
                     openForwardBottomSheet(message);
                 });
+        bindActionRow(popupView.findViewById(R.id.rowEdit), R.drawable.ic_edit,
+                getString(R.string.msg_action_edit), false, canEdit, () -> {
+                    popup.dismiss();
+                    showEditMessageDialog(message);
+                });
+        bindActionRow(popupView.findViewById(R.id.rowAssignTask), R.drawable.ic_checklist,
+                getString(R.string.task_from_message), false, canAssignTaskFromMessage, () -> {
+                    popup.dismiss();
+                    openCreateTask(message.getContent(), message.getMessageId());
+                });
+        bindReactionBar(popupView, popup, message, canReact,
+                canEdit || canReply || canCopy || canForward || canRecall || canHideForMe || canPin || canDelete
+                        || canAssignTaskFromMessage);
         bindActionRow(popupView.findViewById(R.id.rowRecall), R.drawable.ic_delete_outline,
                 getString(R.string.msg_action_recall), true, canRecall, () -> {
                     popup.dismiss();
                     confirmRecallMessage(message);
                 });
+        bindActionRow(popupView.findViewById(R.id.rowHideForMe), R.drawable.ic_delete_outline,
+                getString(R.string.msg_action_hide_for_me), false, canHideForMe, () -> {
+                    popup.dismiss();
+                    hideMessageForMeWithUndo(message);
+                });
 
         boolean hasModeration = canPin || canDelete;
         popupView.findViewById(R.id.dividerModeration).setVisibility(
-                hasModeration && (canReply || canCopy || canForward || canRecall) ? View.VISIBLE : View.GONE);
+                hasModeration && (canEdit || canReply || canCopy || canForward || canRecall || canHideForMe)
+                        ? View.VISIBLE : View.GONE);
 
         boolean alreadyPinned = isMessagePinned(message.getMessageId());
         bindActionRow(popupView.findViewById(R.id.rowPin), R.drawable.ic_pin,
@@ -1480,6 +1647,45 @@ public class ChatDetailFragment extends Fragment {
                 : 8;
         popup.showAsDropDown(anchorView, 0, yOff);
         messageActionsPopupWindow = popup;
+    }
+
+    // ── Thẻ 7: Giao việc trong chat ──────────────────────────
+
+    /** 1-1: hai bên giao cho nhau; nhóm: theo GroupRbacPolicy.canAssignTask; kho cá nhân: không. */
+    private boolean canAssignTaskHere() {
+        if (latestChat == null || isChatSecureLocked) {
+            return false;
+        }
+        String type = latestChat.getType();
+        if ("DIRECT".equals(type)) {
+            return !com.prosumerchat.app.data.remote.firebase.BlockPolicy.isBlockedStatus(latestDirectRelationshipStatus);
+        }
+        return "GROUP".equals(type) && GroupRbacPolicy.canAssignTask(
+                latestUserRole, latestChat.isAnnouncementOnly(), latestChat.isAdminOnlyTasks());
+    }
+
+    private void openCreateTask(@Nullable String prefillDescription, @Nullable String sourceMessageId) {
+        if (!isAdded() || TextUtils.isEmpty(chatId) || latestChat == null) {
+            return;
+        }
+        if (getChildFragmentManager().findFragmentByTag("create_task") != null) {
+            return;
+        }
+        com.prosumerchat.app.ui.task.CreateTaskBottomSheet
+                .newInstance(chatId, prefillDescription, sourceMessageId, latestChat.isSecureMode())
+                .show(getChildFragmentManager(), "create_task");
+    }
+
+    private void openTaskDetail(@NonNull MessageEntity message) {
+        if (!isAdded() || TextUtils.isEmpty(message.getTaskId())) {
+            return;
+        }
+        if (getChildFragmentManager().findFragmentByTag("task_detail") != null) {
+            return;
+        }
+        com.prosumerchat.app.ui.task.TaskDetailBottomSheet
+                .newInstance(message.getTaskId(), "TASK".equals(message.getType()) ? message.getTaskBatchId() : null)
+                .show(getChildFragmentManager(), "task_detail");
     }
 
     private void bindActionRow(@NonNull View row,
@@ -1602,6 +1808,146 @@ public class ChatDetailFragment extends Fragment {
         });
     }
 
+    private void hideMessageForMeWithUndo(@NonNull MessageEntity message) {
+        if (!isAdded() || viewModel == null || binding == null) {
+            return;
+        }
+        VoicePlayerManager voicePlayer = VoicePlayerManager.getInstance(requireContext());
+        if (message.getMessageId().equals(voicePlayer.getActiveMessageId())) {
+            voicePlayer.stopAndRelease();
+        }
+        viewModel.hideMessageForMe(message.getMessageId());
+        Snackbar.make(binding.getRoot(), R.string.msg_hidden_for_me, 5000)
+                .setAction(R.string.msg_action_undo, v -> {
+                    if (viewModel != null) {
+                        viewModel.unhideMessageForMe(message.getMessageId());
+                    }
+                })
+                .show();
+    }
+
+    /** FR-03.04: thanh chọn nhanh 6 cảm xúc ở đầu menu nhấn giữ; cảm xúc đang chọn được tô nền. */
+    private void bindReactionBar(@NonNull View popupView,
+                                 @NonNull PopupWindow popup,
+                                 @NonNull MessageEntity message,
+                                 boolean canReact,
+                                 boolean hasActionRows) {
+        android.widget.LinearLayout bar = popupView.findViewById(R.id.layoutReactionBar);
+        View divider = popupView.findViewById(R.id.dividerReactions);
+        bar.removeAllViews();
+        bar.setVisibility(canReact ? View.VISIBLE : View.GONE);
+        divider.setVisibility(canReact && hasActionRows ? View.VISIBLE : View.GONE);
+        if (!canReact || viewModel == null) {
+            return;
+        }
+        String mine = MessageReactionPolicy.myReaction(
+                MessageReactionPolicy.decode(message.getReactionsJson()), viewModel.getCurrentUserId());
+        float density = getResources().getDisplayMetrics().density;
+        int size = Math.round(32 * density);
+        for (String emoji : MessageReactionPolicy.EMOJIS) {
+            TextView choice = new TextView(requireContext());
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(size, size);
+            choice.setLayoutParams(lp);
+            choice.setGravity(android.view.Gravity.CENTER);
+            choice.setText(emoji);
+            choice.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 19);
+            choice.setContentDescription(getString(
+                    emoji.equals(mine) ? R.string.cd_reaction_remove : R.string.cd_reaction_add, emoji));
+            if (emoji.equals(mine)) {
+                choice.setBackgroundResource(R.drawable.bg_reaction_choice_selected);
+            }
+            choice.setOnClickListener(v -> {
+                popup.dismiss();
+                viewModel.toggleReaction(message.getMessageId(), emoji,
+                        new com.prosumerchat.app.data.repository.ChatRepository.MessageActionCallback() {
+                            @Override
+                            public void onSuccess() {
+                            }
+
+                            @Override
+                            public void onError(@NonNull Exception error) {
+                                if (binding != null && isAdded()) {
+                                    Snackbar.make(binding.getRoot(), R.string.msg_reaction_failed,
+                                            Snackbar.LENGTH_SHORT).show();
+                                }
+                            }
+                        });
+            });
+            bar.addView(choice);
+        }
+    }
+
+    /** FR-03.04: sửa tin văn bản của mình trong 24 giờ. */
+    private void showEditMessageDialog(@NonNull MessageEntity message) {
+        if (!isAdded() || viewModel == null) {
+            return;
+        }
+        com.google.android.material.textfield.TextInputLayout inputLayout =
+                new com.google.android.material.textfield.TextInputLayout(requireContext());
+        com.google.android.material.textfield.TextInputEditText input =
+                new com.google.android.material.textfield.TextInputEditText(inputLayout.getContext());
+        input.setText(message.getContent());
+        input.setSelection(input.getText() != null ? input.getText().length() : 0);
+        input.setMaxLines(6);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        inputLayout.setCounterEnabled(true);
+        inputLayout.setCounterMaxLength(MessageActionPolicy.MAX_CONTENT_LENGTH);
+        inputLayout.addView(input);
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout container = new android.widget.FrameLayout(requireContext());
+        container.setPadding(pad, pad / 2, pad, 0);
+        container.addView(inputLayout);
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.msg_edit_title)
+                .setView(container)
+                .setNegativeButton(R.string.common_cancel, null)
+                .setPositiveButton(R.string.msg_edit_save, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    String newText = input.getText() != null ? input.getText().toString() : "";
+                    if (!MessageActionPolicy.canEdit(message.getSenderId(), viewModel.getCurrentUserId(),
+                            message.getType(), message.getStatus(), message.isRecalled(),
+                            message.getTimestamp(), System.currentTimeMillis())) {
+                        inputLayout.setError(getString(R.string.msg_edit_expired));
+                        return;
+                    }
+                    switch (MessageActionPolicy.validateEdit(message.getContent(), newText)) {
+                        case EMPTY:
+                            inputLayout.setError(getString(R.string.msg_edit_empty));
+                            return;
+                        case TOO_LONG:
+                            inputLayout.setError(getString(R.string.msg_edit_too_long));
+                            return;
+                        case UNCHANGED:
+                            dialog.dismiss();
+                            return;
+                        case OK:
+                        default:
+                            break;
+                    }
+                    dialog.dismiss();
+                    viewModel.editMessage(message.getMessageId(), newText,
+                            new com.prosumerchat.app.data.repository.ChatRepository.MessageActionCallback() {
+                                @Override
+                                public void onSuccess() {
+                                }
+
+                                @Override
+                                public void onError(@NonNull Exception error) {
+                                    if (binding != null && isAdded()) {
+                                        Snackbar.make(binding.getRoot(), R.string.msg_edit_failed,
+                                                Snackbar.LENGTH_SHORT).show();
+                                    }
+                                }
+                            });
+                }));
+        dialog.show();
+    }
+
     private void confirmRecallMessage(@NonNull MessageEntity message) {
         if (!isAdded() || viewModel == null) {
             return;
@@ -1622,6 +1968,13 @@ public class ChatDetailFragment extends Fragment {
                         public void onSynced() {
                             if (binding != null && isAdded()) {
                                 Snackbar.make(binding.getRoot(), R.string.msg_recalled, Snackbar.LENGTH_SHORT).show();
+                            }
+                        }
+
+                        @Override
+                        public void onNoNetwork() {
+                            if (binding != null && isAdded()) {
+                                Snackbar.make(binding.getRoot(), R.string.msg_recall_need_network, Snackbar.LENGTH_SHORT).show();
                             }
                         }
 

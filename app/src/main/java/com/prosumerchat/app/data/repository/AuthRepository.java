@@ -13,6 +13,7 @@ import com.prosumerchat.app.data.local.room.AppDatabase;
 import com.prosumerchat.app.data.local.room.dao.UserDao;
 import com.prosumerchat.app.data.local.room.entity.UserEntity;
 import com.prosumerchat.app.data.remote.firebase.FirebaseAuthDataSource;
+import com.prosumerchat.app.security.ChangePasswordPolicy;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.util.AppExecutors;
 import com.prosumerchat.app.util.DeviceInfoProvider;
@@ -96,12 +97,36 @@ public class AuthRepository {
                                 mDataSource.writeRegistrationBatch(
                                         uid, normalizedEmail, username, displayName, phoneNumber)
                                         .addOnSuccessListener(aVoid -> {
-                                            // B4: Gửi email xác minh
-                                            mDataSource.sendEmailVerification(firebaseUser)
-                                                    .addOnCompleteListener(emailTask -> {
-                                                        // Dù email xác minh thành công hay không
-                                                        // vẫn coi đăng ký thành công
-                                                        result.postValue(Resource.success(null));
+                                            // Tạo phiên ngay khi đăng ký + dọn Room cũ nếu khác chủ
+                                            String sessionId = UUID.randomUUID().toString();
+                                            String fcmToken = mPrefs.getFcmToken();
+                                            boolean clearRoom = com.prosumerchat.app.security.LocalDataOwnerPolicy
+                                                    .shouldClearLocalDataOnLogin(mPrefs.getLocalDataOwnerUid(), uid);
+                                            mDataSource.writeSession(
+                                                    uid,
+                                                    sessionId,
+                                                    DeviceInfoProvider.getDeviceId(mContext),
+                                                    DeviceInfoProvider.getDeviceName(),
+                                                    DeviceInfoProvider.getOsVersion(),
+                                                    fcmToken != null ? fcmToken : "")
+                                                    .addOnCompleteListener(sessionTask -> {
+                                                        // Ghi phiên lỗi thì không lưu sessionId: MainActivity sẽ tạo phiên mới, tránh bị coi là "phiên đã thu hồi"
+                                                        if (sessionTask.isSuccessful()) {
+                                                            mPrefs.setCurrentSessionId(sessionId);
+                                                        }
+                                                        mExecutors.diskIO().execute(() -> {
+                                                            if (clearRoom) {
+                                                                try {
+                                                                    AppDatabase.getInstance(mContext).clearAllTables();
+                                                                } catch (Exception ignored) {
+                                                                }
+                                                            }
+                                                            mPrefs.setLocalDataOwnerUid(uid);
+                                                            // B4: Gửi email xác minh
+                                                            mDataSource.sendEmailVerification(firebaseUser)
+                                                                    .addOnCompleteListener(emailTask ->
+                                                                            result.postValue(Resource.success(null)));
+                                                        });
                                                     });
                                         })
                                         .addOnFailureListener(e -> {
@@ -272,11 +297,28 @@ public class AuthRepository {
                             osVersion,
                             fcmToken != null ? fcmToken : "")
                             .addOnCompleteListener(sessionTask -> {
-                                // Lưu sessionId dù task thành công hay lỗi (tránh lock-out)
-                                mPrefs.setCurrentSessionId(sessionId);
-                                // Đồng bộ profile từ Firestore vào Room
-                                syncUserToRoom(firebaseUser.getUid());
-                                result.postValue(Resource.success(firebaseUser));
+                                // Ghi phiên lỗi thì không lưu sessionId: MainActivity sẽ tạo phiên mới, tránh bị coi là "phiên đã thu hồi"
+                                if (sessionTask.isSuccessful()) {
+                                    mPrefs.setCurrentSessionId(sessionId);
+                                }
+                                // Chống lộ dữ liệu Room giữa 2 tài khoản: xoá trước khi mở màn chính nếu khác chủ
+                                boolean clearRoom = com.prosumerchat.app.security.LocalDataOwnerPolicy
+                                        .shouldClearLocalDataOnLogin(
+                                                mPrefs.getLocalDataOwnerUid(),
+                                                firebaseUser.getUid()
+                                        );
+                                mExecutors.diskIO().execute(() -> {
+                                    if (clearRoom) {
+                                        try {
+                                            AppDatabase.getInstance(mContext).clearAllTables();
+                                        } catch (Exception ignored) {
+                                        }
+                                    }
+                                    mPrefs.setLocalDataOwnerUid(firebaseUser.getUid());
+                                    // Đồng bộ profile từ Firestore vào Room
+                                    syncUserToRoom(firebaseUser.getUid());
+                                    result.postValue(Resource.success(firebaseUser));
+                                });
                             });
                 })
                 .addOnFailureListener(e -> {
@@ -301,6 +343,17 @@ public class AuthRepository {
                             .collection(FirebaseAuthDataSource.COL_USERS)
                             .document(uid)
                             .update("email", lowerEmail);
+                }
+            }
+            String dn = doc.getString("displayName");
+            String dnLower = doc.getString("displayNameLower");
+            if (dn != null && !dn.trim().isEmpty()) {
+                String expectedLower = dn.trim().toLowerCase(java.util.Locale.ROOT);
+                if (!expectedLower.equals(dnLower)) {
+                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection(FirebaseAuthDataSource.COL_USERS)
+                            .document(uid)
+                            .update("displayNameLower", expectedLower);
                 }
             }
             mExecutors.diskIO().execute(() -> {
@@ -336,40 +389,66 @@ public class AuthRepository {
 
     /**
      * Đổi mật khẩu: reauthenticate → updatePassword → revoke other sessions.
+     *
+     * Thành công: {@code data == true} nếu đã đăng xuất được các thiết bị khác.
+     * Thất bại: {@code errorCode} là tên một {@link ChangePasswordPolicy.FailureReason}.
      */
     @NonNull
-    public LiveData<Resource<Void>> changePassword(
-            @NonNull String email,
+    public LiveData<Resource<Boolean>> changePassword(
             @NonNull String oldPassword,
             @NonNull String newPassword) {
 
-        MutableLiveData<Resource<Void>> result = new MutableLiveData<>();
+        MutableLiveData<Resource<Boolean>> result = new MutableLiveData<>();
         result.setValue(Resource.loading());
+
+        FirebaseUser currentUser = mDataSource.getCurrentUser();
+        String email = currentUser != null ? currentUser.getEmail() : null;
+        if (currentUser == null || email == null || email.trim().isEmpty() || !hasPasswordProvider(currentUser)) {
+            result.setValue(Resource.error(R.string.error_change_password_failed,
+                    ChangePasswordPolicy.FailureReason.NO_PASSWORD_ACCOUNT.name()));
+            return result;
+        }
 
         mDataSource.reauthenticate(email, oldPassword)
                 .addOnSuccessListener(aVoid ->
                         mDataSource.updatePassword(newPassword)
                                 .addOnSuccessListener(v -> {
-                                    FirebaseUser user = mDataSource.getCurrentUser();
-                                    if (user != null) {
-                                        String currentSessionId = mPrefs.getCurrentSessionId();
-                                        mDataSource.revokeOtherSessions(
-                                                user.getUid(), currentSessionId)
-                                                .addOnCompleteListener(ignored ->
-                                                        result.postValue(Resource.success(null)));
-                                    } else {
-                                        result.postValue(Resource.success(null));
+                                    String uid = currentUser.getUid();
+                                    String currentSessionId = mPrefs.getCurrentSessionId();
+                                    if (currentSessionId == null || currentSessionId.isEmpty()) {
+                                        result.postValue(Resource.success(false));
+                                        return;
                                     }
+                                    mDataSource.revokeOtherSessions(uid, currentSessionId)
+                                            .addOnCompleteListener(revokeTask ->
+                                                    result.postValue(Resource.success(revokeTask.isSuccessful())));
                                 })
-                                .addOnFailureListener(e ->
-                                        result.postValue(Resource.error(
-                                                R.string.error_change_password_failed,
-                                                "UPDATE_PASSWORD_FAILED"))))
-                .addOnFailureListener(e ->
-                        result.postValue(Resource.error(
-                                R.string.error_invalid_credentials, "REAUTH_FAILED")));
+                                .addOnFailureListener(e -> postChangePasswordError(result, e)))
+                .addOnFailureListener(e -> postChangePasswordError(result, e));
 
         return result;
+    }
+
+    private static boolean hasPasswordProvider(@NonNull FirebaseUser user) {
+        for (com.google.firebase.auth.UserInfo info : user.getProviderData()) {
+            if (com.google.firebase.auth.EmailAuthProvider.PROVIDER_ID.equals(info.getProviderId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void postChangePasswordError(@NonNull MutableLiveData<Resource<Boolean>> result,
+                                                @NonNull Exception e) {
+        String code = e instanceof com.google.firebase.auth.FirebaseAuthException
+                ? ((com.google.firebase.auth.FirebaseAuthException) e).getErrorCode()
+                : null;
+        if (e instanceof com.google.firebase.FirebaseTooManyRequestsException) {
+            code = "ERROR_TOO_MANY_REQUESTS";
+        }
+        boolean network = e instanceof com.google.firebase.FirebaseNetworkException;
+        ChangePasswordPolicy.FailureReason reason = ChangePasswordPolicy.classifyFirebaseError(code, network);
+        result.postValue(Resource.error(R.string.error_change_password_failed, reason.name()));
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -377,30 +456,92 @@ public class AuthRepository {
     // ══════════════════════════════════════════════════════════════════════
 
     /**
-     * Đăng xuất: xóa session trên Firestore, signOut Auth, xóa sessionId local.
-     *
-     * @param clearLocalData true → xóa toàn bộ bảng Room (tính năng "Xóa dữ liệu khi đăng xuất")
+     * Đăng xuất thống nhất:
+     * 1. Dừng nhận cuộc gọi đến & listener phiên.
+     * 2. Nếu đang gọi: kết thúc cuộc gọi với mã LOGOUT (chờ tối đa 2,5 giây).
+     * 3. Xoá phiên trên server (chờ tối đa 2,5 giây).
+     * 4. Chuyển trạng thái offline -> signOut() -> xoá phiên trên máy.
+     * 5. Xoá Room nếu công tắc bật -> gọi onDone trên Main Thread.
      */
     public void logout(boolean clearLocalData) {
+        logout(clearLocalData, null);
+    }
+
+    public void logout(boolean clearLocalData, @androidx.annotation.Nullable Runnable onDone) {
+        com.prosumerchat.app.security.SessionManager.getInstance(mContext).stopListening();
         com.prosumerchat.app.call.IncomingCallListener.getInstance().stop();
+        com.prosumerchat.app.call.IncomingCallHandler.dismissAllIncomingCalls(mContext);
+        TypingIndicatorManager.getInstance().clearAllActiveTyping();
+        // Thẻ 7: ngừng nghe thẻ việc, huỷ nhắc hạn và kiểm tra định kỳ của tài khoản cũ
+        TaskRepository.getInstance(mContext).stopMyTasksListener();
+        com.prosumerchat.app.task.TaskDueReminderWorker.cancelAll(mContext);
+        com.prosumerchat.app.task.TaskSyncWorker.cancel(mContext);
+
         FirebaseUser user = mDataSource.getCurrentUser();
-        String sessionId  = mPrefs.getCurrentSessionId();
+        String uid = user != null ? user.getUid() : null;
+        String sessionId = mPrefs.getCurrentSessionId();
 
-        if (user != null && sessionId != null && !sessionId.isEmpty()) {
-            mDataSource.deleteSession(user.getUid(), sessionId);
-        }
+        android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
-        PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
-            mDataSource.signOut();
-            mPrefs.clearSession();
+        runWithTimeout(mainHandler, 2_500L,
+                done -> com.prosumerchat.app.call.CallService.endForLogout(done),
+                () -> runWithTimeout(mainHandler, 2_500L,
+                        done -> {
+                            if (uid != null && sessionId != null && !sessionId.isEmpty()) {
+                                mDataSource.deleteSession(uid, sessionId)
+                                        .addOnCompleteListener(ignored -> done.run());
+                            } else {
+                                done.run();
+                            }
+                        },
+                        () -> PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+                            mDataSource.signOut();
+                            mPrefs.clearSession();
+                            mPrefs.clearSessionState();
+                            com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
 
-            if (clearLocalData) {
-                mExecutors.diskIO().execute(() -> {
-                    AppDatabase db = AppDatabase.getInstance(mContext);
-                    db.clearAllTables();
-                });
+                            if (clearLocalData) {
+                                mExecutors.diskIO().execute(() -> {
+                                    try {
+                                        AppDatabase.getInstance(mContext).clearAllTables();
+                                    } catch (Exception ignored) {
+                                    }
+                                    if (onDone != null) {
+                                        mExecutors.mainThread().execute(onDone);
+                                    }
+                                });
+                            } else if (onDone != null) {
+                                mExecutors.mainThread().execute(onDone);
+                            }
+                        })
+                )
+        );
+    }
+
+    private interface StepRunner {
+        void run(@NonNull Runnable done);
+    }
+
+    private static void runWithTimeout(@NonNull android.os.Handler handler,
+                                       long timeoutMs,
+                                       @NonNull StepRunner step,
+                                       @NonNull Runnable next) {
+        java.util.concurrent.atomic.AtomicBoolean finished = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Runnable proceed = () -> {
+            if (finished.compareAndSet(false, true)) {
+                handler.post(next);
             }
-        });
+        };
+        handler.postDelayed(proceed, timeoutMs);
+        try {
+            step.run(() -> {
+                handler.removeCallbacks(proceed);
+                proceed.run();
+            });
+        } catch (Exception e) {
+            handler.removeCallbacks(proceed);
+            proceed.run();
+        }
     }
 
     // ══════════════════════════════════════════════════════════════════════

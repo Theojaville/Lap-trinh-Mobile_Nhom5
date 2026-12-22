@@ -70,6 +70,7 @@ public final class OutboxNetworkMonitor {
                 if (db.outboxDao().getPendingCountSync() > 0) {
                     OutboxScheduler.enqueueOneTimeSync(appContext);
                 }
+                com.prosumerchat.app.notification.ChatMessagingService.retryPendingTokenSync(appContext);
             } catch (Exception e) {
                 Log.w(TAG, "Unable to check pending outbox items", e);
             }

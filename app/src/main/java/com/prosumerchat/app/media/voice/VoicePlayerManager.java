@@ -42,6 +42,8 @@ public final class VoicePlayerManager {
     private String activeMessageId;
     private float currentSpeed = 1.0f;
     private PlaybackListener listener;
+    /** Tỉ lệ cần tua khi trình phát sẵn sàng (tin mới được bấm vào sóng âm); âm = không có. */
+    private float pendingSeekFraction = -1f;
 
     private final Runnable progressTicker = new Runnable() {
         @Override
@@ -75,6 +77,7 @@ public final class VoicePlayerManager {
     }
 
     public void togglePlayPause(@NonNull String messageId, @NonNull String sourcePathOrUrl) {
+        pendingSeekFraction = -1f;
         ensurePlayer();
         if (messageId.equals(activeMessageId)) {
             if (exoPlayer.isPlaying()) {
@@ -102,6 +105,30 @@ public final class VoicePlayerManager {
         mainHandler.removeCallbacks(progressTicker);
         mainHandler.post(progressTicker);
         notifyListener();
+    }
+
+    /**
+     * Chạm / kéo trên sóng âm: tin đang mở thì tua và phát tiếp; tin khác thì bắt đầu phát từ mốc đó.
+     */
+    public void seekOrPlayFrom(@NonNull String messageId, @NonNull String sourcePathOrUrl, float fraction) {
+        float f = Math.max(0f, Math.min(1f, fraction));
+        if (exoPlayer != null && messageId.equals(activeMessageId)) {
+            long duration = exoPlayer.getDuration();
+            if (duration > 0L) {
+                exoPlayer.seekTo(WaveformCodec.seekTargetMs(f, duration));
+            } else {
+                pendingSeekFraction = f;
+            }
+            if (!exoPlayer.isPlaying()) {
+                exoPlayer.play();
+                mainHandler.removeCallbacks(progressTicker);
+                mainHandler.post(progressTicker);
+            }
+            notifyListener();
+            return;
+        }
+        togglePlayPause(messageId, sourcePathOrUrl);
+        pendingSeekFraction = f;
     }
 
     public float cycleSpeed() {
@@ -170,6 +197,13 @@ public final class VoicePlayerManager {
             exoPlayer.addListener(new Player.Listener() {
                 @Override
                 public void onPlaybackStateChanged(int playbackState) {
+                    if (playbackState == Player.STATE_READY && pendingSeekFraction >= 0f) {
+                        long duration = exoPlayer.getDuration();
+                        if (duration > 0L) {
+                            exoPlayer.seekTo(WaveformCodec.seekTargetMs(pendingSeekFraction, duration));
+                        }
+                        pendingSeekFraction = -1f;
+                    }
                     if (playbackState == Player.STATE_ENDED) {
                         mainHandler.removeCallbacks(progressTicker);
                         exoPlayer.pause();

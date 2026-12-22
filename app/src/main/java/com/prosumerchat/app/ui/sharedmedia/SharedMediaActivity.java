@@ -37,6 +37,34 @@ public class SharedMediaActivity extends AppCompatActivity {
 
         binding.toolbar.setNavigationOnClickListener(v -> finish());
 
+        // Thẻ 5: ô tìm kiếm dùng chung cho 4 tab (ViewModel cấp Activity, trễ 300ms)
+        SharedMediaViewModel searchViewModel = new androidx.lifecycle.ViewModelProvider(this).get(SharedMediaViewModel.class);
+        searchViewModel.init(chatId);
+        binding.etSharedSearch.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                searchViewModel.onQueryTyped(s != null ? s.toString() : "");
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+            }
+        });
+        searchViewModel.getClearSearchEvent().observe(this, tick -> {
+            // "Xoá bộ lọc" -> xoá luôn chữ trong ô tìm kiếm
+            if (tick == null || tick <= 0L) {
+                return;
+            }
+            searchViewModel.consumeClearSearch();
+            if (binding.etSharedSearch.getText() != null && binding.etSharedSearch.getText().length() > 0) {
+                binding.etSharedSearch.setText("");
+            }
+        });
+
         SharedMediaPagerAdapter pagerAdapter = new SharedMediaPagerAdapter(this, chatId);
         binding.viewPager.setAdapter(pagerAdapter);
 

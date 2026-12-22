@@ -141,6 +141,9 @@
             android:name=".ui.profile.ProfileActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.profile.MyQrActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.settings.SettingsActivity"
             android:exported="false" />
         <activity
@@ -152,6 +155,16 @@
             android:exported="false" />
         <activity
             android:name=".ui.settings.PrivacySecuritySettingsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.group.GroupAuditLogActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.LinkedDevicesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.settings.ChangePasswordActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false" />
         <activity
             android:name=".ui.settings.NotificationSettingsActivity"

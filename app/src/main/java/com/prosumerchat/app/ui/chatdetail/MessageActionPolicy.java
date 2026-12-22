@@ -31,6 +31,58 @@ public final class MessageActionPolicy {
         return (nowMs - timestampMs) <= RECALL_WINDOW_MS;
     }
 
+    /** Thời hạn được sửa tin văn bản của chính mình (khớp firestore.rules). */
+    public static final long EDIT_WINDOW_MS = 24L * 60L * 60L * 1000L;
+    /** Độ dài tối đa nội dung tin (khớp firestore.rules). */
+    public static final int MAX_CONTENT_LENGTH = 4000;
+
+    public enum EditValidation {
+        OK,
+        EMPTY,
+        UNCHANGED,
+        TOO_LONG
+    }
+
+    /** Chỉ sửa tin văn bản của chính mình, đã lên server, chưa thu hồi, trong 24 giờ. */
+    public static boolean canEdit(@Nullable String senderId,
+                                  @Nullable String currentUserId,
+                                  @Nullable String type,
+                                  @Nullable String status,
+                                  boolean isRecalled,
+                                  long timestampMs,
+                                  long nowMs) {
+        if (isRecalled || isBlank(currentUserId) || !currentUserId.equals(senderId)) {
+            return false;
+        }
+        if (!"TEXT".equals(type) || !isSyncedStatus(status) || timestampMs <= 0L) {
+            return false;
+        }
+        return (nowMs - timestampMs) <= EDIT_WINDOW_MS;
+    }
+
+    @NonNull
+    public static EditValidation validateEdit(@Nullable String oldContent, @Nullable String newContent) {
+        String trimmed = newContent == null ? "" : newContent.trim();
+        if (trimmed.isEmpty()) {
+            return EditValidation.EMPTY;
+        }
+        if (trimmed.length() > MAX_CONTENT_LENGTH) {
+            return EditValidation.TOO_LONG;
+        }
+        if (oldContent != null && trimmed.equals(oldContent.trim())) {
+            return EditValidation.UNCHANGED;
+        }
+        return EditValidation.OK;
+    }
+
+    /**
+     * Đợt 7: Gỡ ở phía tôi — áp dụng cho mọi tin đã đồng bộ (tin của mình, người khác, CALL, đã thu hồi).
+     * Không hiện cho tin đang gửi hoặc gửi lỗi.
+     */
+    public static boolean canHideForMe(@Nullable String status) {
+        return isSyncedStatus(status);
+    }
+
     public static boolean canCopy(@Nullable String type,
                                   @Nullable String content,
                                   boolean isRecalled,

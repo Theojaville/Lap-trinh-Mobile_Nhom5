@@ -77,6 +77,45 @@ public class SearchActivity extends AppCompatActivity {
 
     private void setupToolbar() {
         binding.toolbarSearch.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        binding.btnScanQr.setOnClickListener(v -> launchQrScanner());
+    }
+
+    private void launchQrScanner() {
+        try {
+            com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions options =
+                    new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                            .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                            .enableAutoZoom()
+                            .build();
+            com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, options)
+                    .startScan()
+                    .addOnSuccessListener(barcode -> {
+                        String raw = barcode != null ? barcode.getRawValue() : null;
+                        String myUid = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser() != null
+                                ? com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser().getUid()
+                                : null;
+                        com.prosumerchat.app.ui.profile.QrPayloadPolicy.ParseResult res =
+                                com.prosumerchat.app.ui.profile.QrPayloadPolicy.parseUid(raw, myUid);
+                        if (res.status == com.prosumerchat.app.ui.profile.QrPayloadPolicy.Status.SELF) {
+                            Snackbar.make(binding.getRoot(), R.string.qr_self_code, Snackbar.LENGTH_SHORT).show();
+                        } else if (res.status == com.prosumerchat.app.ui.profile.QrPayloadPolicy.Status.VALID
+                                && res.uid != null) {
+                            startActivity(PublicProfileActivity.createIntent(
+                                    this, res.uid, null, null, null, null));
+                        } else {
+                            Snackbar.make(binding.getRoot(), R.string.qr_invalid_code, Snackbar.LENGTH_SHORT).show();
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        if (binding != null) {
+                            Snackbar.make(binding.getRoot(), R.string.qr_scanner_unavailable, Snackbar.LENGTH_SHORT).show();
+                        }
+                    });
+        } catch (Exception e) {
+            if (binding != null) {
+                Snackbar.make(binding.getRoot(), R.string.qr_scanner_unavailable, Snackbar.LENGTH_SHORT).show();
+            }
+        }
     }
 
     private void setupSearchInput() {

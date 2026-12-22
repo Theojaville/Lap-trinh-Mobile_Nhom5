@@ -3,6 +3,7 @@
 Backend serverless Node.js 22 thay cho Firebase Cloud Functions (không cần nâng gói Blaze):
 - `POST /api/agora-token`: xác thực Firebase ID Token, kiểm tra thành viên của `/calls/{callId}` trên Firestore và cấp Agora RTC Token động (hạn 1 giờ cho mỗi cuộc gọi).
 - `POST /api/call-notify`: bắn FCM Data ưu tiên cao (`INCOMING_CALL` / `CALL_CANCELLED`) tới các phiên đang hoạt động của người nhận.
+- `POST /api/message-notify` (`{ chatId, messageId }`): người gửi gọi sau khi tin đã lên Firestore. Server kiểm tra người gọi đúng là người gửi, tin còn mới (≤ 10 phút), chat 1-1 chưa bị chặn, rồi gửi FCM Data `NEW_MESSAGE` tới mọi phiên của từng người nhận, bỏ qua người đã tắt thông báo chat đó (`users/{uid}/chat_prefs/{chatId}`). Chat bảo mật không gửi nội dung. Mỗi tin chỉ gửi một lần nhờ `push_receipts/{chatId}_{messageId}`.
 
 ## Cách deploy miễn phí lên Vercel (2 phút)
 

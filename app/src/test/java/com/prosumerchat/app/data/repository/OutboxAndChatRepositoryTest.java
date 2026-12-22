@@ -587,6 +587,15 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized void updateAdminOnlyTasks(String chatId, boolean enabled, long updatedAt) {
+            ChatEntity chat = store.get(chatId);
+            if (chat != null) {
+                chat.setAdminOnlyTasks(enabled);
+                chat.setUpdatedAt(updatedAt);
+            }
+        }
+
+        @Override
         public synchronized void updateNoForward(String chatId, boolean enabled, long updatedAt) {
             ChatEntity chat = store.get(chatId);
             if (chat != null) {
@@ -745,6 +754,29 @@ public class OutboxAndChatRepositoryTest {
         }
 
         @Override
+        public synchronized List<MessageEntity> getVisibleAlbumItemsSync(String chatId, String albumId) {
+            List<MessageEntity> result = new ArrayList<>();
+            for (MessageEntity msg : store.values()) {
+                if (chatId.equals(msg.getChatId()) && albumId.equals(msg.getAlbumId()) && !msg.isRecalled()) {
+                    result.add(msg);
+                }
+            }
+            return result;
+        }
+
+        @Override
+        public synchronized MessageEntity getLatestVisibleMessageSync(String chatId) {
+            MessageEntity best = null;
+            for (MessageEntity msg : store.values()) {
+                if (chatId.equals(msg.getChatId())
+                        && (best == null || msg.getTimestamp() > best.getTimestamp())) {
+                    best = msg;
+                }
+            }
+            return best;
+        }
+
+        @Override
         public synchronized long getMaxLocalSeqSync(String chatId) {
             long max = 0L;
             for (MessageEntity msg : store.values()) {
@@ -792,6 +824,43 @@ public class OutboxAndChatRepositoryTest {
             MessageEntity msg = store.get(messageId);
             if (msg != null) {
                 msg.setRecalled(true);
+            }
+        }
+
+        @Override
+        public synchronized void updateDocPinned(String messageId, boolean pinned) {
+            MessageEntity msg = store.get(messageId);
+            if (msg != null) {
+                msg.setDocPinned(pinned);
+            }
+        }
+
+        @Override
+        public synchronized int countPinnedDocsSync(String chatId) {
+            int count = 0;
+            for (MessageEntity msg : store.values()) {
+                if (chatId.equals(msg.getChatId()) && "FILE".equals(msg.getType())
+                        && msg.isDocPinned() && !msg.isRecalled()) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        @Override
+        public synchronized void updateReactions(String messageId, String reactionsJson) {
+            MessageEntity msg = store.get(messageId);
+            if (msg != null) {
+                msg.setReactionsJson(reactionsJson);
+            }
+        }
+
+        @Override
+        public synchronized void updateEditedContent(String messageId, String content, boolean isEdited) {
+            MessageEntity msg = store.get(messageId);
+            if (msg != null && !msg.isRecalled()) {
+                msg.setContent(content);
+                msg.setEdited(isEdited);
             }
         }
 

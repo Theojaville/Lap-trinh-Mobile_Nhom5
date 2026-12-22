@@ -59,6 +59,9 @@ public interface ChatDao {
     @Query("UPDATE chats SET isNoForward = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
     void updateNoForward(String chatId, boolean enabled, long updatedAt);
 
+    @Query("UPDATE chats SET adminOnlyTasks = :enabled, updatedAt = :updatedAt WHERE chatId = :chatId")
+    void updateAdminOnlyTasks(String chatId, boolean enabled, long updatedAt);
+
     @Query("UPDATE chats SET title = :title, avatarUrl = :avatarUrl WHERE chatId = :chatId AND type = 'DIRECT'")
     void updateDirectChatPeerProfile(String chatId, String title, @androidx.annotation.Nullable String avatarUrl);
 

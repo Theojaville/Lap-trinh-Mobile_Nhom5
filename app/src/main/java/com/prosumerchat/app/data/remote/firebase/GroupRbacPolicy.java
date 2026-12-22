@@ -193,6 +193,35 @@ public final class GroupRbacPolicy {
     /**
      * FR-04.02: Chỉ OWNER và MODERATOR được ghim / bỏ ghim tin nhắn.
      */
+    /**
+     * Thẻ 7: ai được giao việc trong nhóm. Mặc định mọi thành viên; nhóm bật chế độ chỉ quản trị viên nhắn
+     * hoặc OWNER bật "Chỉ quản trị viên được giao việc" thì chỉ OWNER / MODERATOR.
+     */
+    public static boolean canAssignTask(@Nullable String actorRole, boolean isAnnouncementOnly, boolean adminOnlyTasks) {
+        if (actorRole == null || actorRole.trim().isEmpty()) {
+            return false;
+        }
+        if (isAnnouncementOnly || adminOnlyTasks) {
+            return isOwnerOrModerator(actorRole);
+        }
+        return true;
+    }
+
+    /** Thẻ 7: chỉ OWNER bật / tắt công tắc "Chỉ quản trị viên được giao việc". */
+    public static boolean canToggleAdminOnlyTasks(@Nullable String actorRole) {
+        return isOwner(actorRole);
+    }
+
+    /** Thẻ 5: chỉ OWNER và MODERATOR ghim tài liệu trong Kho file nhóm. */
+    public static boolean canPinDocument(@Nullable String actorRole) {
+        return isOwnerOrModerator(actorRole);
+    }
+
+    /** Thẻ 4: chỉ OWNER và MODERATOR xem Nhật ký quản trị. */
+    public static boolean canViewAuditLog(@Nullable String actorRole) {
+        return isOwnerOrModerator(actorRole);
+    }
+
     public static boolean canPinMessages(@Nullable String actorRole) {
         return isOwnerOrModerator(actorRole);
     }

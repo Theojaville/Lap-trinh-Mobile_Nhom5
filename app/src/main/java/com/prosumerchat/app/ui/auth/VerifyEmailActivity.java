@@ -65,8 +65,9 @@ public class VerifyEmailActivity extends AppCompatActivity {
         mBinding.btnContinueLimited.setOnClickListener(v -> navigateToMainLimited());
 
         mBinding.btnLogout.setOnClickListener(v -> {
-            mViewModel.logout(false);
-            navigateToLogin();
+            boolean clearData = com.prosumerchat.app.security.SecurePreferencesManager
+                    .getInstance(this).isClearDataOnLogout();
+            mViewModel.logout(clearData, this::navigateToLogin);
         });
     }
 

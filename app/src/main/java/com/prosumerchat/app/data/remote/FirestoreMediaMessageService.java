@@ -59,6 +59,15 @@ public final class FirestoreMediaMessageService {
         msgData.put("seenBy", Collections.emptyList());
         msgData.put("isEdited", message.isEdited());
         msgData.put("isRecalled", message.isRecalled());
+        if (message.getAlbumId() != null && !message.getAlbumId().isEmpty()) {
+            msgData.put("albumId", message.getAlbumId());
+            msgData.put("albumIndex", message.getAlbumIndex());
+            msgData.put("albumCount", message.getAlbumCount());
+        }
+        if (message.getMediaWidth() > 0 && message.getMediaHeight() > 0) {
+            msgData.put("mediaWidth", message.getMediaWidth());
+            msgData.put("mediaHeight", message.getMediaHeight());
+        }
         msgData.put("timestamp", FieldValue.serverTimestamp());
 
         Map<String, Object> lastMsg = new HashMap<>();
@@ -79,6 +88,8 @@ public final class FirestoreMediaMessageService {
         batch.set(chatRef, chatUpdate, SetOptions.merge());
 
         Tasks.await(batch.commit(), TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        // Giai đoạn 3: báo người nhận qua FCM (server kiểm tra lại quyền và tắt thông báo)
+        com.prosumerchat.app.notification.MessagePushNotifier.notifyNewMessage(message);
     }
 
     public void recallMediaMessageBlocking(@NonNull String chatId, @NonNull String messageId) throws Exception {

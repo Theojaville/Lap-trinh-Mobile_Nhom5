@@ -14,6 +14,24 @@
         android:orientation="vertical"
         android:padding="8dp">
 
+        <LinearLayout
+            android:id="@+id/layoutReactionBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingVertical="2dp"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/dividerReactions"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="8dp"
+            android:layout_marginVertical="6dp"
+            android:background="@color/otter_divider"
+            android:visibility="gone" />
+
         <include
             android:id="@+id/rowReply"
             layout="@layout/item_popup_menu_row" />
@@ -27,7 +45,23 @@
             layout="@layout/item_popup_menu_row" />
 
         <include
+            android:id="@+id/rowEdit"
+            layout="@layout/item_popup_menu_row"
+            android:visibility="gone" />
+
+        <!-- Thẻ 7: giao việc từ nội dung tin này -->
+        <include
+            android:id="@+id/rowAssignTask"
+            layout="@layout/item_popup_menu_row"
+            android:visibility="gone" />
+
+        <include
             android:id="@+id/rowRecall"
+            layout="@layout/item_popup_menu_row"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/rowHideForMe"
             layout="@layout/item_popup_menu_row"
             android:visibility="gone" />
 

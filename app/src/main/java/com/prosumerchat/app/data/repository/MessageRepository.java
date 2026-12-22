@@ -139,12 +139,11 @@ public interface MessageRepository {
                           @NonNull String replyToMessageId);
 
     /**
-     * [Placeholder cho Dev B] Bật/tắt reaction emoji trên tin nhắn (reactions.{uid} = emoji).
+     * Bật/tắt reaction emoji trên tin nhắn (reactions.{uid} = emoji).
      *
      * @param chatId    ID cuộc hội thoại.
      * @param messageId ID tin nhắn.
      * @param emoji     Biểu tượng cảm xúc (👍, ❤️, 😂, 😮, 😢, 🙏).
-     * @throws UnsupportedOperationException cho đến khi Dev B implement.
      */
     void toggleReaction(@NonNull String chatId,
                         @NonNull String messageId,
@@ -160,12 +159,11 @@ public interface MessageRepository {
     void forwardMessages(@NonNull List<String> messageIds, @NonNull String targetChatId);
 
     /**
-     * [Placeholder cho Dev B] Chỉnh sửa nội dung tin nhắn văn bản của chính mình trong vòng 24 giờ.
+     * Chỉnh sửa nội dung tin nhắn văn bản của chính mình trong vòng 24 giờ.
      *
      * @param chatId     ID cuộc hội thoại.
      * @param messageId  ID tin nhắn cần sửa.
      * @param newContent Nội dung mới.
-     * @throws UnsupportedOperationException cho đến khi Dev B implement.
      */
     void editTextMessage(@NonNull String chatId,
                          @NonNull String messageId,

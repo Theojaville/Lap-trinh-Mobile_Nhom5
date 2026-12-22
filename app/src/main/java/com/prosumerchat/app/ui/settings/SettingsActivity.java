@@ -81,6 +81,9 @@ public class SettingsActivity extends AppCompatActivity {
         binding.itemPrivacySecurity.setOnClickListener(v ->
                 startActivity(new Intent(this, PrivacySecuritySettingsActivity.class))
         );
+        binding.itemLinkedDevices.setOnClickListener(v ->
+                startActivity(new Intent(this, LinkedDevicesActivity.class))
+        );
         binding.itemNotifications.setOnClickListener(v ->
                 startActivity(new Intent(this, NotificationSettingsActivity.class))
         );
@@ -114,6 +117,9 @@ public class SettingsActivity extends AppCompatActivity {
                     AppCompatDelegate.setApplicationLocales(
                             LocaleListCompat.forLanguageTags(selectedTag)
                     );
+                    com.prosumerchat.app.notification.ChatMessagingService.createChannel(this);
+                    com.prosumerchat.app.call.CallNotificationHelper.ensureChannels(this);
+                    com.prosumerchat.app.task.TaskNotifier.createChannel(this);
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -121,9 +127,16 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     private void confirmAndLogout() {
+        boolean clearData = securePrefs.isClearDataOnLogout();
+        String message = getString(clearData
+                ? R.string.settings_logout_confirm_message
+                : R.string.settings_logout_confirm_keep_message);
+        if (com.prosumerchat.app.call.CallService.getCurrentSession() != null) {
+            message = message + getString(R.string.settings_logout_confirm_call_suffix);
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.settings_logout_confirm_title)
-                .setMessage(R.string.settings_logout_confirm_message)
+                .setMessage(message)
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.settings_logout, (dialog, which) -> performLogout())
                 .show();
@@ -134,39 +147,12 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
         loggingOut = true;
-        SessionManager.getInstance(this).stopListening();
-        TypingIndicatorManager.getInstance().clearAllActiveTyping();
-
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        String sessionId = securePrefs.getCurrentSessionId();
-        if (user != null && sessionId != null && !sessionId.isEmpty()) {
-            FirebaseFirestore.getInstance()
-                    .collection(FirebaseAuthDataSource.COL_USERS)
-                    .document(user.getUid())
-                    .collection(FirebaseAuthDataSource.COL_SESSIONS)
-                    .document(sessionId)
-                    .delete();
-        }
-
-        com.prosumerchat.app.data.repository.PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
-            FirebaseAuth.getInstance().signOut();
-            securePrefs.clearSession();
-            securePrefs.clearSessionState();
-            com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
-
-            AppExecutors.getInstance().diskIO().execute(() -> {
-                try {
-                    AppDatabase.getInstance(getApplicationContext()).clearAllTables();
-                } catch (Exception ignored) {
-                    // Best-effort clear local Room DB
-                }
-                AppExecutors.getInstance().mainThread().execute(() -> {
-                    Intent intent = new Intent(this, LoginActivity.class);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                });
-            });
+        boolean clearData = securePrefs.isClearDataOnLogout();
+        new com.prosumerchat.app.data.repository.AuthRepository(this).logout(clearData, () -> {
+            Intent intent = new Intent(this, LoginActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
         });
     }
 }
