@@ -307,7 +307,7 @@
     <string name="chat_pick_images">Chọn tối đa 10 ảnh</string>
     <string name="chat_take_photo">Chụp ảnh</string>
     <string name="chat_pick_file">Gửi tệp (PDF/DOCX/ZIP)</string>
-    <string name="chat_secure_mode_label">Chế độ bảo vệ (FLAG_SECURE)</string>
+    <string name="chat_secure_mode_label">Chế độ bảo vệ </string>
     <string name="chat_secure_mode_banner">🔒 Đang bật FLAG_SECURE: Chặn chụp/quay màn hình &amp; ẩn preview thông báo</string>
     <string name="chat_offline_sim_label">Giả lập mất mạng (Test Outbox)</string>
     <string name="chat_work_tab_label">Nhãn Công việc (Ghim Cache Lớp 1)</string>
@@ -356,7 +356,7 @@
     <string name="settings_title">Cài đặt</string>
     <string name="settings_language_dialog_title">Chọn ngôn ngữ ứng dụng</string>
     <string name="settings_secure_mode">Chế độ bảo mật màn hình</string>
-    <string name="settings_secure_mode_desc">Chặn chụp ảnh và quay màn hình (FLAG_SECURE)</string>
+    <string name="settings_secure_mode_desc">Chặn chụp ảnh và quay màn hình</string>
     <string name="settings_storage_management">Quản lý dung lượng &amp; bộ nhớ đệm</string>
     <string name="settings_storage_management_desc">Xem phân bổ bộ nhớ đệm LRU và dọn dẹp</string>
     <string name="hub_open_settings_title">5. Cài đặt ứng dụng</string>
