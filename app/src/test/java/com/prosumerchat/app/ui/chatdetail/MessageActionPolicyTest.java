@@ -104,4 +104,17 @@ public class MessageActionPolicyTest {
         assertFalse(MessageActionPolicy.canRecall("me", "me", "TEXT", "SENT", true, oneHourAgo, now));
         assertFalse(MessageActionPolicy.canRecall("me", "me", "CALL", "SENT", false, oneHourAgo, now));
     }
+
+    @Test
+    public void canHideForMe_allowsSyncedMessagesAndRejectsPendingOrFailed() {
+        assertTrue(MessageActionPolicy.canHideForMe("SENT"));
+        assertTrue(MessageActionPolicy.canHideForMe("DELIVERED"));
+        assertTrue(MessageActionPolicy.canHideForMe("SEEN"));
+
+        assertFalse(MessageActionPolicy.canHideForMe("PENDING"));
+        assertFalse(MessageActionPolicy.canHideForMe("SENDING"));
+        assertFalse(MessageActionPolicy.canHideForMe("UPLOADING"));
+        assertFalse(MessageActionPolicy.canHideForMe("FAILED"));
+        assertFalse(MessageActionPolicy.canHideForMe(null));
+    }
 }

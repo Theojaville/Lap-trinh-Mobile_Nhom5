@@ -90,6 +90,17 @@ public class OutboxWorker extends Worker {
             @Override
             public void sendTextMessage(@NonNull MessageEntity message, @NonNull OutboxEntity outbox)
                     throws ExecutionException, InterruptedException, TimeoutException {
+                String myUid = message.getSenderId();
+                String peerUid = com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy
+                        .extractDirectChatPeerUid(message.getChatId(), myUid);
+                if (peerUid != null) {
+                    com.prosumerchat.app.data.local.room.FriendEntity rel =
+                            db.friendDao().getFriendshipWithUserSync(myUid, peerUid);
+                    if (rel != null && com.prosumerchat.app.data.remote.firebase.BlockPolicy
+                            .isBlockedStatus(rel.getStatus())) {
+                        throw new IllegalStateException("DIRECT_CHAT_BLOCKED");
+                    }
+                }
                 try {
                     sendTextToFirestoreBlocking(firestore, message, outbox);
                 } catch (ExecutionException | InterruptedException | TimeoutException e) {
@@ -98,6 +109,12 @@ public class OutboxWorker extends Worker {
                     throw e;
                 }
                 updateRemoteChatLastMessageSafe(firestore, message);
+                // Giai đoạn 3: nhờ server gửi thông báo tới người nhận (kể cả khi app họ đang tắt)
+                if (com.prosumerchat.app.notification.MessageNotificationPolicy.shouldRequestPush(
+                        message.getType(), message.getAlbumId(), message.getAlbumIndex())) {
+                    com.prosumerchat.app.notification.MessagePushNotifier.notifyNewMessage(
+                            outbox.getChatId(), outbox.getClientTempId());
+                }
             }
 
             @Override
@@ -382,6 +399,9 @@ public class OutboxWorker extends Worker {
     }
 
     private boolean isPermanentFirestoreError(@NonNull Exception e) {
+        if ("DIRECT_CHAT_BLOCKED".equals(e.getMessage())) {
+            return true;
+        }
         Throwable cause = (e instanceof ExecutionException && e.getCause() != null)
                 ? e.getCause()
                 : e;

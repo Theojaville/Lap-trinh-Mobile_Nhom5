@@ -111,15 +111,31 @@
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/iv_attachment_icon"
+            <FrameLayout
                 android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:contentDescription="@null"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_description"
-                app:tint="@color/otter_accent_blue" />
+                android:layout_height="40dp">
+
+                <ImageView
+                    android:id="@+id/iv_attachment_icon"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@null"
+                    android:padding="8dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_description"
+                    app:tint="@color/otter_accent_blue" />
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/progress_attachment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/otter_accent_blue"
+                    app:indicatorSize="22dp"
+                    app:trackThickness="2dp" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -136,6 +152,14 @@
                     android:textColor="@color/chat_bubble_received_text"
                     android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <com.prosumerchat.app.ui.widget.WaveformView
+                    android:id="@+id/waveform_voice"
+                    android:layout_width="168dp"
+                    android:layout_height="28dp"
+                    android:layout_marginVertical="2dp"
+                    android:contentDescription="@string/cd_voice_waveform_seek"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tv_attachment_meta"
@@ -171,11 +195,27 @@
         app:layout_constraintTop_toBottomOf="@id/layout_bubble"
         tools:text="9:14 AM" />
 
+    <TextView
+        android:id="@+id/tv_reactions"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:background="@drawable/bg_reaction_pill"
+            android:contentDescription="@string/cd_message_reactions"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/popup_menu_text"
+            android:textSize="13sp"
+            android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/tv_message_time"
+        app:layout_constraintStart_toEndOf="@id/tv_message_time"
+        app:layout_constraintTop_toTopOf="@id/tv_message_time" />
+
     <!-- 2. Image / Video Media Bubble -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_media_bubble"
-        android:layout_width="228dp"
-        android:layout_height="196dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:visibility="gone"
         app:cardBackgroundColor="@android:color/transparent"
         app:cardCornerRadius="20dp"
@@ -188,15 +228,21 @@
         app:strokeWidth="0dp">
 
         <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content">
 
             <ImageView
                 android:id="@+id/iv_message_image"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_width="228dp"
+                android:layout_height="196dp"
                 android:contentDescription="@string/tab_images"
                 android:scaleType="centerCrop" />
+
+            <com.prosumerchat.app.ui.chatdetail.AlbumGridView
+                android:id="@+id/album_grid_view"
+                android:layout_width="240dp"
+                android:layout_height="240dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/tv_media_forwarded"
@@ -229,6 +275,21 @@
                     android:src="@drawable/ic_play"
                     app:tint="@android:color/white" />
             </FrameLayout>
+
+            <TextView
+                android:id="@+id/tv_media_reactions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
+                android:layout_margin="8dp"
+                android:elevation="2dp"
+                android:background="@drawable/bg_reaction_pill"
+            android:contentDescription="@string/cd_message_reactions"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:textColor="@color/popup_menu_text"
+            android:textSize="13sp"
+            android:visibility="gone" />
 
             <View
                 android:layout_width="match_parent"

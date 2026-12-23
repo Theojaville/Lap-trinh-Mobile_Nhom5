@@ -192,12 +192,14 @@ public class FriendDataSource {
 
                     List<UserSearchModel> merged = FriendshipMapper.mergeSearchResultBatches(batches, excludeUid);
 
-                    // Nếu là tìm kiếm tên/@username từ >= 3 ký tự và kết quả tiền tố ít -> bổ sung tối đa 5 gợi ý gần đúng
+                    // Nếu là tìm kiếm tên/@username từ >= 2 ký tự và kết quả tiền tố ít -> bổ sung gợi ý
+                    // - 2 ký tự: chỉ khớp chính xác chuỗi con (tối đa 10 kết quả thêm, không fuzzy)
+                    // - >= 3 ký tự: hỗ trợ fuzzy tiếng Việt (tối đa 5 gợi ý)
                     String queryCore = trimmed.startsWith("@") ? trimmed.substring(1).trim() : trimmed;
-                    boolean allowFuzzyFallback = queryCore.length() >= 3
+                    boolean allowFallback = queryCore.length() >= 2
                             && merged.size() < FUZZY_TRIGGER_THRESHOLD;
 
-                    if (!allowFuzzyFallback) {
+                    if (!allowFallback) {
                         callback.onSuccess(merged);
                         return;
                     }
@@ -259,9 +261,15 @@ public class FriendDataSource {
                 combined.add(m);
             }
         }
+        String cleanCore = rawQuery != null ? rawQuery.trim() : "";
+        if (cleanCore.startsWith("@")) {
+            cleanCore = cleanCore.substring(1).trim();
+        }
+        int maxExtra = cleanCore.length() == 2 ? 10 : MAX_FUZZY_SUGGESTIONS;
+
         int addedFuzzy = 0;
         for (UserSearchModel f : rankedFuzzy) {
-            if (addedFuzzy >= MAX_FUZZY_SUGGESTIONS) {
+            if (addedFuzzy >= maxExtra) {
                 break;
             }
             if (seenUids.add(f.getUid())) {
@@ -482,7 +490,8 @@ public class FriendDataSource {
     }
 
     /**
-     * Chặn người dùng trên /friendships/{pairId}.
+     * Chặn người dùng trên /friendships/{pairId} bằng transaction:
+     * lưu lại statusBeforeBlock để khi gỡ chặn khôi phục đúng trạng thái bạn bè.
      */
     public void blockUser(
             @NonNull UserSearchModel currentUser,
@@ -496,31 +505,53 @@ public class FriendDataSource {
         }
 
         String pairId = FriendshipMapper.buildPairId(currentUser.getUid(), targetUser.getUid());
+        DocumentReference docRef = db.collection(FriendshipMapper.COLLECTION_FRIENDSHIPS).document(pairId);
         long now = System.currentTimeMillis();
-        Map<String, Object> doc = FriendshipMapper.buildFriendshipDocument(
-                currentUser,
-                targetUser,
-                FriendshipMapper.REMOTE_STATUS_BLOCKED,
-                currentUser.getUid(),
-                now
-        );
 
-        db.collection(FriendshipMapper.COLLECTION_FRIENDSHIPS)
-                .document(pairId)
-                .set(doc)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
+        db.runTransaction(transaction -> {
+            DocumentSnapshot snapshot = transaction.get(docRef);
+            if (!snapshot.exists()) {
+                Map<String, Object> doc = FriendshipMapper.buildFriendshipDocument(
+                        currentUser,
+                        targetUser,
+                        FriendshipMapper.REMOTE_STATUS_BLOCKED,
+                        currentUser.getUid(),
+                        now
+                );
+                transaction.set(docRef, doc);
+                return null;
+            }
+            String existingStatus = snapshot.getString(FriendshipMapper.FIELD_STATUS);
+            String existingBlockedBy = snapshot.getString(FriendshipMapper.FIELD_BLOCKED_BY);
+            if (FriendshipMapper.REMOTE_STATUS_BLOCKED.equals(existingStatus)
+                    && existingBlockedBy != null
+                    && !currentUser.getUid().equals(existingBlockedBy)) {
+                throw new IllegalStateException(ERR_NOT_AUTHORIZED);
+            }
+            String statusBeforeBlock = FriendshipMapper.REMOTE_STATUS_BLOCKED.equals(existingStatus)
+                    ? snapshot.getString("statusBeforeBlock")
+                    : existingStatus;
+
+            Map<String, Object> updates = new HashMap<>();
+            updates.put(FriendshipMapper.FIELD_STATUS, FriendshipMapper.REMOTE_STATUS_BLOCKED);
+            updates.put(FriendshipMapper.FIELD_BLOCKED_BY, currentUser.getUid());
+            updates.put("statusBeforeBlock", statusBeforeBlock);
+            updates.put(FriendshipMapper.FIELD_UPDATED_AT, now);
+            transaction.update(docRef, updates);
+            return null;
+        }).addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
     }
 
     /**
      * Bỏ chặn người dùng trên /friendships/{pairId}.
-     * Chỉ người chủ động chặn (blockedBy == currentUserId) mới được phép xóa document chặn
-     * (khớp quy tắc firestore.rules).
+     * Nếu trước khi chặn là bạn bè (ACCEPTED/FRIEND) -> khôi phục về ACCEPTED;
+     * ngược lại -> xoá document quan hệ.
      */
     public void unblockUser(
             @NonNull String currentUserId,
             @NonNull String blockedUserId,
-            @NonNull ResultCallback<Void> callback
+            @NonNull ResultCallback<Boolean> callback
     ) {
         FirebaseFirestore db = getFirestore();
         if (db == null) {
@@ -534,7 +565,7 @@ public class FriendDataSource {
         db.runTransaction(transaction -> {
             DocumentSnapshot snapshot = transaction.get(docRef);
             if (!snapshot.exists()) {
-                return null;
+                return false;
             }
             String status = snapshot.getString(FriendshipMapper.FIELD_STATUS);
             String blockedBy = snapshot.getString(FriendshipMapper.FIELD_BLOCKED_BY);
@@ -543,9 +574,20 @@ public class FriendDataSource {
                     && !currentUserId.equals(blockedBy)) {
                 throw new IllegalStateException(ERR_NOT_AUTHORIZED);
             }
+            String statusBeforeBlock = snapshot.getString("statusBeforeBlock");
+            if (BlockPolicy.resolveUnblockAction(statusBeforeBlock)
+                    == BlockPolicy.UnblockAction.RESTORE_ACCEPTED) {
+                Map<String, Object> updates = new HashMap<>();
+                updates.put(FriendshipMapper.FIELD_STATUS, FriendshipMapper.REMOTE_STATUS_ACCEPTED);
+                updates.put(FriendshipMapper.FIELD_BLOCKED_BY, com.google.firebase.firestore.FieldValue.delete());
+                updates.put("statusBeforeBlock", com.google.firebase.firestore.FieldValue.delete());
+                updates.put(FriendshipMapper.FIELD_UPDATED_AT, System.currentTimeMillis());
+                transaction.update(docRef, updates);
+                return true;
+            }
             transaction.delete(docRef);
-            return null;
-        }).addOnSuccessListener(unused -> callback.onSuccess(null))
+            return false;
+        }).addOnSuccessListener(restored -> callback.onSuccess(Boolean.TRUE.equals(restored)))
                 .addOnFailureListener(callback::onError);
     }
 
@@ -608,6 +650,13 @@ public class FriendDataSource {
         String email = doc.getString(FriendshipMapper.FIELD_EMAIL);
         String avatarUrl = doc.getString(FriendshipMapper.FIELD_AVATAR_URL);
         String bio = doc.getString(FriendshipMapper.FIELD_BIO);
+        Object privObj = doc.get("privacy");
+        String avatarVis = privObj instanceof java.util.Map<?, ?>
+                ? PublicProfilePolicy.extractAvatarPrivacy((java.util.Map<?, ?>) privObj)
+                : PublicProfileModel.PRIVACY_EVERYONE;
+        if (PublicProfileModel.PRIVACY_NOBODY.equals(avatarVis)) {
+            avatarUrl = null;
+        }
 
         if (displayName == null || displayName.trim().isEmpty()) {
             if (username != null && !username.trim().isEmpty()) {
@@ -626,7 +675,8 @@ public class FriendDataSource {
                 email,
                 avatarUrl,
                 bio,
-                UserSearchModel.STATUS_NONE
+                UserSearchModel.STATUS_NONE,
+                avatarVis
         );
     }
 
@@ -676,9 +726,7 @@ public class FriendDataSource {
 
     @NonNull
     private UserSearchModel buildFallbackProfile(@NonNull String uid, @Nullable FirebaseUser authUser) {
-        String name = (authUser != null && authUser.getDisplayName() != null && !authUser.getDisplayName().isEmpty())
-                ? authUser.getDisplayName()
-                : (authUser != null && authUser.getEmail() != null ? authUser.getEmail() : uid);
+        String name = com.prosumerchat.app.util.CurrentUserName.get();
         String email = authUser != null ? authUser.getEmail() : null;
         String avatar = (authUser != null && authUser.getPhotoUrl() != null)
                 ? authUser.getPhotoUrl().toString()

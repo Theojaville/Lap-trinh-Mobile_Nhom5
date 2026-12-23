@@ -222,6 +222,17 @@ public class FriendRepository {
 
                 syncingLiveData.postValue(false);
                 syncErrorLiveData.postValue(null);
+
+                PublicProfileRepository profileRepo = PublicProfileRepository.getInstanceIfInitialized();
+                if (profileRepo != null && !fullSnapshot.isEmpty()) {
+                    List<String> peerUids = new ArrayList<>(fullSnapshot.size());
+                    for (FriendEntity item : fullSnapshot) {
+                        if (item.getFriendUserId() != null && !item.getFriendUserId().isEmpty()) {
+                            peerUids.add(item.getFriendUserId());
+                        }
+                    }
+                    profileRepo.refreshUsersLastSeenPrivacy(peerUids);
+                }
             }
 
             @Override
@@ -418,7 +429,45 @@ public class FriendRepository {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_EMAIL_NOT_VERIFIED));
             return;
         }
-        dataSource.searchUsersByPrefix(rawQuery, excludeUid, callback);
+        dataSource.searchUsersByPrefix(rawQuery, excludeUid, new FriendDataSource.ResultCallback<List<UserSearchModel>>() {
+            @Override
+            public void onSuccess(@Nullable List<UserSearchModel> data) {
+                if (data == null || data.isEmpty()) {
+                    callback.onSuccess(Collections.emptyList());
+                    return;
+                }
+                String myUid = getCurrentUserId();
+                List<UserSearchModel> filtered = new ArrayList<>(data.size());
+                for (UserSearchModel item : data) {
+                    boolean isFriend = false;
+                    if (myUid != null) {
+                        synchronized (cacheLock) {
+                            FriendEntity rel = memoryStore.get(FriendEntity.buildFriendshipId(myUid, item.getUid()));
+                            isFriend = rel != null && rel.isAccepted();
+                        }
+                    }
+                    String visibleAvatar = com.prosumerchat.app.data.remote.firebase.PublicProfilePolicy
+                            .resolveVisibleAvatarUrl(
+                                    item.getAvatarUrl(), item.getAvatarVisibility(), isFriend);
+                    filtered.add(new UserSearchModel(
+                            item.getUid(),
+                            item.getUsername(),
+                            item.getDisplayName(),
+                            item.getEmail(),
+                            visibleAvatar,
+                            item.getBio(),
+                            item.getFriendshipStatus(),
+                            item.getAvatarVisibility()
+                    ));
+                }
+                callback.onSuccess(filtered);
+            }
+
+            @Override
+            public void onError(@NonNull Exception error) {
+                callback.onError(error);
+            }
+        });
     }
 
     // ── Các thao tác ghi quan hệ (/friendships + Local Cache) ───────────
@@ -584,10 +633,15 @@ public class FriendRepository {
             return;
         }
 
-        dataSource.unblockUser(currentUid, blockedUserId, new FriendDataSource.ResultCallback<Void>() {
+        dataSource.unblockUser(currentUid, blockedUserId, new FriendDataSource.ResultCallback<Boolean>() {
             @Override
-            public void onSuccess(@Nullable Void data) {
-                deleteLocalFriendship(FriendEntity.buildFriendshipId(currentUid, blockedUserId));
+            public void onSuccess(@Nullable Boolean restoredAsFriend) {
+                String friendshipId = FriendEntity.buildFriendshipId(currentUid, blockedUserId);
+                if (Boolean.TRUE.equals(restoredAsFriend)) {
+                    updateLocalStatus(friendshipId, FriendEntity.STATUS_ACCEPTED, System.currentTimeMillis());
+                } else {
+                    deleteLocalFriendship(friendshipId);
+                }
                 callback.onSuccess(null);
             }
 

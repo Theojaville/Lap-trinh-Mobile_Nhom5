@@ -196,6 +196,7 @@ public class GroupDataSource {
                             updatedAt
                     );
                     chatEntity.setNoForward(isNoForward);
+                    chatEntity.setAdminOnlyTasks(Boolean.TRUE.equals(snapshot.getBoolean("adminOnlyTasks")));
 
                     List<String> memberIds = new ArrayList<>();
                     Object rawMembers = snapshot.get("memberIds");
@@ -284,25 +285,150 @@ public class GroupDataSource {
                 });
     }
 
-    public void updateGroupAvatar(
-            @NonNull String chatId,
-            @Nullable String avatarUrl,
-            @NonNull FriendDataSource.ResultCallback<Void> callback
-    ) {
+    public interface AuditPageCallback {
+        void onLoaded(@NonNull List<AuditLogEntry> entries, @Nullable DocumentSnapshot lastDoc, boolean hasMore);
+
+        void onError(@NonNull Exception error);
+    }
+
+    public static final String SUBCOLLECTION_AUDIT_LOGS = "audit_logs";
+
+    /**
+     * Thẻ 4: thêm một dòng nhật ký vào cùng batch với thao tác quản trị (cùng thành công / cùng thất bại).
+     */
+    private static void addAudit(@NonNull WriteBatch batch,
+                                 @NonNull DocumentReference chatRef,
+                                 @Nullable AuditLogEntry audit) {
+        if (audit == null) {
+            return;
+        }
+        Map<String, Object> fields = audit.toFirestoreFields();
+        fields.put("timestamp", FieldValue.serverTimestamp());
+        batch.set(chatRef.collection(SUBCOLLECTION_AUDIT_LOGS).document(), fields);
+    }
+
+    /** Thẻ 7: ghi thêm vào cùng batch (vd. chuyển thẻ việc của người bị xoá sang Cần giao lại). */
+    public interface ExtraWrites {
+        void write(@NonNull FirebaseFirestore db, @NonNull WriteBatch batch);
+    }
+
+    private void commitChatUpdate(@NonNull String chatId,
+                                  @NonNull Map<String, Object> updates,
+                                  @Nullable List<AuditLogEntry> audits,
+                                  @NonNull FriendDataSource.ResultCallback<Void> callback) {
+        commitChatUpdate(chatId, updates, audits, null, callback);
+    }
+
+    /** Cập nhật /chats/{chatId} và ghi nhật ký trong một batch. */
+    private void commitChatUpdate(@NonNull String chatId,
+                                  @NonNull Map<String, Object> updates,
+                                  @Nullable List<AuditLogEntry> audits,
+                                  @Nullable ExtraWrites extra,
+                                  @NonNull FriendDataSource.ResultCallback<Void> callback) {
         FirebaseFirestore db = getFirestore();
         if (db == null) {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
             return;
         }
+        DocumentReference chatRef = db.collection(PublicProfileDataSource.COLLECTION_CHATS).document(chatId);
+        WriteBatch batch = db.batch();
+        batch.update(chatRef, updates);
+        if (audits != null) {
+            for (AuditLogEntry audit : audits) {
+                addAudit(batch, chatRef, audit);
+            }
+        }
+        if (extra != null) {
+            extra.write(db, batch);
+        }
+        batch.commit()
+                .addOnSuccessListener(unused -> callback.onSuccess(null))
+                .addOnFailureListener(e -> {
+                    if (extra != null) {
+                        // Phần ghi thêm (thẻ việc) bị từ chối thì vẫn thực hiện thao tác chính
+                        android.util.Log.w("GroupDataSource", "extra writes rejected, retrying without them", e);
+                        commitChatUpdate(chatId, updates, audits, null, callback);
+                    } else {
+                        callback.onError(e);
+                    }
+                });
+    }
+
+    @NonNull
+    private static List<AuditLogEntry> one(@Nullable AuditLogEntry audit) {
+        List<AuditLogEntry> list = new ArrayList<>(1);
+        if (audit != null) {
+            list.add(audit);
+        }
+        return list;
+    }
+
+    /**
+     * Thẻ 4: tải một trang nhật ký, mới nhất ở trên. Rules chỉ cho OWNER / MODERATOR đọc.
+     */
+    public void loadAuditLogs(@NonNull String chatId,
+                              @Nullable DocumentSnapshot startAfter,
+                              int pageSize,
+                              @NonNull AuditPageCallback callback) {
+        FirebaseFirestore db = getFirestore();
+        if (db == null) {
+            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
+            return;
+        }
+        com.google.firebase.firestore.Query query = db.collection(PublicProfileDataSource.COLLECTION_CHATS)
+                .document(chatId)
+                .collection(SUBCOLLECTION_AUDIT_LOGS)
+                .orderBy("timestamp", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(pageSize);
+        if (startAfter != null) {
+            query = query.startAfter(startAfter);
+        }
+        query.get()
+                .addOnSuccessListener(snap -> {
+                    List<AuditLogEntry> entries = new ArrayList<>();
+                    DocumentSnapshot last = null;
+                    for (DocumentSnapshot doc : snap.getDocuments()) {
+                        last = doc;
+                        String actorId = doc.getString("actorId");
+                        String action = doc.getString("action");
+                        if (actorId == null || action == null) {
+                            continue;
+                        }
+                        com.google.firebase.Timestamp ts = doc.getTimestamp("timestamp");
+                        entries.add(new AuditLogEntry(
+                                doc.getId(),
+                                actorId,
+                                doc.getString("actorName"),
+                                action,
+                                doc.getString("targetId"),
+                                doc.getString("targetName"),
+                                doc.getString("extra"),
+                                ts != null ? ts.toDate().getTime() : 0L
+                        ));
+                    }
+                    callback.onLoaded(entries, last, snap.size() >= pageSize);
+                })
+                .addOnFailureListener(callback::onError);
+    }
+
+    public void updateGroupAvatar(
+            @NonNull String chatId,
+            @Nullable String avatarUrl,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        updateGroupAvatar(chatId, avatarUrl, null, callback);
+    }
+
+    public void updateGroupAvatar(
+            @NonNull String chatId,
+            @Nullable String avatarUrl,
+            @Nullable AuditLogEntry audit,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
         Map<String, Object> updates = new HashMap<>();
         updates.put("avatarUrl", avatarUrl);
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), callback);
     }
 
     /**
@@ -312,6 +438,7 @@ public class GroupDataSource {
             @NonNull String chatId,
             @NonNull String messageId,
             @NonNull String recalledPlaceholder,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
         FirebaseFirestore db = getFirestore();
@@ -324,11 +451,30 @@ public class GroupDataSource {
         updates.put("isRecalled", true);
         updates.put("recalledAt", FieldValue.serverTimestamp());
 
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
+        com.google.firebase.firestore.DocumentReference msgRef = db.collection(PublicProfileDataSource.COLLECTION_CHATS)
                 .document(chatId)
                 .collection("messages")
-                .document(messageId)
-                .update(updates)
+                .document(messageId);
+        db.runTransaction(transaction -> {
+            DocumentSnapshot snap = transaction.get(msgRef);
+            if (!snap.exists()) {
+                throw new IllegalStateException("Message not found");
+            }
+            transaction.update(msgRef, updates);
+            if (audit != null) {
+                String senderId = snap.getString("senderId");
+                String senderName = snap.getString("senderName");
+                AuditLogEntry withTarget = AuditLogEntry.draft(audit.getActorId(), audit.getActorName(),
+                        audit.getAction(), senderId, senderName, audit.getExtra());
+                Map<String, Object> fields = withTarget.toFirestoreFields();
+                fields.put("timestamp", FieldValue.serverTimestamp());
+                transaction.set(db.collection(PublicProfileDataSource.COLLECTION_CHATS)
+                        .document(chatId)
+                        .collection(SUBCOLLECTION_AUDIT_LOGS)
+                        .document(), fields);
+            }
+            return null;
+        })
                 .addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
     }
@@ -336,159 +482,119 @@ public class GroupDataSource {
     public void updateGroupTitle(
             @NonNull String chatId,
             @NonNull String newTitle,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
         Map<String, Object> updates = new HashMap<>();
         updates.put("title", newTitle);
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), callback);
     }
 
     public void setAnnouncementOnly(
             @NonNull String chatId,
             boolean announcementOnly,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        updateChatBooleanFlag(chatId, "isAnnouncementOnly", announcementOnly, callback);
+        updateChatBooleanFlag(chatId, "isAnnouncementOnly", announcementOnly, audit, callback);
     }
 
     public void setGroupSecureMode(
             @NonNull String chatId,
             boolean secureMode,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        updateChatBooleanFlag(chatId, "isSecureMode", secureMode, callback);
+        updateChatBooleanFlag(chatId, "isSecureMode", secureMode, audit, callback);
     }
 
     public void setGroupNoForward(
             @NonNull String chatId,
             boolean noForward,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        updateChatBooleanFlag(chatId, "isNoForward", noForward, callback);
+        updateChatBooleanFlag(chatId, "isNoForward", noForward, audit, callback);
+    }
+
+    /** Thẻ 7: OWNER bật / tắt "Chỉ quản trị viên được giao việc". */
+    public void setGroupAdminOnlyTasks(
+            @NonNull String chatId,
+            boolean enabled,
+            @Nullable AuditLogEntry audit,
+            @NonNull FriendDataSource.ResultCallback<Void> callback
+    ) {
+        updateChatBooleanFlag(chatId, "adminOnlyTasks", enabled, audit, callback);
     }
 
     private void updateChatBooleanFlag(
             @NonNull String chatId,
             @NonNull String field,
             boolean value,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
         Map<String, Object> updates = new HashMap<>();
         updates.put(field, value);
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), callback);
     }
 
     public void addMembers(
             @NonNull String chatId,
             @NonNull List<String> newMemberUids,
+            @Nullable List<AuditLogEntry> audits,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
         Map<String, Object> updates = new HashMap<>();
         updates.put("memberIds", FieldValue.arrayUnion(newMemberUids.toArray()));
         for (String uid : newMemberUids) {
             updates.put("memberRoles." + uid, ChatMemberEntity.ROLE_MEMBER);
         }
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, audits, callback);
     }
 
     public void removeMember(
             @NonNull String chatId,
             @NonNull String targetUid,
+            @Nullable AuditLogEntry audit,
+            @Nullable ExtraWrites extra,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
         Map<String, Object> updates = new HashMap<>();
         updates.put("memberIds", FieldValue.arrayRemove(targetUid));
         updates.put("memberRoles." + targetUid, FieldValue.delete());
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), extra, callback);
     }
 
     public void updateMemberRole(
             @NonNull String chatId,
             @NonNull String targetUid,
             @NonNull String newRole,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
         Map<String, Object> updates = new HashMap<>();
         updates.put("memberRoles." + targetUid, GroupRbacPolicy.normalizeRole(newRole));
         updates.put("updatedAt", System.currentTimeMillis());
-
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .update(updates)
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), callback);
     }
 
     public void transferOwnership(
             @NonNull String chatId,
             @NonNull String currentOwnerUid,
             @NonNull String newOwnerUid,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
-        FirebaseFirestore db = getFirestore();
-        if (db == null) {
-            callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
-            return;
-        }
-        WriteBatch batch = db.batch();
-        DocumentReference ref = db.collection(PublicProfileDataSource.COLLECTION_CHATS).document(chatId);
         Map<String, Object> updates = new HashMap<>();
         updates.put("memberRoles." + currentOwnerUid, ChatMemberEntity.ROLE_MODERATOR);
         updates.put("memberRoles." + newOwnerUid, ChatMemberEntity.ROLE_OWNER);
         updates.put("updatedAt", System.currentTimeMillis());
-        batch.update(ref, updates);
-        batch.commit()
-                .addOnSuccessListener(unused -> callback.onSuccess(null))
-                .addOnFailureListener(callback::onError);
+        commitChatUpdate(chatId, updates, one(audit), callback);
     }
 
     public void disbandGroup(
@@ -554,6 +660,7 @@ public class GroupDataSource {
             @NonNull String messageId,
             @NonNull String contentPreview,
             @NonNull String pinnedByUid,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
         FirebaseFirestore db = getFirestore();
@@ -589,7 +696,12 @@ public class GroupDataSource {
                     data.put("contentPreview", GroupRbacPolicy.buildPinPreview(contentPreview));
                     data.put("pinnedBy", pinnedByUid);
                     data.put("pinnedAt", now);
-                    pinRef.set(data)
+                    WriteBatch batch = db.batch();
+                    batch.set(pinRef, data);
+                    if (!alreadyPinned) {
+                        addAudit(batch, db.collection(PublicProfileDataSource.COLLECTION_CHATS).document(chatId), audit);
+                    }
+                    batch.commit()
                             .addOnSuccessListener(unused -> callback.onSuccess(null))
                             .addOnFailureListener(callback::onError);
                 })
@@ -599,6 +711,7 @@ public class GroupDataSource {
     public void unpinMessage(
             @NonNull String chatId,
             @NonNull String messageId,
+            @Nullable AuditLogEntry audit,
             @NonNull FriendDataSource.ResultCallback<Void> callback
     ) {
         FirebaseFirestore db = getFirestore();
@@ -606,11 +719,11 @@ public class GroupDataSource {
             callback.onError(new IllegalStateException(FriendDataSource.ERR_FIREBASE_UNCONFIGURED));
             return;
         }
-        db.collection(PublicProfileDataSource.COLLECTION_CHATS)
-                .document(chatId)
-                .collection("pins")
-                .document(messageId)
-                .delete()
+        DocumentReference chatRef = db.collection(PublicProfileDataSource.COLLECTION_CHATS).document(chatId);
+        WriteBatch batch = db.batch();
+        batch.delete(chatRef.collection("pins").document(messageId));
+        addAudit(batch, chatRef, audit);
+        batch.commit()
                 .addOnSuccessListener(unused -> callback.onSuccess(null))
                 .addOnFailureListener(callback::onError);
     }

@@ -115,6 +115,7 @@ public class FirebaseAuthDataSource {
         userDoc.put("email", email);
         userDoc.put("username", username);
         userDoc.put("displayName", displayName);
+        userDoc.put("displayNameLower", displayName.trim().toLowerCase(java.util.Locale.ROOT));
         userDoc.put("phoneNumber", phoneNumber);
         userDoc.put("bio", "");
         userDoc.put("birthday", "");

@@ -39,6 +39,8 @@ image-cropper               = "4.7.0"
 media3                      = "1.11.1"
 cloudinary-android          = "3.1.3"
 agora-rtc                   = "4.6.4"
+zxing-core                  = "3.5.3"
+code-scanner                = "16.1.0"
 
 junit                       = "4.13.2"
 junit-ext                   = "1.3.0"
@@ -101,6 +103,8 @@ media3-common                  = { group = "androidx.media3",             name =
 
 cloudinary-android             = { group = "com.cloudinary",              name = "cloudinary-android",            version.ref = "cloudinary-android" }
 agora-rtc-basic                = { group = "io.agora.rtc",                name = "full-rtc-basic",                version.ref = "agora-rtc" }
+zxing-core                     = { group = "com.google.zxing",            name = "core",                          version.ref = "zxing-core" }
+play-services-code-scanner     = { group = "com.google.android.gms",      name = "play-services-code-scanner",    version.ref = "code-scanner" }
 
 junit                          = { group = "junit",                       name = "junit",                         version.ref = "junit" }
 junit-ext                      = { group = "androidx.test.ext",           name = "junit",                         version.ref = "junit-ext" }

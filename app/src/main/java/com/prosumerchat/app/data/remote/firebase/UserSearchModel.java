@@ -38,6 +38,9 @@ public class UserSearchModel {
     @NonNull
     private final String friendshipStatus;
 
+    @NonNull
+    private final String avatarVisibility;
+
     public UserSearchModel(
             @NonNull String uid,
             @NonNull String displayName,
@@ -68,6 +71,19 @@ public class UserSearchModel {
             @Nullable String bio,
             @NonNull String friendshipStatus
     ) {
+        this(uid, username, displayName, email, avatarUrl, bio, friendshipStatus, PublicProfileModel.PRIVACY_EVERYONE);
+    }
+
+    public UserSearchModel(
+            @NonNull String uid,
+            @Nullable String username,
+            @NonNull String displayName,
+            @Nullable String email,
+            @Nullable String avatarUrl,
+            @Nullable String bio,
+            @NonNull String friendshipStatus,
+            @NonNull String avatarVisibility
+    ) {
         this.uid = uid;
         this.username = username;
         this.displayName = displayName;
@@ -75,6 +91,12 @@ public class UserSearchModel {
         this.avatarUrl = avatarUrl;
         this.bio = bio;
         this.friendshipStatus = friendshipStatus;
+        this.avatarVisibility = avatarVisibility;
+    }
+
+    @NonNull
+    public String getAvatarVisibility() {
+        return avatarVisibility;
     }
 
     /**

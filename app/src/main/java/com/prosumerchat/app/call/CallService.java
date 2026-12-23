@@ -63,6 +63,7 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
     public static final String REASON_CREATE_FAILED = "CREATE_FAILED";
     public static final String REASON_SERVICE_START_FAILED = "SERVICE_START_FAILED";
     public static final String REASON_CONNECT_TIMEOUT = "CONNECT_TIMEOUT";
+    public static final String REASON_LOGOUT = "LOGOUT";
 
     public interface CallHistoryRecorder {
         void recordCallResult(@NonNull CallSession session, long durationSec);
@@ -130,6 +131,8 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
     private static volatile CallSession currentSessionStatic;
     @Nullable
     private static volatile AgoraCallManager activeAgoraManagerStatic;
+    @Nullable
+    private static volatile CallService activeInstanceStatic;
     @Nullable
     private static volatile CallHistoryRecorder historyRecorder;
 
@@ -240,6 +243,20 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
 
     public static void yieldOutgoingCallForGlare(@NonNull Context context) {
         sendAction(context, ACTION_YIELD_GLARE);
+    }
+
+    /**
+     * Kết thúc cuộc gọi đang chạy khi đăng xuất (mã LOGOUT), chờ tối đa phía caller.
+     * Nếu không có cuộc gọi nào đang chạy -> gọi onDone ngay.
+     */
+    public static void endForLogout(@NonNull Runnable onDone) {
+        CallService instance = activeInstanceStatic;
+        if (instance == null) {
+            currentSessionStatic = null;
+            onDone.run();
+            return;
+        }
+        instance.finishForLogout(onDone);
     }
 
     public static boolean bindLocalVideo(@Nullable SurfaceView view) {
@@ -355,6 +372,7 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
     public void onCreate() {
         super.onCreate();
         audioRouter = new CallAudioRouter(this);
+        activeInstanceStatic = this;
         activeAgoraManagerStatic = agoraManager;
     }
 
@@ -755,6 +773,49 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
         cleanupAndStop(session, null, REASON_USER_HANGUP, 0, false);
     }
 
+    private void finishForLogout(@NonNull Runnable onDone) {
+        if (session == null || terminating) {
+            currentSessionStatic = null;
+            onDone.run();
+            return;
+        }
+        terminating = true;
+        String currentStatus = session.getStatus();
+        long dur = CallStatus.ACCEPTED.equals(currentStatus) ? elapsedSeconds : 0L;
+        CallSession snapshot = session;
+        snapshot.setStatus(CallStatus.ENDED);
+        snapshot.setDurationSec(dur);
+
+        if (CallStatus.isTerminal(currentStatus)) {
+            cleanupAndStop(snapshot, getString(R.string.call_state_ended), REASON_LOGOUT, 0, true);
+            onDone.run();
+            return;
+        }
+
+        if (CallStatus.RINGING.equals(currentStatus)) {
+            CallPushNotifier.notifyCallCancelled(snapshot.getCallId());
+        }
+        CallSignalingRepository.getInstance().updateCallStatus(
+                snapshot.getCallId(),
+                currentStatus,
+                CallStatus.ENDED,
+                myUid,
+                dur,
+                new CallSignalingRepository.ResultCallback<Void>() {
+                    @Override
+                    public void onSuccess(@Nullable Void data) {
+                        onDone.run();
+                    }
+
+                    @Override
+                    public void onError(@NonNull Exception e) {
+                        onDone.run();
+                    }
+                }
+        );
+        cleanupAndStop(snapshot, getString(R.string.call_state_ended), REASON_LOGOUT, 0, true);
+    }
+
     private void finishCallWithStatus(@NonNull String targetStatus,
                                       @Nullable String banner,
                                       @NonNull String reasonCode,
@@ -1077,6 +1138,9 @@ public class CallService extends Service implements AgoraCallManager.EventsListe
         agoraManager.leaveAndDestroy();
         if (activeAgoraManagerStatic == agoraManager) {
             activeAgoraManagerStatic = null;
+        }
+        if (activeInstanceStatic == this) {
+            activeInstanceStatic = null;
         }
         if (currentSessionStatic == session) {
             currentSessionStatic = null;

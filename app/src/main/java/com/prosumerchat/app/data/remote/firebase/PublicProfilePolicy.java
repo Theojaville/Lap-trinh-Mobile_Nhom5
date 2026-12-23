@@ -229,6 +229,19 @@ public final class PublicProfilePolicy {
     }
 
     /**
+     * Trả về avatarUrl hợp lệ nếu người xem được phép nhìn thấy theo privacy.avatarVisibility.
+     */
+    @Nullable
+    public static String resolveVisibleAvatarUrl(@Nullable String rawAvatarUrl,
+                                                 @Nullable String avatarVisibility,
+                                                 boolean isFriend) {
+        if (rawAvatarUrl == null || rawAvatarUrl.trim().isEmpty()) {
+            return null;
+        }
+        return canViewByPrivacy(avatarVisibility, isFriend) ? rawAvatarUrl.trim() : null;
+    }
+
+    /**
      * Hàm dùng chung cho FriendAdapter, ChatListAdapter, ChatDetailFragment và PublicProfileActivity
      * kiểm tra quyền xem trạng thái Online / Last seen theo quy tắc đối xứng FR-07.04:
      * - Nếu bản thân người xem đặt privacy.lastSeen = NOBODY ("Không ai cả") -> không xem được của bất kỳ ai.

@@ -85,6 +85,20 @@ public class MessageEntity {
     private String reactionsJson;
     private boolean isEdited;
     private boolean isRecalled;
+    @Nullable
+    private String albumId;
+    private int albumIndex;
+    private int albumCount;
+    private int mediaWidth;
+    private int mediaHeight;
+    /** Thẻ 5: tài liệu được OWNER / MODERATOR ghim lên đầu Kho file (đồng bộ trường Firestore docPinned). */
+    private boolean isDocPinned;
+    /** Thẻ 7: tin loại TASK / TASK_EVENT trỏ tới /chats/{chatId}/tasks/{taskId}. */
+    @Nullable
+    private String taskId;
+    /** Thẻ 7: tin TASK của một lần giao hàng loạt (nhiều người nhận). */
+    @Nullable
+    private String taskBatchId;
 
     public MessageEntity() {
         this.messageId = "";
@@ -349,5 +363,72 @@ public class MessageEntity {
 
     public void setRecalled(boolean recalled) {
         isRecalled = recalled;
+    }
+
+    @Nullable
+    public String getAlbumId() {
+        return albumId;
+    }
+
+    public void setAlbumId(@Nullable String albumId) {
+        this.albumId = albumId;
+    }
+
+    public int getAlbumIndex() {
+        return albumIndex;
+    }
+
+    public void setAlbumIndex(int albumIndex) {
+        this.albumIndex = albumIndex;
+    }
+
+    public int getAlbumCount() {
+        return albumCount;
+    }
+
+    public void setAlbumCount(int albumCount) {
+        this.albumCount = albumCount;
+    }
+
+    public int getMediaWidth() {
+        return mediaWidth;
+    }
+
+    public void setMediaWidth(int mediaWidth) {
+        this.mediaWidth = mediaWidth;
+    }
+
+    public int getMediaHeight() {
+        return mediaHeight;
+    }
+
+    public void setMediaHeight(int mediaHeight) {
+        this.mediaHeight = mediaHeight;
+    }
+
+    public boolean isDocPinned() {
+        return isDocPinned;
+    }
+
+    public void setDocPinned(boolean docPinned) {
+        isDocPinned = docPinned;
+    }
+
+    @Nullable
+    public String getTaskId() {
+        return taskId;
+    }
+
+    public void setTaskId(@Nullable String taskId) {
+        this.taskId = taskId;
+    }
+
+    @Nullable
+    public String getTaskBatchId() {
+        return taskBatchId;
+    }
+
+    public void setTaskBatchId(@Nullable String taskBatchId) {
+        this.taskBatchId = taskBatchId;
     }
 }

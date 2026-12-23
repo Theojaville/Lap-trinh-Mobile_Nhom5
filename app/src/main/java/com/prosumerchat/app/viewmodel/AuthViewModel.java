@@ -31,7 +31,7 @@ public class AuthViewModel extends AndroidViewModel {
     private final MutableLiveData<Resource<Void>>         mResendEmailResult = new MutableLiveData<>();
     private final MutableLiveData<Resource<FirebaseUser>> mLoginResult      = new MutableLiveData<>();
     private final MutableLiveData<Resource<Void>>         mForgotResult     = new MutableLiveData<>();
-    private final MutableLiveData<Resource<Void>>         mChangePassResult = new MutableLiveData<>();
+    private final MutableLiveData<Resource<Boolean>>      mChangePassResult = new MutableLiveData<>();
 
     // Rate-limit phía client: đếm số lần đăng nhập sai liên tiếp
     private int mLoginFailCount = 0;
@@ -49,7 +49,7 @@ public class AuthViewModel extends AndroidViewModel {
     @NonNull public LiveData<Resource<Void>>         getResendEmailResult() { return mResendEmailResult; }
     @NonNull public LiveData<Resource<FirebaseUser>> getLoginResult()       { return mLoginResult; }
     @NonNull public LiveData<Resource<Void>>         getForgotResult()      { return mForgotResult; }
-    @NonNull public LiveData<Resource<Void>>         getChangePassResult()  { return mChangePassResult; }
+    @NonNull public LiveData<Resource<Boolean>>      getChangePassResult()  { return mChangePassResult; }
 
     public int getLoginFailCount() { return mLoginFailCount; }
 
@@ -135,11 +135,10 @@ public class AuthViewModel extends AndroidViewModel {
     /**
      * Đổi mật khẩu.
      */
-    public void changePassword(@NonNull String email,
-                               @NonNull String oldPassword,
+    public void changePassword(@NonNull String oldPassword,
                                @NonNull String newPassword) {
-        LiveData<Resource<Void>> source =
-                mRepository.changePassword(email, oldPassword, newPassword);
+        LiveData<Resource<Boolean>> source =
+                mRepository.changePassword(oldPassword, newPassword);
         observeOnce(source, mChangePassResult);
     }
 
@@ -148,6 +147,10 @@ public class AuthViewModel extends AndroidViewModel {
      */
     public void logout(boolean clearLocalData) {
         mRepository.logout(clearLocalData);
+    }
+
+    public void logout(boolean clearLocalData, @androidx.annotation.Nullable Runnable onDone) {
+        mRepository.logout(clearLocalData, onDone);
     }
 
     // ── Helper: forward LiveData một lần ───────────────────────────────────

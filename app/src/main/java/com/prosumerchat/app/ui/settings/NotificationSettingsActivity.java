@@ -54,9 +54,10 @@ public class NotificationSettingsActivity extends AppCompatActivity {
         binding.switchCallNotificationsEnabled.setChecked(securePrefs.isCallNotificationsEnabled());
         updateSubControlsEnabled(enabled);
 
-        binding.switchCallNotificationsEnabled.setOnCheckedChangeListener((btn, isChecked) ->
-                securePrefs.setCallNotificationsEnabled(isChecked)
-        );
+        binding.switchCallNotificationsEnabled.setOnCheckedChangeListener((btn, isChecked) -> {
+            securePrefs.setCallNotificationsEnabled(isChecked);
+            refreshBackgroundCallStatus();
+        });
         binding.cardCallNotificationsEnabled.setOnClickListener(v ->
                 binding.switchCallNotificationsEnabled.toggle()
         );
@@ -92,6 +93,35 @@ public class NotificationSettingsActivity extends AppCompatActivity {
     protected void onResume() {
         super.onResume();
         refreshFullScreenIntentCard();
+        refreshBackgroundCallStatus();
+    }
+
+    private void refreshBackgroundCallStatus() {
+        if (binding == null) {
+            return;
+        }
+        String reason = null;
+        if (!securePrefs.isCallNotificationsEnabled()) {
+            reason = getString(com.prosumerchat.app.R.string.notif_call_bg_reason_disabled);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && androidx.core.content.ContextCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            reason = getString(com.prosumerchat.app.R.string.notif_call_bg_reason_permission);
+        } else if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            reason = getString(com.prosumerchat.app.R.string.notif_call_bg_reason_system);
+        } else {
+            String token = securePrefs.getFcmToken();
+            if (token == null || token.trim().isEmpty() || securePrefs.isFcmTokenPendingSync()) {
+                reason = getString(com.prosumerchat.app.R.string.notif_call_bg_reason_token);
+            }
+        }
+        if (reason == null) {
+            binding.tvCallBackgroundStatus.setText(com.prosumerchat.app.R.string.notif_call_bg_status_yes);
+        } else {
+            binding.tvCallBackgroundStatus.setText(
+                    getString(com.prosumerchat.app.R.string.notif_call_bg_status_no_format, reason));
+        }
     }
 
     private void refreshFullScreenIntentCard() {

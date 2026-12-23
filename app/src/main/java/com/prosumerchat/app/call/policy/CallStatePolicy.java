@@ -25,6 +25,28 @@ public final class CallStatePolicy {
         REJECT_OTHER_CALL
     }
 
+    public enum MultiDeviceBusyAction {
+        REPORT_BUSY,
+        IGNORE_FOR_OTHER_DEVICE,
+        UNKNOWN_WAIT_TIMEOUT
+    }
+
+    /**
+     * Quyết định xử lý khi máy hiện tại đang bận nhưng có cuộc gọi đến khác.
+     * - activeSessionCount == 1: chắc chắn chỉ có 1 thiết bị đang đăng nhập -> báo BUSY.
+     * - activeSessionCount > 1: còn thiết bị khác -> bỏ qua để máy kia vẫn đổ chuông.
+     * - <= 0 (không đọc được số phiên): không báo BUSY để tránh tắt chuông sai.
+     */
+    public static MultiDeviceBusyAction decideMultiDeviceBusyAction(int activeSessionCount) {
+        if (activeSessionCount == 1) {
+            return MultiDeviceBusyAction.REPORT_BUSY;
+        }
+        if (activeSessionCount > 1) {
+            return MultiDeviceBusyAction.IGNORE_FOR_OTHER_DEVICE;
+        }
+        return MultiDeviceBusyAction.UNKNOWN_WAIT_TIMEOUT;
+    }
+
     private CallStatePolicy() {
     }
 

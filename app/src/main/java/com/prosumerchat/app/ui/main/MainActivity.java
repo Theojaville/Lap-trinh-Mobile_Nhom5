@@ -135,8 +135,54 @@ public class MainActivity extends AppCompatActivity
         // ── SessionManager (Dev A) & Friend sync (Dev B) ──────────────────
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser != null) {
+            com.prosumerchat.app.security.SecurePreferencesManager prefs =
+                    com.prosumerchat.app.security.SecurePreferencesManager.getInstance(this);
+            // Đảm bảo dữ liệu cục bộ ghi nhận chủ sở hữu cho tài khoản đang đăng nhập khi nâng cấp app
+            String ownerUid = prefs.getLocalDataOwnerUid();
+            if (ownerUid == null || ownerUid.trim().isEmpty()) {
+                prefs.setLocalDataOwnerUid(currentUser.getUid());
+            } else if (!ownerUid.equals(currentUser.getUid())) {
+                com.prosumerchat.app.util.AppExecutors.getInstance().diskIO().execute(() -> {
+                    try {
+                        com.prosumerchat.app.data.local.room.AppDatabase.getInstance(getApplicationContext()).clearAllTables();
+                    } catch (Exception ignored) {
+                    }
+                    prefs.setLocalDataOwnerUid(currentUser.getUid());
+                });
+            }
+
             mSessionManager = SessionManager.getInstance(this);
-            mSessionManager.startListening(currentUser.getUid(), this);
+            String existingSessionId = prefs.getCurrentSessionId();
+            if (existingSessionId == null || existingSessionId.trim().isEmpty()) {
+                String newSessionId = java.util.UUID.randomUUID().toString();
+                String cachedFcm = prefs.getFcmToken();
+                new com.prosumerchat.app.data.remote.firebase.FirebaseAuthDataSource().writeSession(
+                        currentUser.getUid(),
+                        newSessionId,
+                        com.prosumerchat.app.util.DeviceInfoProvider.getDeviceId(this),
+                        com.prosumerchat.app.util.DeviceInfoProvider.getDeviceName(),
+                        com.prosumerchat.app.util.DeviceInfoProvider.getOsVersion(),
+                        cachedFcm != null ? cachedFcm : ""
+                ).addOnCompleteListener(task -> {
+                    if (!task.isSuccessful()) {
+                        // Ghi phiên lỗi (mạng/quyền): chưa theo dõi phiên lần này, lần mở app sau thử lại
+                        android.util.Log.w("MainActivity", "writeSession failed; session tracking skipped",
+                                task.getException());
+                        return;
+                    }
+                    prefs.setCurrentSessionId(newSessionId);
+                    if (!isFinishing() && !isDestroyed()) {
+                        mSessionManager.startListening(currentUser.getUid(), this);
+                        ChatMessagingService.syncCurrentToken(getApplicationContext());
+                    }
+                });
+            } else {
+                mSessionManager.startListening(currentUser.getUid(), this);
+                ChatMessagingService.syncCurrentToken(getApplicationContext());
+            }
+
+            com.prosumerchat.app.util.CurrentUserName.syncFromProfile(currentUser);
+
             // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
             FriendRepository friendRepo = FriendRepository.getInstance();
             friendRepo.startRealtimeSync(currentUser.getUid());
@@ -146,9 +192,12 @@ public class MainActivity extends AppCompatActivity
             });
             // Đồng bộ realtime danh sách hội thoại (/chats) của người dùng vào Room
             chatsSyncRegistration = ChatRepository.getInstance(this).startUserChatsSync();
-            // FCM: lưu token cho tài khoản vừa đăng nhập (onNewToken chỉ chạy khi token đổi)
-            FirebaseMessaging.getInstance().getToken()
-                    .addOnSuccessListener(token -> ChatMessagingService.saveToken(getApplicationContext(), token));
+            // Thẻ 7: thẻ việc mình liên quan (thông báo khi app chạy, lịch nhắc hạn) + kiểm tra 15 phút khi app tắt
+            com.prosumerchat.app.data.repository.TaskRepository taskRepo =
+                    com.prosumerchat.app.data.repository.TaskRepository.getInstance(this);
+            taskRepo.startMyTasksListener();
+            taskRepo.rescheduleMyRemindersAsync();
+            com.prosumerchat.app.task.TaskSyncWorker.schedule(this);
         }
 
         // Android 13+: xin quyền hiển thị thông báo (từ chối thì app vẫn chạy, chỉ không có push)
@@ -468,7 +517,9 @@ public class MainActivity extends AppCompatActivity
         super.onResume();
         if (!isAuthValid()) {
             redirectToLogin(false);
+            return;
         }
+        ChatMessagingService.retryPendingTokenSync(getApplicationContext());
     }
 
     @Override
@@ -483,6 +534,9 @@ public class MainActivity extends AppCompatActivity
         if (chatsSyncRegistration != null) {
             chatsSyncRegistration.remove();
             chatsSyncRegistration = null;
+        }
+        if (isFinishing()) {
+            com.prosumerchat.app.data.repository.TaskRepository.getInstance(this).stopMyTasksListener();
         }
         super.onDestroy();
         binding = null;

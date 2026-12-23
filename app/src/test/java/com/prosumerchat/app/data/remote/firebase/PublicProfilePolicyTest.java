@@ -176,4 +176,16 @@ public class PublicProfilePolicyTest {
         assertEquals("Peer Name", allowed.title);
         assertEquals("https://peer-avatar.jpg", allowed.avatarUrl);
     }
+
+    @Test
+    public void resolveVisibleAvatarUrl_appliesPrivacyAndHandlesBlank() {
+        assertNull(PublicProfilePolicy.resolveVisibleAvatarUrl(null, "EVERYONE", true));
+        assertNull(PublicProfilePolicy.resolveVisibleAvatarUrl("   ", "EVERYONE", true));
+        assertEquals("https://a.jpg",
+                PublicProfilePolicy.resolveVisibleAvatarUrl(" https://a.jpg ", "EVERYONE", false));
+        assertNull(PublicProfilePolicy.resolveVisibleAvatarUrl("https://a.jpg", "FRIENDS", false));
+        assertEquals("https://a.jpg",
+                PublicProfilePolicy.resolveVisibleAvatarUrl("https://a.jpg", "FRIENDS", true));
+        assertNull(PublicProfilePolicy.resolveVisibleAvatarUrl("https://a.jpg", "NOBODY", true));
+    }
 }

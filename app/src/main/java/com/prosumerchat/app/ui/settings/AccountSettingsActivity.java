@@ -53,10 +53,22 @@ public class AccountSettingsActivity extends AppCompatActivity {
     @Nullable
     private String currentAvatarUrl;
 
+    private final ActivityResultLauncher<android.content.Intent> cropAvatarLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri cropped = result.getData().getParcelableExtra(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.EXTRA_CROPPED_URI);
+                    if (cropped != null) {
+                        uploadSelectedAvatar(cropped);
+                    }
+                }
+            });
+
     private final ActivityResultLauncher<PickVisualMediaRequest> pickAvatarLauncher =
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
-                    uploadSelectedAvatar(uri);
+                    cropAvatarLauncher.launch(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.createCropIntent(this, uri));
                 }
             });
 
@@ -165,6 +177,16 @@ public class AccountSettingsActivity extends AppCompatActivity {
                         if (!TextUtils.isEmpty(avatarUrl)) {
                             currentAvatarUrl = avatarUrl;
                             renderAvatar(avatarUrl);
+                        } else if (user.getPhotoUrl() != null) {
+                            String authAvatar = user.getPhotoUrl().toString();
+                            currentAvatarUrl = authAvatar;
+                            renderAvatar(authAvatar);
+                            java.util.Map<String, Object> syncMap = new HashMap<>();
+                            syncMap.put("avatarUrl", authAvatar);
+                            FirebaseFirestore.getInstance()
+                                    .collection(FirebaseAuthDataSource.COL_USERS)
+                                    .document(user.getUid())
+                                    .set(syncMap, SetOptions.merge());
                         }
                     }
                 })
@@ -195,7 +217,9 @@ public class AccountSettingsActivity extends AppCompatActivity {
                     @Override
                     public void onSuccess(@NonNull String secureUrl, @NonNull String publicId) {
                         runOnUiThread(() -> {
-                            if (binding == null) {
+                            if (isDestroyed()) {
+                                // Đã rời màn trong lúc tải lên: vẫn lưu ảnh mới, không đụng giao diện
+                                saveAvatarOnly(user, secureUrl);
                                 return;
                             }
                             currentAvatarUrl = secureUrl;
@@ -250,6 +274,7 @@ public class AccountSettingsActivity extends AppCompatActivity {
 
         Map<String, Object> updates = new HashMap<>();
         updates.put("displayName", displayName);
+        updates.put("displayNameLower", displayName.toLowerCase(java.util.Locale.ROOT));
         updates.put("phoneNumber", phone);
         updates.put("bio", bio);
         if (currentAvatarUrl != null) {
@@ -309,8 +334,19 @@ public class AccountSettingsActivity extends AppCompatActivity {
         });
     }
 
+    private static void saveAvatarOnly(@NonNull FirebaseUser user, @NonNull String avatarUrl) {
+        java.util.Map<String, Object> updates = new HashMap<>();
+        updates.put("avatarUrl", avatarUrl);
+        updates.put("updatedAt", FieldValue.serverTimestamp());
+        FirebaseFirestore.getInstance()
+                .collection(FirebaseAuthDataSource.COL_USERS)
+                .document(user.getUid())
+                .set(updates, SetOptions.merge());
+        user.updateProfile(new UserProfileChangeRequest.Builder().setPhotoUri(Uri.parse(avatarUrl)).build());
+    }
+
     private void renderAvatar(@Nullable String avatarUrl) {
-        if (binding == null) {
+        if (binding == null || isDestroyed()) { // Glide ném lỗi nếu màn đã đóng
             return;
         }
         if (!TextUtils.isEmpty(avatarUrl)) {

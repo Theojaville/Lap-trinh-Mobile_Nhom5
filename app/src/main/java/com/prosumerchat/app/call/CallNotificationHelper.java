@@ -48,7 +48,7 @@ public final class CallNotificationHelper {
         if (nm.getNotificationChannel(CHANNEL_INCOMING_CALLS) == null) {
             NotificationChannel incoming = new NotificationChannel(
                     CHANNEL_INCOMING_CALLS,
-                    context.getString(R.string.notification_channel_incoming_calls),
+                    com.prosumerchat.app.util.AppLocale.getString(context, R.string.notification_channel_incoming_calls),
                     NotificationManager.IMPORTANCE_HIGH
             );
             Uri ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
@@ -61,16 +61,26 @@ public final class CallNotificationHelper {
             incoming.setVibrationPattern(new long[]{0L, 600L, 400L, 600L});
             incoming.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(incoming);
+        } else {
+            NotificationChannel existing = nm.getNotificationChannel(CHANNEL_INCOMING_CALLS);
+            existing.setName(com.prosumerchat.app.util.AppLocale.getString(
+                    context, R.string.notification_channel_incoming_calls));
+            nm.createNotificationChannel(existing);
         }
 
         if (nm.getNotificationChannel(CHANNEL_ACTIVE_CALLS) == null) {
             NotificationChannel active = new NotificationChannel(
                     CHANNEL_ACTIVE_CALLS,
-                    context.getString(R.string.notification_channel_active_calls),
+                    com.prosumerchat.app.util.AppLocale.getString(context, R.string.notification_channel_active_calls),
                     NotificationManager.IMPORTANCE_LOW
             );
             active.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
             nm.createNotificationChannel(active);
+        } else {
+            NotificationChannel existing = nm.getNotificationChannel(CHANNEL_ACTIVE_CALLS);
+            existing.setName(com.prosumerchat.app.util.AppLocale.getString(
+                    context, R.string.notification_channel_active_calls));
+            nm.createNotificationChannel(existing);
         }
     }
 

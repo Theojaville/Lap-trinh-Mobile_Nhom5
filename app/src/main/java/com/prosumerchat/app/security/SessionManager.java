@@ -148,27 +148,47 @@ public class SessionManager {
         SessionRevokedCallback cb = mCallback;
         stopListening();
         com.prosumerchat.app.call.IncomingCallListener.getInstance().stop();
+        com.prosumerchat.app.call.IncomingCallHandler.dismissAllIncomingCalls(mAppContext);
 
-        com.prosumerchat.app.data.repository.PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
-            // signOut trên Main Thread (FirebaseAuth.signOut() là an toàn)
-            FirebaseAuth.getInstance().signOut();
-
-            // Xóa sessionId local
-            boolean clearData = mPrefs.getClearDataOnLogout();
-            mPrefs.clearSession();
-            AppLockManager.getInstance().clearSessionLocks();
-
-            if (clearData) {
-                mExecutors.diskIO().execute(() ->
-                        AppDatabase.getInstance(mAppContext).clearAllTables());
+        android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        java.util.concurrent.atomic.AtomicBoolean proceeded = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Runnable continueRevoke = () -> {
+            if (!proceeded.compareAndSet(false, true)) {
+                return;
             }
+            com.prosumerchat.app.data.repository.PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
+                FirebaseAuth.getInstance().signOut();
 
-            // Gọi callback trên Main Thread
-            mExecutors.mainThread().execute(() -> {
-                if (cb != null) {
-                    cb.onSessionRevoked();
+                boolean clearData = mPrefs.isClearDataOnLogout();
+                mPrefs.clearSession();
+                mPrefs.clearSessionState();
+                AppLockManager.getInstance().clearSessionLocks();
+
+                if (clearData) {
+                    mExecutors.diskIO().execute(() -> {
+                        try {
+                            AppDatabase.getInstance(mAppContext).clearAllTables();
+                        } catch (Exception ignored) {
+                        }
+                        mExecutors.mainThread().execute(() -> {
+                            if (cb != null) {
+                                cb.onSessionRevoked();
+                            }
+                        });
+                    });
+                } else {
+                    mExecutors.mainThread().execute(() -> {
+                        if (cb != null) {
+                            cb.onSessionRevoked();
+                        }
+                    });
                 }
             });
+        };
+        mainHandler.postDelayed(continueRevoke, 2_500L);
+        com.prosumerchat.app.call.CallService.endForLogout(() -> {
+            mainHandler.removeCallbacks(continueRevoke);
+            mainHandler.post(continueRevoke);
         });
     }
 

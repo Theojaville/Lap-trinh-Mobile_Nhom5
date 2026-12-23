@@ -182,8 +182,14 @@ public final class MediaCacheManager {
         }
 
         File tempDownload = new File(getLruCacheDir(), "dl_" + cacheKey + "_" + fileName);
-        downloadFromUrl(cloudinaryUrl, tempDownload);
-        return storeInCache(cacheKey, mediaId, chatId, mediaType, tempDownload, fileName, isWorkTabChat);
+        try {
+            downloadFromUrl(cloudinaryUrl, tempDownload);
+            return storeInCache(cacheKey, mediaId, chatId, mediaType, tempDownload, fileName, isWorkTabChat);
+        } finally {
+            // Tệp tạm không nằm trong hạn mức LRU nên phải xoá, kể cả khi tải dở
+            //noinspection ResultOfMethodCallIgnored
+            tempDownload.delete();
+        }
     }
 
     /**

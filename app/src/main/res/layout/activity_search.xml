@@ -19,7 +19,18 @@
         app:navigationIconTint="@null"
         app:title="@string/search_title"
         app:titleTextAppearance="@style/TextAppearance.Otter.HeadlineLg"
-        app:titleTextColor="@color/otter_brand_title" />
+        app:titleTextColor="@color/otter_brand_title">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_scan_qr"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="8dp"
+            android:text="@string/qr_scan_button"
+            android:textColor="@color/otter_accent_blue" />
+    </com.google.android.material.appbar.MaterialToolbar>
 
     <!-- Ô nhập tìm kiếm dạng pill phẳng OTTER -->
     <com.google.android.material.textfield.TextInputLayout

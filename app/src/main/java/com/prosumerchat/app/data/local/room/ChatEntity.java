@@ -32,11 +32,12 @@ public class ChatEntity {
     private boolean isPinned;
     private boolean isMuted;
     private long mutedUntil;
-    private String muteSchedule;
     private boolean isArchived;
     private boolean isWorkTab;
     private boolean isSecureMode;
     private boolean isNoForward;
+    /** Thẻ 7: OWNER bật "Chỉ quản trị viên được giao việc". */
+    private boolean adminOnlyTasks;
     private boolean isAnnouncementOnly;
     private long updatedAt;
 
@@ -198,6 +199,14 @@ public class ChatEntity {
 
     public void setNoForward(boolean noForward) {
         isNoForward = noForward;
+    }
+
+    public boolean isAdminOnlyTasks() {
+        return adminOnlyTasks;
+    }
+
+    public void setAdminOnlyTasks(boolean adminOnlyTasks) {
+        this.adminOnlyTasks = adminOnlyTasks;
     }
 
     public boolean isAnnouncementOnly() {

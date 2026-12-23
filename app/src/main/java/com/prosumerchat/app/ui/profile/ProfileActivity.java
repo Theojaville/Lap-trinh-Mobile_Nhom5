@@ -90,10 +90,22 @@ public class ProfileActivity extends AppCompatActivity {
     @Nullable
     private String currentAvatarUrl;
 
+    private final ActivityResultLauncher<Intent> cropAvatarLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
+                    Uri cropped = result.getData().getParcelableExtra(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.EXTRA_CROPPED_URI);
+                    if (cropped != null) {
+                        uploadNewAvatar(cropped);
+                    }
+                }
+            });
+
     private final ActivityResultLauncher<PickVisualMediaRequest> pickAvatarLauncher =
             registerForActivityResult(new ActivityResultContracts.PickVisualMedia(), uri -> {
                 if (uri != null) {
-                    uploadNewAvatar(uri);
+                    cropAvatarLauncher.launch(
+                            com.prosumerchat.app.ui.avatar.AvatarCropActivity.createCropIntent(this, uri));
                 }
             });
 
@@ -197,6 +209,14 @@ public class ProfileActivity extends AppCompatActivity {
                     String username = doc.getString("username");
                     String bio = doc.getString("bio");
                     String avatarUrl = doc.getString("avatarUrl");
+                    if (TextUtils.isEmpty(avatarUrl) && !TextUtils.isEmpty(fallbackAvatar)) {
+                        java.util.Map<String, Object> syncMap = new java.util.HashMap<>();
+                        syncMap.put("avatarUrl", fallbackAvatar);
+                        FirebaseFirestore.getInstance()
+                                .collection(FirebaseAuthDataSource.COL_USERS)
+                                .document(user.getUid())
+                                .set(syncMap, com.google.firebase.firestore.SetOptions.merge());
+                    }
 
                     bindProfileUi(
                             !TextUtils.isEmpty(name) ? name : fallbackName,
@@ -252,6 +272,9 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void renderAvatar(@NonNull String displayName, @Nullable String avatarUrl) {
+        if (isDestroyed()) { // Glide ném lỗi nếu màn đã đóng
+            return;
+        }
         if (binding == null) {
             return;
         }
@@ -445,26 +468,23 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void showQuickQrDialog() {
-        String uid = currentUid != null ? currentUid : "";
-        String handle = !TextUtils.isEmpty(currentUsername)
-                ? (currentUsername.startsWith("@") ? currentUsername : "@" + currentUsername)
-                : currentDisplayName;
-        String message = handle + "\nUID: " + uid;
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.profile_qr_dialog_title)
-                .setMessage(message)
-                .setPositiveButton(R.string.profile_menu_copy_uid, (d, w) -> copyUidToClipboard())
-                .setNeutralButton(R.string.profile_menu_share, (d, w) -> shareProfile())
-                .setNegativeButton(R.string.common_cancel, null)
-                .show();
+        if (TextUtils.isEmpty(currentUid)) {
+            return;
+        }
+        startActivity(MyQrActivity.createIntent(
+                this,
+                currentUid,
+                currentDisplayName,
+                currentUsername,
+                currentAvatarUrl
+        ));
     }
 
     private void showMoreOptionsMenu(@NonNull View anchor) {
         PopupMenu popup = new PopupMenu(this, anchor);
         popup.getMenu().add(0, 1, 0, R.string.group_create_title);
         popup.getMenu().add(0, 2, 1, R.string.profile_menu_share);
-        popup.getMenu().add(0, 3, 2, R.string.profile_menu_copy_uid);
+        popup.getMenu().add(0, 3, 2, R.string.qr_my_code_title);
         popup.getMenu().add(0, 4, 3, R.string.profile_menu_block_list);
         popup.setOnMenuItemClickListener(item -> {
             int id = item.getItemId();
@@ -477,7 +497,7 @@ public class ProfileActivity extends AppCompatActivity {
                 return true;
             }
             if (id == 3) {
-                copyUidToClipboard();
+                showQuickQrDialog();
                 return true;
             }
             if (id == 4) {
@@ -492,29 +512,27 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void shareProfile() {
-        String uid = currentUid != null ? currentUid : "";
-        String shareBody = getString(R.string.profile_share_text_format, currentDisplayName, uid);
+        String handle = !TextUtils.isEmpty(currentUsername)
+                ? (currentUsername.startsWith("@") ? currentUsername : "@" + currentUsername)
+                : currentDisplayName;
+        String shareBody = getString(R.string.profile_share_text_format, currentDisplayName, handle);
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
         intent.putExtra(Intent.EXTRA_TEXT, shareBody);
         startActivity(Intent.createChooser(intent, getString(R.string.profile_menu_share)));
     }
 
-    private void copyUidToClipboard() {
-        if (TextUtils.isEmpty(currentUid) || binding == null) {
-            return;
-        }
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(ClipData.newPlainText("ProsumerChat UID", currentUid));
-            Snackbar.make(binding.getRoot(), R.string.profile_uid_copied, Snackbar.LENGTH_SHORT).show();
-        }
-    }
-
     private void confirmAndLogout() {
+        boolean clearData = securePrefs.isClearDataOnLogout();
+        String message = getString(clearData
+                ? R.string.settings_logout_confirm_message
+                : R.string.settings_logout_confirm_keep_message);
+        if (com.prosumerchat.app.call.CallService.getCurrentSession() != null) {
+            message = message + getString(R.string.settings_logout_confirm_call_suffix);
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.settings_logout_confirm_title)
-                .setMessage(R.string.settings_logout_confirm_message)
+                .setMessage(message)
                 .setNegativeButton(R.string.common_cancel, null)
                 .setPositiveButton(R.string.settings_logout, (dialog, which) -> performLogout())
                 .show();
@@ -525,38 +543,12 @@ public class ProfileActivity extends AppCompatActivity {
             return;
         }
         loggingOut = true;
-        SessionManager.getInstance(this).stopListening();
-        TypingIndicatorManager.getInstance().clearAllActiveTyping();
-
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        String sessionId = securePrefs.getCurrentSessionId();
-        if (user != null && sessionId != null && !sessionId.isEmpty()) {
-            FirebaseFirestore.getInstance()
-                    .collection(FirebaseAuthDataSource.COL_USERS)
-                    .document(user.getUid())
-                    .collection(FirebaseAuthDataSource.COL_SESSIONS)
-                    .document(sessionId)
-                    .delete();
-        }
-
-        PresenceRepository.getInstance().goOfflineBeforeSignOut(() -> {
-            FirebaseAuth.getInstance().signOut();
-            securePrefs.clearSession();
-            securePrefs.clearSessionState();
-            com.prosumerchat.app.security.AppLockManager.getInstance().clearSessionLocks();
-
-            AppExecutors.getInstance().diskIO().execute(() -> {
-                try {
-                    AppDatabase.getInstance(getApplicationContext()).clearAllTables();
-                } catch (Exception ignored) {
-                }
-                AppExecutors.getInstance().mainThread().execute(() -> {
-                    Intent intent = new Intent(this, LoginActivity.class);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                    startActivity(intent);
-                    finish();
-                });
-            });
+        boolean clearData = securePrefs.isClearDataOnLogout();
+        new com.prosumerchat.app.data.repository.AuthRepository(this).logout(clearData, () -> {
+            Intent intent = new Intent(this, LoginActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(intent);
+            finish();
         });
     }
 }

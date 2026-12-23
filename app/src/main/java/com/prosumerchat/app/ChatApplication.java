@@ -40,6 +40,7 @@ public class ChatApplication extends Application {
         // 1. Khởi tạo Firebase App + Cloudinary & OutboxNetworkMonitor
         FirebaseApp.initializeApp(this);
         ChatMessagingService.createChannel(this);
+        com.prosumerchat.app.task.TaskNotifier.createChannel(this);
         CloudinaryUploadService.ensureInitialized(this);
         OutboxNetworkMonitor.register(this);
 

@@ -62,6 +62,11 @@ public class PublicProfileRepository {
     @Nullable
     private ListenerRegistration currentUserPrivacyRegistration;
 
+    @Nullable
+    public static PublicProfileRepository getInstanceIfInitialized() {
+        return INSTANCE;
+    }
+
     public static PublicProfileRepository getInstance(@NonNull Context context) {
         if (INSTANCE == null) {
             synchronized (PublicProfileRepository.class) {

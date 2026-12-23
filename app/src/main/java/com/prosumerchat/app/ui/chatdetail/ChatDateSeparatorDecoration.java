@@ -64,7 +64,7 @@ public class ChatDateSeparatorDecoration extends RecyclerView.ItemDecoration {
                        @NonNull RecyclerView.State state) {
         float centerX = parent.getWidth() / 2f;
         TimeZone tz = TimeZone.getDefault();
-        Locale locale = Locale.getDefault();
+        Locale locale = com.prosumerchat.app.util.AppLocale.getLocale(parent.getContext());
         long now = System.currentTimeMillis();
 
         for (int i = 0; i < parent.getChildCount(); i++) {

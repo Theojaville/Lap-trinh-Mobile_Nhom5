@@ -78,6 +78,7 @@ public final class ImageCompressor {
      * Chọn CompressFormat tương thích từ API 25 đến API 37 (SRS FR-05.01 mục 2).
      */
     @NonNull
+    @android.annotation.SuppressLint("NewApi") // đã kiểm tra qua tham số sdkInt
     @SuppressWarnings("deprecation")
     public static Bitmap.CompressFormat selectWebpFormat(int sdkInt) {
         return sdkInt >= Build.VERSION_CODES.R

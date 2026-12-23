@@ -117,4 +117,18 @@ public class CallStatePolicyTest {
         assertTrue(CallStatePolicy.isAnyDisconnectFlagActive(true, false));
         assertTrue(CallStatePolicy.isAnyDisconnectFlagActive(false, true));
     }
+
+    @Test
+    public void decideMultiDeviceBusyAction_handlesOneManyAndUnknownSessions() {
+        assertEquals(CallStatePolicy.MultiDeviceBusyAction.REPORT_BUSY,
+                CallStatePolicy.decideMultiDeviceBusyAction(1));
+        assertEquals(CallStatePolicy.MultiDeviceBusyAction.IGNORE_FOR_OTHER_DEVICE,
+                CallStatePolicy.decideMultiDeviceBusyAction(2));
+        assertEquals(CallStatePolicy.MultiDeviceBusyAction.IGNORE_FOR_OTHER_DEVICE,
+                CallStatePolicy.decideMultiDeviceBusyAction(5));
+        assertEquals(CallStatePolicy.MultiDeviceBusyAction.UNKNOWN_WAIT_TIMEOUT,
+                CallStatePolicy.decideMultiDeviceBusyAction(0));
+        assertEquals(CallStatePolicy.MultiDeviceBusyAction.UNKNOWN_WAIT_TIMEOUT,
+                CallStatePolicy.decideMultiDeviceBusyAction(-1));
+    }
 }

@@ -13,7 +13,11 @@ import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 
+import com.prosumerchat.app.data.local.room.MessageEntity;
+
 import java.io.File;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Trình phát Voice Note dùng AndroidX Media3 (ExoPlayer) 100% Java API theo SRS FR-05.03:
@@ -41,13 +45,20 @@ public final class VoicePlayerManager {
     private ExoPlayer exoPlayer;
     private String activeMessageId;
     private float currentSpeed = 1.0f;
-    private PlaybackListener listener;
+    /** Nhiều màn cùng nghe được; mỗi màn chỉ gỡ đăng ký của chính nó. */
+    private final List<PlaybackListener> listeners = new CopyOnWriteArrayList<>();
+    private VoiceFileLoader fileLoader;
+    /** Đang chờ tệp tải về; {@code loadToken} đổi thì kết quả tải cũ bị bỏ qua. */
+    private boolean awaitingFile;
+    private int loadToken;
+    /** Tỉ lệ cần tua khi trình phát sẵn sàng (tin mới được bấm vào sóng âm); âm = không có. */
+    private float pendingSeekFraction = -1f;
 
     private final Runnable progressTicker = new Runnable() {
         @Override
         public void run() {
             if (exoPlayer != null && exoPlayer.isPlaying()) {
-                notifyListener();
+                notifyListeners();
                 mainHandler.postDelayed(this, 100L);
             }
         }
@@ -69,39 +80,156 @@ public final class VoicePlayerManager {
         return instance;
     }
 
-    public void setListener(@Nullable PlaybackListener listener) {
-        this.listener = listener;
-        notifyListener();
+    public void addListener(@NonNull PlaybackListener listener) {
+        if (!listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+        notifyListener(listener);
     }
 
-    public void togglePlayPause(@NonNull String messageId, @NonNull String sourcePathOrUrl) {
-        ensurePlayer();
-        if (messageId.equals(activeMessageId)) {
-            if (exoPlayer.isPlaying()) {
-                exoPlayer.pause();
-                mainHandler.removeCallbacks(progressTicker);
-            } else {
-                if (exoPlayer.getPlaybackState() == Player.STATE_ENDED) {
-                    exoPlayer.seekTo(0);
-                }
-                exoPlayer.play();
-                mainHandler.post(progressTicker);
-            }
-            notifyListener();
+    /** Gỡ đăng ký của một màn; không còn màn nào nghe thì dừng phát. */
+    public void removeListener(@NonNull PlaybackListener listener) {
+        if (listeners.remove(listener) && listeners.isEmpty()) {
+            stopAndRelease();
+        }
+    }
+
+    /** Tải sẵn tin thoại về máy để bấm là phát ngay. */
+    public void prefetch(@NonNull MessageEntity message) {
+        fileLoader().prefetch(message);
+    }
+
+    /** Phát / tạm dừng một tin; tệp chưa có trên máy thì tải trước rồi tự phát. */
+    public void playOrPause(@NonNull String messageId) {
+        if (!messageId.equals(activeMessageId)) {
+            loadAndPlay(messageId, -1f);
+        } else if (!awaitingFile) {
+            pendingSeekFraction = -1f;
+            pauseOrResume();
+        }
+    }
+
+    /**
+     * Chạm / kéo trên sóng âm: tin đang mở thì tua và phát tiếp; tin khác thì bắt đầu phát từ mốc đó.
+     */
+    public void seekOrPlayFrom(@NonNull String messageId, float fraction) {
+        float f = Math.max(0f, Math.min(1f, fraction));
+        if (exoPlayer == null || !messageId.equals(activeMessageId)) {
+            loadAndPlay(messageId, f);
             return;
         }
+        if (awaitingFile) {
+            pendingSeekFraction = f;
+            return;
+        }
+        long duration = exoPlayer.getDuration();
+        if (duration > 0L) {
+            exoPlayer.seekTo(WaveformCodec.seekTargetMs(f, duration));
+        } else {
+            pendingSeekFraction = f;
+        }
+        if (!exoPlayer.isPlaying()) {
+            exoPlayer.play();
+            startTicker();
+        }
+        notifyListeners();
+    }
 
+    /** Phát từ đường dẫn / URL có sẵn (màn demo). */
+    public void togglePlayPause(@NonNull String messageId, @NonNull String sourcePathOrUrl) {
+        pendingSeekFraction = -1f;
+        ensurePlayer();
+        if (messageId.equals(activeMessageId) && !awaitingFile) {
+            pauseOrResume();
+            return;
+        }
+        loadToken++;
+        awaitingFile = false;
         activeMessageId = messageId;
-        Uri uri = sourcePathOrUrl.startsWith("http")
+        startPlayback(sourcePathOrUrl.startsWith("http")
                 ? Uri.parse(sourcePathOrUrl)
-                : Uri.fromFile(new File(sourcePathOrUrl));
+                : Uri.fromFile(new File(sourcePathOrUrl)));
+    }
+
+    private void pauseOrResume() {
+        ensurePlayer();
+        if (exoPlayer.isPlaying()) {
+            exoPlayer.pause();
+            stopTicker();
+        } else {
+            if (exoPlayer.getPlaybackState() == Player.STATE_ENDED) {
+                exoPlayer.seekTo(0);
+            }
+            exoPlayer.play();
+            startTicker();
+        }
+        notifyListeners();
+    }
+
+    private void loadAndPlay(@NonNull String messageId, float seekFraction) {
+        ensurePlayer();
+        stopTicker();
+        exoPlayer.stop();
+        exoPlayer.clearMediaItems();
+        activeMessageId = messageId;
+        pendingSeekFraction = seekFraction;
+        awaitingFile = true;
+        int token = ++loadToken;
+        notifyListeners();
+        fileLoader().load(messageId, new VoiceFileLoader.Callback() {
+            @Override
+            public void onReady(@NonNull File file) {
+                if (token != loadToken) {
+                    return;
+                }
+                awaitingFile = false;
+                startPlayback(Uri.fromFile(file));
+            }
+
+            @Override
+            public void onError(@NonNull String message) {
+                if (token == loadToken) {
+                    fail(message);
+                }
+            }
+        });
+    }
+
+    private void startPlayback(@NonNull Uri uri) {
         exoPlayer.setMediaItem(MediaItem.fromUri(uri));
         exoPlayer.setPlaybackParameters(new PlaybackParameters(currentSpeed));
         exoPlayer.prepare();
         exoPlayer.play();
+        startTicker();
+        notifyListeners();
+    }
+
+    private void fail(@NonNull String message) {
+        stopTicker();
+        awaitingFile = false;
+        activeMessageId = null;
+        pendingSeekFraction = -1f;
+        notifyListeners();
+        for (PlaybackListener l : listeners) {
+            l.onPlayerError(message);
+        }
+    }
+
+    private void startTicker() {
         mainHandler.removeCallbacks(progressTicker);
         mainHandler.post(progressTicker);
-        notifyListener();
+    }
+
+    private void stopTicker() {
+        mainHandler.removeCallbacks(progressTicker);
+    }
+
+    @NonNull
+    private VoiceFileLoader fileLoader() {
+        if (fileLoader == null) {
+            fileLoader = new VoiceFileLoader(appContext);
+        }
+        return fileLoader;
     }
 
     public float cycleSpeed() {
@@ -116,7 +244,7 @@ public final class VoicePlayerManager {
         if (exoPlayer != null) {
             exoPlayer.setPlaybackParameters(new PlaybackParameters(currentSpeed));
         }
-        notifyListener();
+        notifyListeners();
         return currentSpeed;
     }
 
@@ -128,7 +256,7 @@ public final class VoicePlayerManager {
         if (duration > 0) {
             long target = (long) (duration * Math.max(0f, Math.min(1f, fraction)));
             exoPlayer.seekTo(target);
-            notifyListener();
+            notifyListeners();
         }
     }
 
@@ -139,6 +267,11 @@ public final class VoicePlayerManager {
 
     public float getCurrentSpeed() {
         return currentSpeed;
+    }
+
+    /** Tin đang mở còn chờ tệp tải về. */
+    public boolean isLoading() {
+        return awaitingFile;
     }
 
     public boolean isPlayingMessage(@NonNull String messageId) {
@@ -154,14 +287,17 @@ public final class VoicePlayerManager {
     }
 
     public void stopAndRelease() {
-        mainHandler.removeCallbacks(progressTicker);
+        stopTicker();
+        loadToken++;
+        awaitingFile = false;
+        pendingSeekFraction = -1f;
         if (exoPlayer != null) {
             exoPlayer.stop();
             exoPlayer.release();
             exoPlayer = null;
         }
         activeMessageId = null;
-        notifyListener();
+        notifyListeners();
     }
 
     private void ensurePlayer() {
@@ -170,46 +306,52 @@ public final class VoicePlayerManager {
             exoPlayer.addListener(new Player.Listener() {
                 @Override
                 public void onPlaybackStateChanged(int playbackState) {
+                    if (playbackState == Player.STATE_READY && pendingSeekFraction >= 0f) {
+                        long duration = exoPlayer.getDuration();
+                        if (duration > 0L) {
+                            exoPlayer.seekTo(WaveformCodec.seekTargetMs(pendingSeekFraction, duration));
+                        }
+                        pendingSeekFraction = -1f;
+                    }
                     if (playbackState == Player.STATE_ENDED) {
-                        mainHandler.removeCallbacks(progressTicker);
+                        stopTicker();
                         exoPlayer.pause();
                         exoPlayer.seekTo(0);
                     }
-                    notifyListener();
+                    notifyListeners();
                 }
 
                 @Override
                 public void onIsPlayingChanged(boolean isPlaying) {
                     if (isPlaying) {
-                        mainHandler.post(progressTicker);
+                        startTicker();
                     } else {
-                        mainHandler.removeCallbacks(progressTicker);
+                        stopTicker();
                     }
-                    notifyListener();
+                    notifyListeners();
                 }
 
                 @Override
                 public void onPlayerError(@NonNull PlaybackException error) {
-                    mainHandler.removeCallbacks(progressTicker);
-                    activeMessageId = null;
-                    notifyListener();
-                    if (listener != null) {
-                        listener.onPlayerError(error.getMessage() != null ? error.getMessage() : "Playback error");
-                    }
+                    fail(error.getMessage() != null ? error.getMessage() : "Playback error");
                 }
             });
         }
     }
 
-    private void notifyListener() {
-        if (listener != null) {
-            listener.onPlaybackStateChanged(
-                    activeMessageId,
-                    exoPlayer != null && exoPlayer.isPlaying(),
-                    getCurrentPositionMs(),
-                    getDurationMs(),
-                    currentSpeed
-            );
+    private void notifyListeners() {
+        for (PlaybackListener l : listeners) {
+            notifyListener(l);
         }
+    }
+
+    private void notifyListener(@NonNull PlaybackListener listener) {
+        listener.onPlaybackStateChanged(
+                activeMessageId,
+                exoPlayer != null && exoPlayer.isPlaying(),
+                getCurrentPositionMs(),
+                getDurationMs(),
+                currentSpeed
+        );
     }
 }

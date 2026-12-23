@@ -45,7 +45,7 @@ public class ChatMessagingService extends FirebaseMessagingService {
         }
         NotificationChannel channel = new NotificationChannel(
                 CHANNEL_MESSAGES,
-                context.getString(R.string.notification_channel_messages),
+                com.prosumerchat.app.util.AppLocale.getString(context, R.string.notification_channel_messages),
                 NotificationManager.IMPORTANCE_HIGH);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
@@ -65,18 +65,53 @@ public class ChatMessagingService extends FirebaseMessagingService {
 
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
         if (user == null) {
+            prefs.setFcmTokenPendingSync(true);
             return;
         }
         FirebaseFirestore db = FirebaseFirestore.getInstance();
         String sessionId = prefs.getCurrentSessionId();
         if (sessionId != null && !sessionId.isEmpty()) {
+            prefs.setFcmTokenPendingSync(true);
             db.collection("users").document(user.getUid())
                     .collection("sessions").document(sessionId)
-                    .update("fcmToken", cleanToken);
+                    .update("fcmToken", cleanToken)
+                    .addOnSuccessListener(unused -> prefs.setFcmTokenPendingSync(false))
+                    .addOnFailureListener(e -> prefs.setFcmTokenPendingSync(true));
+        } else {
+            prefs.setFcmTokenPendingSync(true);
         }
         // Dọn trường legacy /users/{uid}.fcmToken nếu còn tồn tại
         db.collection("users").document(user.getUid())
                 .update("fcmToken", FieldValue.delete());
+    }
+
+    public static void syncCurrentToken(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                    .addOnSuccessListener(token -> saveToken(appCtx, token))
+                    .addOnFailureListener(e -> SecurePreferencesManager.getInstance(appCtx).setFcmTokenPendingSync(true));
+        } catch (Exception e) {
+            SecurePreferencesManager.getInstance(appCtx).setFcmTokenPendingSync(true);
+        }
+    }
+
+    public static void retryPendingTokenSync(@NonNull Context context) {
+        Context appCtx = context.getApplicationContext();
+        SecurePreferencesManager prefs = SecurePreferencesManager.getInstance(appCtx);
+        if (!prefs.isFcmTokenPendingSync()) {
+            return;
+        }
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            return;
+        }
+        String cachedToken = prefs.getFcmToken();
+        if (cachedToken != null && !cachedToken.isEmpty()) {
+            saveToken(appCtx, cachedToken);
+        } else {
+            syncCurrentToken(appCtx);
+        }
     }
 
     @Override
@@ -116,6 +151,10 @@ public class ChatMessagingService extends FirebaseMessagingService {
             }
             return;
         }
+        if (MessageNotificationPolicy.PUSH_TYPE_NEW_MESSAGE.equals(pushType)) {
+            handleNewMessagePush(data);
+            return;
+        }
 
         if (!SecurePreferencesManager.getInstance(this).isNotificationsEnabled()
                 || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -128,18 +167,21 @@ public class ChatMessagingService extends FirebaseMessagingService {
         String title = data.containsKey("title") ? data.get("title") : (n != null ? n.getTitle() : null);
         String body = data.containsKey("body") ? data.get("body") : (n != null ? n.getBody() : null);
         if (com.prosumerchat.app.call.model.CallMessageCodec.isEncodedCallContent(body)) {
-            boolean isVi = java.util.Locale.getDefault().getLanguage().startsWith("vi");
+            boolean isVi = com.prosumerchat.app.util.AppLocale.isVietnamese(this);
             body = com.prosumerchat.app.call.model.CallMessageCodec.formatSummary(body, false, isVi);
+        } else {
+            body = com.prosumerchat.app.util.ChatPreviewLocalizer.localize(
+                    body, com.prosumerchat.app.util.AppLocale.isVietnamese(this));
         }
         if (isSecure(chatId) || "true".equalsIgnoreCase(data.get("isSecureMode"))) {
             // FR-06.02: chat bảo mật → không lộ tên người gửi / nội dung trên màn khoá
-            title = getString(R.string.app_name);
-            body = getString(R.string.notification_secure_body);
+            title = com.prosumerchat.app.util.AppLocale.getString(this, R.string.app_name);
+            body = com.prosumerchat.app.util.AppLocale.getString(this, R.string.notification_secure_body);
         }
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_MESSAGES)
                 .setSmallIcon(R.drawable.ic_notifications)
-                .setContentTitle(title != null ? title : getString(R.string.app_name))
+                .setContentTitle(title != null ? title : com.prosumerchat.app.util.AppLocale.getString(this, R.string.app_name))
                 .setContentText(body)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true);
@@ -153,12 +195,91 @@ public class ChatMessagingService extends FirebaseMessagingService {
         NotificationManagerCompat.from(this).notify(chatId != null ? chatId.hashCode() : 0, builder.build());
     }
 
+    /**
+     * Giai đoạn 3: tin mới do {@code /api/message-notify} gửi (data-only, kể cả khi app tắt).
+     * Chạy trên thread FCM nên đọc Room đồng bộ được.
+     */
+    private void handleNewMessagePush(@NonNull Map<String, String> data) {
+        String chatId = data.get("chatId");
+        String senderId = data.get("senderId");
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            return; // đã đăng xuất trên máy này: không hiện tin của tài khoản cũ
+        }
+        String recipientId = data.get("recipientId");
+        if (recipientId != null && !recipientId.isEmpty() && !recipientId.equals(user.getUid())) {
+            return; // máy này đang đăng nhập tài khoản khác: không lộ tin của tài khoản cũ
+        }
+        boolean canPost = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        ChatEntity chat = (chatId != null && !chatId.isEmpty())
+                ? AppDatabase.getInstance(this).chatDao().getChatByIdSync(chatId)
+                : null;
+        boolean mutedLocally = chat != null && chat.isEffectivelyMuted(System.currentTimeMillis());
+        if (!MessageNotificationPolicy.shouldShow(
+                SecurePreferencesManager.getInstance(this).isNotificationsEnabled(),
+                canPost,
+                chatId,
+                senderId,
+                user.getUid(),
+                ActiveChatTracker.getOpenChatId(),
+                mutedLocally)) {
+            return;
+        }
+
+        String appName = com.prosumerchat.app.util.AppLocale.getString(this, R.string.app_name);
+        String chatType = data.get("chatType");
+        String title = MessageNotificationPolicy.buildTitle(
+                chatType, data.get("chatTitle"), data.get("senderName"), appName);
+        String body = MessageNotificationPolicy.buildBody(
+                data.get("msgType"),
+                data.get("preview"),
+                MessageNotificationPolicy.parseIntSafe(data.get("albumCount")),
+                chatType,
+                data.get("senderName"),
+                com.prosumerchat.app.util.AppLocale.isVietnamese(this));
+        if (isSecure(chatId) || "true".equalsIgnoreCase(data.get("secure"))) {
+            // FR-06.02: chat bảo mật → không lộ tên người gửi / nội dung trên màn khoá
+            title = appName;
+            body = com.prosumerchat.app.util.AppLocale.getString(this, R.string.notification_secure_body);
+        }
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_MESSAGES)
+                .setSmallIcon(R.drawable.ic_notifications)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true);
+        long sentAtMs = 0L;
+        try {
+            String rawSentAt = data.get("sentAtMs");
+            sentAtMs = rawSentAt != null ? Long.parseLong(rawSentAt) : 0L;
+        } catch (NumberFormatException ignored) {
+        }
+        if (sentAtMs > 0L) {
+            builder.setWhen(sentAtMs).setShowWhen(true);
+        }
+        PendingIntent pi = PendingIntent.getActivity(this, ActiveChatTracker.notificationIdFor(chatId),
+                MainActivity.createOpenChatIntent(this, chatId, title),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        builder.setContentIntent(pi);
+        NotificationManagerCompat.from(this).notify(ActiveChatTracker.notificationIdFor(chatId), builder.build());
+    }
+
     private void handleIncomingCallPush(@NonNull Map<String, String> data) {
         String callId = data.get("callId");
         String callerId = data.get("callerId");
         String calleeId = data.get("calleeId");
         if (callId == null || callId.isEmpty() || callerId == null || calleeId == null) {
             return;
+        }
+        FirebaseUser callUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (callUser == null || !calleeId.equals(callUser.getUid())) {
+            return; // cuộc gọi dành cho tài khoản khác từng đăng nhập trên máy này
         }
         long createdAtMs = System.currentTimeMillis();
         try {

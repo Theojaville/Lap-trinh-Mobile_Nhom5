@@ -25,5 +25,10 @@
         <include
             android:id="@+id/optGallery"
             layout="@layout/item_attach_option" />
+
+        <!-- Thẻ 7: Giao việc -->
+        <include
+            android:id="@+id/optTask"
+            layout="@layout/item_attach_option" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

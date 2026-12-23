@@ -579,7 +579,7 @@ public final class FriendshipMapper {
         if (lowerField.startsWith(lowerQuery) || foldedField.startsWith(foldedQuery)) {
             return 90;
         }
-        if (foldedQuery.length() < 3) {
+        if (foldedQuery.length() < 2) {
             return 0;
         }
 

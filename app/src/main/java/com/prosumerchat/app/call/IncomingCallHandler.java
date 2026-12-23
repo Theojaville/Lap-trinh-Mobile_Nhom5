@@ -75,14 +75,7 @@ public final class IncomingCallHandler {
                     && CallStatePolicy.shouldYieldOnGlare(current.getUid(), session.getCallerId())) {
                 CallService.yieldOutgoingCallForGlare(appCtx);
             } else {
-                CallSignalingRepository.getInstance().updateCallStatus(
-                        callId,
-                        CallStatus.RINGING,
-                        CallStatus.BUSY,
-                        current.getUid(),
-                        0L,
-                        null
-                );
+                handleBusyWithSessionCheck(current.getUid(), callId);
                 return;
             }
         }
@@ -152,6 +145,16 @@ public final class IncomingCallHandler {
         });
     }
 
+    public static void dismissAllIncomingCalls(@NonNull Context context) {
+        Set<String> ids;
+        synchronized (activeIncomingCallIds) {
+            ids = new HashSet<>(activeIncomingCallIds);
+        }
+        for (String id : ids) {
+            dismissIncomingCall(context, id);
+        }
+    }
+
     public static void dismissIncomingCall(@NonNull Context context, @NonNull String callId) {
         if (callId.isEmpty()) {
             return;
@@ -187,5 +190,34 @@ public final class IncomingCallHandler {
             return chat != null && chat.isSecureMode();
         }
         return false;
+    }
+
+    private static void handleBusyWithSessionCheck(@NonNull String myUid, @NonNull String incomingCallId) {
+        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(myUid)
+                .collection("sessions")
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+                    int activeSessions = 0;
+                    if (querySnapshot != null) {
+                        for (com.google.firebase.firestore.DocumentSnapshot doc : querySnapshot.getDocuments()) {
+                            if (!Boolean.TRUE.equals(doc.getBoolean("isRevoked"))) {
+                                activeSessions++;
+                            }
+                        }
+                    }
+                    if (CallStatePolicy.decideMultiDeviceBusyAction(activeSessions)
+                            == CallStatePolicy.MultiDeviceBusyAction.REPORT_BUSY) {
+                        CallSignalingRepository.getInstance().updateCallStatus(
+                                incomingCallId,
+                                CallStatus.RINGING,
+                                CallStatus.BUSY,
+                                myUid,
+                                0L,
+                                null
+                        );
+                    }
+                });
     }
 }

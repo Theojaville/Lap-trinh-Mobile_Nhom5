@@ -79,4 +79,24 @@ public interface MediaRepository {
 
     @NonNull
     LiveData<List<MessageEntity>> observeSharedLinksMessages(@NonNull String chatId);
+
+    /** Thẻ 5: kết quả ghim / bỏ ghim tài liệu; gọi trên Main Thread. */
+    interface DocPinCallback {
+        void onDone(boolean pinned);
+
+        /** @param reason {@link #PIN_ERROR_LIMIT} hoặc {@link #PIN_ERROR_FAILED} */
+        void onError(@NonNull String reason);
+    }
+
+    String PIN_ERROR_LIMIT = "PIN_LIMIT";
+    String PIN_ERROR_FAILED = "PIN_FAILED";
+
+    /**
+     * Thẻ 5: OWNER / MODERATOR ghim hoặc bỏ ghim tệp trong Kho file nhóm (tối đa 10 tệp ghim).
+     * Ghi Room trước cho mượt, ghi Firestore {@code docPinned}; server từ chối thì trả lại như cũ.
+     */
+    void setDocumentPinned(@NonNull String chatId,
+                           @NonNull String messageId,
+                           boolean pinned,
+                           @NonNull DocPinCallback callback);
 }

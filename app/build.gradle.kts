@@ -120,6 +120,13 @@ dependencies {
     // ── Cloudinary ─────────────────────────────────────────────
     implementation(libs.cloudinary.android)
 
+    // ── Agora RTC (Voice & Video 1-1, Java API, hỗ trợ 16 KB) ──
+    implementation(libs.agora.rtc.basic)
+
+    // ── QR Code (Tạo mã & Quét mã Google Code Scanner) ───────
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
+
     // ── Test ───────────────────────────────────────────────────
     testImplementation(libs.junit)
     androidTestImplementation(libs.junit.ext)

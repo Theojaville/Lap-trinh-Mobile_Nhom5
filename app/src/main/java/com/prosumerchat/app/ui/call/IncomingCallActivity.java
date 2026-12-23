@@ -2,7 +2,6 @@ package com.prosumerchat.app.ui.call;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -225,12 +224,9 @@ public class IncomingCallActivity extends AppCompatActivity {
     }
 
     private void launchAnswer() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-            if (km != null && km.isKeyguardLocked()) {
-                km.requestDismissKeyguard(this, null);
-            }
-        }
+        // 2.5: Nghe máy ngay trên màn khoá, KHÔNG đòi PIN (giống ứng dụng Điện thoại).
+        // InCallActivity có showWhenLocked + được AppLockManager miễn khoá, nên hiện đè màn khoá;
+        // màn đó chỉ có nút điều khiển cuộc gọi, không mở được dữ liệu chat. Gọi xong quay lại màn khoá.
         IncomingCallHandler.dismissIncomingCall(this, session.getCallId());
         startActivity(InCallActivity.createAnswerIntent(this, session, isSecureChat));
         finish();

@@ -43,20 +43,35 @@ public class CreateGroupActivity extends AppCompatActivity {
     @Nullable
     private Uri selectedAvatarUri;
 
+    private final ActivityResultLauncher<Intent> cropAvatarLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_OK && result.getData() != null && binding != null) {
+                            Uri cropped = result.getData().getParcelableExtra(
+                                    com.prosumerchat.app.ui.avatar.AvatarCropActivity.EXTRA_CROPPED_URI);
+                            if (cropped != null) {
+                                selectedAvatarUri = cropped;
+                                binding.ivGroupAvatar.setPadding(0, 0, 0, 0);
+                                binding.ivGroupAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                                binding.ivGroupAvatar.setImageTintList(null);
+                                Glide.with(this)
+                                        .load(cropped)
+                                        .placeholder(R.drawable.ic_person_placeholder)
+                                        .circleCrop()
+                                        .into(binding.ivGroupAvatar);
+                            }
+                        }
+                    }
+            );
+
     private final ActivityResultLauncher<PickVisualMediaRequest> pickAvatarLauncher =
             registerForActivityResult(
                     new ActivityResultContracts.PickVisualMedia(),
                     uri -> {
-                        if (uri != null && binding != null) {
-                            selectedAvatarUri = uri;
-                            binding.ivGroupAvatar.setPadding(0, 0, 0, 0);
-                            binding.ivGroupAvatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                            binding.ivGroupAvatar.setImageTintList(null);
-                            Glide.with(this)
-                                    .load(uri)
-                                    .placeholder(R.drawable.ic_person_placeholder)
-                                    .circleCrop()
-                                    .into(binding.ivGroupAvatar);
+                        if (uri != null) {
+                            cropAvatarLauncher.launch(
+                                    com.prosumerchat.app.ui.avatar.AvatarCropActivity.createCropIntent(this, uri));
                         }
                     }
             );

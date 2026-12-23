@@ -84,4 +84,31 @@ public final class WaveformCodec {
         long sec = totalSec % 60L;
         return String.format(java.util.Locale.US, "%02d:%02d", min, sec);
     }
+
+    /** Tỉ lệ đã phát (0..1) để tô sóng âm; thời lượng chưa biết thì 0. */
+    public static float progressFraction(long positionMs, long durationMs) {
+        if (durationMs <= 0L || positionMs <= 0L) {
+            return 0f;
+        }
+        return Math.min(1f, (float) positionMs / (float) durationMs);
+    }
+
+    /** Vị trí chạm trên dải sóng → tỉ lệ 0..1 (bỏ phần đệm hai bên). */
+    public static float touchFraction(float x, int paddingLeft, int viewWidth, int paddingRight) {
+        float usable = viewWidth - paddingLeft - paddingRight;
+        if (usable <= 0f) {
+            return 0f;
+        }
+        return Math.max(0f, Math.min(1f, (x - paddingLeft) / usable));
+    }
+
+    /** Mốc tua (ms) từ tỉ lệ; giữ lại 1 chút trước khi hết để không kết thúc ngay. */
+    public static long seekTargetMs(float fraction, long durationMs) {
+        if (durationMs <= 0L) {
+            return 0L;
+        }
+        float f = Math.max(0f, Math.min(1f, fraction));
+        long target = (long) (durationMs * f);
+        return Math.min(target, Math.max(0L, durationMs - 250L));
+    }
 }
