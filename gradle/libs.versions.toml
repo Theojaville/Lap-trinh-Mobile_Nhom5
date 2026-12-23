@@ -59,17 +59,18 @@ guava                          = { group = "com.google.guava",            name =
 
 material                       = { group = "com.google.android.material", name = "material",                      version.ref = "material" }
 
+room-runtime                   = { group = "androidx.room",               name = "room-runtime",                  version.ref = "room" }
+room-compiler                  = { group = "androidx.room",               name = "room-compiler",                 version.ref = "room" }
+room-paging                    = { group = "androidx.room",               name = "room-paging",                   version.ref = "room" }
+room-testing                   = { group = "androidx.room",               name = "room-testing",                  version.ref = "room" }
+
+
 firebase-bom                   = { group = "com.google.firebase",         name = "firebase-bom",                  version.ref = "firebase-bom" }
 firebase-auth                  = { group = "com.google.firebase",         name = "firebase-auth" }
 firebase-firestore             = { group = "com.google.firebase",         name = "firebase-firestore" }
 firebase-database              = { group = "com.google.firebase",         name = "firebase-database" }
 firebase-messaging             = { group = "com.google.firebase",         name = "firebase-messaging" }
-firebase-crashlytics           = { group = "com.google.firebase",         name = "firebase-crashlytics" }
-
-room-runtime                   = { group = "androidx.room",               name = "room-runtime",                  version.ref = "room" }
-room-compiler                  = { group = "androidx.room",               name = "room-compiler",                 version.ref = "room" }
-room-paging                    = { group = "androidx.room",               name = "room-paging",                   version.ref = "room" }
-room-testing                   = { group = "androidx.room",               name = "room-testing",                  version.ref = "room" }
+firebase-crashlytics           = {   group = "com.google.firebase",         name = "firebase-crashlytics" }
 
 paging-runtime                 = { group = "androidx.paging",             name = "paging-runtime",                version.ref = "paging" }
 paging-guava                   = { group = "androidx.paging",             name = "paging-guava",                  version.ref = "paging" }
