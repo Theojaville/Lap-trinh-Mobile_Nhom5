@@ -89,17 +89,7 @@ public class GroupRepository {
 
     @NonNull
     public String getCurrentUserDisplayName() {
-        try {
-            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-            if (user != null && user.getDisplayName() != null && !user.getDisplayName().trim().isEmpty()) {
-                return user.getDisplayName().trim();
-            }
-            if (user != null && user.getEmail() != null) {
-                return user.getEmail();
-            }
-        } catch (IllegalStateException ignored) {
-        }
-        return "User";
+        return com.prosumerchat.app.util.CurrentUserName.get();
     }
 
     public LiveData<ChatEntity> observeChat(@NonNull String chatId) {

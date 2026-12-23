@@ -164,6 +164,9 @@ public class ChatDetailFragment extends Fragment {
     private PopupWindow messageActionsPopupWindow;
     @Nullable
     private VoiceRecorderManager voiceRecorder;
+    /** Đăng ký nghe trình phát của riêng màn này (màn trống không đăng ký). */
+    @Nullable
+    private VoicePlayerManager.PlaybackListener voicePlaybackListener;
     @NonNull
     private List<MessageEntity> searchMatches = Collections.emptyList();
     private int currentSearchIndex = -1;
@@ -651,14 +654,16 @@ public class ChatDetailFragment extends Fragment {
             }
         });
         messageAdapter.setOnVoiceSeekListener((message, fraction) -> {
-            String local = message.getLocalCachePath();
-            String source = local != null && new File(local).exists() ? local : message.getMediaUrl();
-            if (!TextUtils.isEmpty(source)) {
-                VoicePlayerManager.getInstance(requireContext()).seekOrPlayFrom(message.getMessageId(), source, fraction);
+            if (isAdded()) {
+                VoicePlayerManager.getInstance(requireContext()).seekOrPlayFrom(message.getMessageId(), fraction);
             }
         });
         messageAdapter.registerAdapterDataObserver(scrollToBottomObserver);
-        VoicePlayerManager.getInstance(requireContext()).setListener(new VoicePlayerManager.PlaybackListener() {
+        VoicePlayerManager voicePlayer = VoicePlayerManager.getInstance(requireContext());
+        messageAdapter.setOnVoiceBoundListener(voicePlayer::prefetch);
+        // Mở chat khác thì dừng tin thoại của chat trước
+        voicePlayer.stopAndRelease();
+        voicePlaybackListener = new VoicePlayerManager.PlaybackListener() {
             @Override
             public void onPlaybackStateChanged(@Nullable String messageId,
                                                boolean isPlaying,
@@ -666,20 +671,19 @@ public class ChatDetailFragment extends Fragment {
                                                long durationMs,
                                                float speed) {
                 if (messageAdapter != null) {
-                    messageAdapter.updateVoicePlaybackState(messageId, isPlaying, positionMs, durationMs);
+                    messageAdapter.updateVoicePlaybackState(
+                            messageId, isPlaying, voicePlayer.isLoading(), positionMs, durationMs);
                 }
             }
 
             @Override
             public void onPlayerError(@NonNull String errorMessage) {
-                if (messageAdapter != null) {
-                    messageAdapter.updateVoicePlaybackState(null, false, 0L, 0L);
-                }
                 if (binding != null && isAdded()) {
                     Snackbar.make(binding.getRoot(), R.string.voice_playback_error, Snackbar.LENGTH_SHORT).show();
                 }
             }
-        });
+        };
+        voicePlayer.addListener(voicePlaybackListener);
 
         layoutManager = new LinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL, true);
         layoutManager.setItemPrefetchEnabled(true);
@@ -1187,10 +1191,8 @@ public class ChatDetailFragment extends Fragment {
             return;
         }
         if ("VOICE".equals(type)) {
-            String local = message.getLocalCachePath();
-            String source = local != null && new File(local).exists() ? local : message.getMediaUrl();
-            if (!TextUtils.isEmpty(source)) {
-                VoicePlayerManager.getInstance(requireContext()).togglePlayPause(message.getMessageId(), source);
+            if (!TextUtils.isEmpty(message.getLocalCachePath()) || !TextUtils.isEmpty(message.getMediaUrl())) {
+                VoicePlayerManager.getInstance(requireContext()).playOrPause(message.getMessageId());
             }
             return;
         }
@@ -2283,9 +2285,7 @@ public class ChatDetailFragment extends Fragment {
         }
         com.google.firebase.auth.FirebaseUser fbUser =
                 com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
-        String myName = fbUser != null && !TextUtils.isEmpty(fbUser.getDisplayName())
-                ? fbUser.getDisplayName()
-                : getString(R.string.app_name);
+        String myName = com.prosumerchat.app.util.CurrentUserName.get(getString(R.string.app_name));
         String myAvatar = fbUser != null && fbUser.getPhotoUrl() != null
                 ? fbUser.getPhotoUrl().toString()
                 : null;
@@ -2356,9 +2356,11 @@ public class ChatDetailFragment extends Fragment {
         if (voiceRecorder != null) {
             voiceRecorder.cancelRecording(); // rời màn khi đang ghi → xoá file tạm
         }
-        VoicePlayerManager voicePlayer = VoicePlayerManager.getInstance(requireContext());
-        voicePlayer.setListener(null);
-        voicePlayer.stopAndRelease();
+        // Màn chat mới đã đăng ký trước khi màn này bị huỷ: chỉ gỡ đăng ký của chính mình
+        if (voicePlaybackListener != null) {
+            VoicePlayerManager.getInstance(requireContext()).removeListener(voicePlaybackListener);
+            voicePlaybackListener = null;
+        }
         dismissActivePopups();
         if (messageAdapter != null) {
             messageAdapter.unregisterAdapterDataObserver(scrollToBottomObserver);

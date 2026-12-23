@@ -100,8 +100,11 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
     @Nullable
     private String playingVoiceMessageId;
     private boolean playingVoiceActive = false;
+    private boolean playingVoiceLoading = false;
     @Nullable
     private OnVoiceSeekListener voiceSeekListener;
+    @Nullable
+    private java.util.function.Consumer<MessageEntity> voiceBoundListener;
     private long playingVoicePositionMs = 0L;
     private long playingVoiceDurationMs = 0L;
     private final java.util.Map<String, List<MessageEntity>> albumCache =
@@ -129,6 +132,11 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
     public void setOnMessageMediaClickListener(@Nullable OnMessageMediaClickListener listener) {
         this.mediaClickListener = listener;
+    }
+
+    /** Báo khi bong bóng tin thoại được gắn lên danh sách (để tải sẵn tệp). */
+    public void setOnVoiceBoundListener(@Nullable java.util.function.Consumer<MessageEntity> listener) {
+        this.voiceBoundListener = listener;
     }
 
     public void setOnVoiceSeekListener(@Nullable OnVoiceSeekListener listener) {
@@ -191,11 +199,13 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
 
     public void updateVoicePlaybackState(@Nullable String messageId,
                                          boolean isPlaying,
+                                         boolean isLoading,
                                          long positionMs,
                                          long durationMs) {
         String previousId = this.playingVoiceMessageId;
         this.playingVoiceMessageId = messageId;
         this.playingVoiceActive = isPlaying;
+        this.playingVoiceLoading = isLoading;
         this.playingVoicePositionMs = Math.max(0L, positionMs);
         this.playingVoiceDurationMs = Math.max(0L, durationMs);
 
@@ -531,6 +541,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 );
                 binding.tvMessageTime.setText(withEditedLabel(binding.tvMessageTime.getContext(), formattedTime, message));
                 bindVoiceWaveform(binding.waveformVoice, binding.tvAttachmentName, message, true);
+                bindVoiceLoading(binding.progressAttachment, binding.ivAttachmentIcon, message);
                 bindReactions(binding.tvReactions, message);
                 binding.tvMediaReactions.setVisibility(View.GONE);
                 bindStatus(binding.ivMessageStatus, message.getStatus(), false, showStatus);
@@ -558,6 +569,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.ivAttachmentIcon, binding.tvAttachmentMeta
                 );
                 updateWaveformProgress(binding.waveformVoice, message);
+                bindVoiceLoading(binding.progressAttachment, binding.ivAttachmentIcon, message);
             }
         }
 
@@ -686,6 +698,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 );
                 binding.tvMessageTime.setText(withEditedLabel(binding.tvMessageTime.getContext(), formattedTime, message));
                 bindVoiceWaveform(binding.waveformVoice, binding.tvAttachmentName, message, false);
+                bindVoiceLoading(binding.progressAttachment, binding.ivAttachmentIcon, message);
                 bindReactions(binding.tvReactions, message);
                 binding.tvMediaReactions.setVisibility(View.GONE);
                 attachInteractions(binding.layoutBubble, message, isFileAttachment, longClickListener, mediaClickListener);
@@ -704,6 +717,7 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                         binding.ivAttachmentIcon, binding.tvAttachmentMeta
                 );
                 updateWaveformProgress(binding.waveformVoice, message);
+                bindVoiceLoading(binding.progressAttachment, binding.ivAttachmentIcon, message);
             }
         }
 
@@ -1005,6 +1019,9 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
             waveform.setOnSeekListener(null);
             return;
         }
+        if (voiceBoundListener != null) {
+            voiceBoundListener.accept(message);
+        }
         int active = isOutgoing
                 ? Color.WHITE
                 : ContextCompat.getColor(waveform.getContext(), R.color.otter_accent_blue);
@@ -1018,6 +1035,15 @@ public class MessageAdapter extends PagingDataAdapter<MessageEntity, RecyclerVie
                 voiceSeekListener.onVoiceSeek(message, fraction);
             }
         });
+    }
+
+    /** Vòng xoay thay cho nút phát trong lúc chờ tệp tải về. */
+    private void bindVoiceLoading(@NonNull View progress, @NonNull View icon, @NonNull MessageEntity message) {
+        boolean loading = playingVoiceLoading
+                && !message.isRecalled()
+                && Objects.equals(message.getMessageId(), playingVoiceMessageId);
+        progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+        icon.setVisibility(loading ? View.INVISIBLE : View.VISIBLE);
     }
 
     private void updateWaveformProgress(@NonNull WaveformView waveform, @NonNull MessageEntity message) {

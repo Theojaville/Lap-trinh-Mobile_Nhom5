@@ -16,6 +16,7 @@ import com.prosumerchat.app.data.remote.firebase.FirebaseAuthDataSource;
 import com.prosumerchat.app.security.ChangePasswordPolicy;
 import com.prosumerchat.app.security.SecurePreferencesManager;
 import com.prosumerchat.app.util.AppExecutors;
+import com.prosumerchat.app.util.CurrentUserName;
 import com.prosumerchat.app.util.DeviceInfoProvider;
 import com.prosumerchat.app.util.Resource;
 import com.prosumerchat.app.util.ValidationUtils;
@@ -97,6 +98,7 @@ public class AuthRepository {
                                 mDataSource.writeRegistrationBatch(
                                         uid, normalizedEmail, username, displayName, phoneNumber)
                                         .addOnSuccessListener(aVoid -> {
+                                            CurrentUserName.apply(firebaseUser, displayName);
                                             // Tạo phiên ngay khi đăng ký + dọn Room cũ nếu khác chủ
                                             String sessionId = UUID.randomUUID().toString();
                                             String fcmToken = mPrefs.getFcmToken();

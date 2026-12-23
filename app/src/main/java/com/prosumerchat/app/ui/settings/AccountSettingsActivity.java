@@ -217,7 +217,9 @@ public class AccountSettingsActivity extends AppCompatActivity {
                     @Override
                     public void onSuccess(@NonNull String secureUrl, @NonNull String publicId) {
                         runOnUiThread(() -> {
-                            if (binding == null) {
+                            if (isDestroyed()) {
+                                // Đã rời màn trong lúc tải lên: vẫn lưu ảnh mới, không đụng giao diện
+                                saveAvatarOnly(user, secureUrl);
                                 return;
                             }
                             currentAvatarUrl = secureUrl;
@@ -332,8 +334,19 @@ public class AccountSettingsActivity extends AppCompatActivity {
         });
     }
 
+    private static void saveAvatarOnly(@NonNull FirebaseUser user, @NonNull String avatarUrl) {
+        java.util.Map<String, Object> updates = new HashMap<>();
+        updates.put("avatarUrl", avatarUrl);
+        updates.put("updatedAt", FieldValue.serverTimestamp());
+        FirebaseFirestore.getInstance()
+                .collection(FirebaseAuthDataSource.COL_USERS)
+                .document(user.getUid())
+                .set(updates, SetOptions.merge());
+        user.updateProfile(new UserProfileChangeRequest.Builder().setPhotoUri(Uri.parse(avatarUrl)).build());
+    }
+
     private void renderAvatar(@Nullable String avatarUrl) {
-        if (binding == null) {
+        if (binding == null || isDestroyed()) { // Glide ném lỗi nếu màn đã đóng
             return;
         }
         if (!TextUtils.isEmpty(avatarUrl)) {

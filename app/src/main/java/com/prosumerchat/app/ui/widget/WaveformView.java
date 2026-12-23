@@ -64,6 +64,9 @@ public class WaveformView extends View {
 
     public void setOnSeekListener(@Nullable OnSeekListener listener) {
         this.seekListener = listener;
+        if (listener == null) {
+            dragging = false; // mất listener giữa cử chỉ thì không nhận được ACTION_UP
+        }
     }
 
     @Override

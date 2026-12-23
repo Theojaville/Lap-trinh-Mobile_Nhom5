@@ -340,7 +340,7 @@
     <string name="storage_pinned_section">Layer 1 Cache (Pinned Offline)</string>
     <string name="storage_limit_title">Maximum LRU Cache Limit</string>
     <string name="storage_clear_btn">Clear Cache (Reset to 0 MB)</string>
-    <string name="storage_clear_note">Original files on Cloudinary &amp; Layer 1 pinned files remain 100% safe.</string>
+    <string name="storage_clear_note" formatted="false">Original files on Cloudinary &amp; Layer 1 pinned files remain 100% safe.</string>
     <string name="storage_cleared_toast">Layer 2 cache cleared to 0 MB</string>
     <!-- Settings Screen -->
     <string name="action_settings">Settings</string>

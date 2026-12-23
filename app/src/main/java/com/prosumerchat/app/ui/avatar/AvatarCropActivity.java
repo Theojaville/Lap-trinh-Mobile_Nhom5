@@ -338,13 +338,8 @@ public class AvatarCropActivity extends AppCompatActivity {
     }
 
     @Nullable
-    private Bitmap renderCroppedAvatar512() {
-        if (loadedBitmap == null || binding == null) {
-            return null;
-        }
-        RectF cropRect = binding.cropOverlay.getCropRect();
-        float cropSide = cropRect.width();
-        if (cropSide <= 0f) {
+    private Bitmap renderCroppedAvatar512(float cropSide) {
+        if (loadedBitmap == null || cropSide <= 0f) {
             return null;
         }
 
@@ -397,8 +392,9 @@ public class AvatarCropActivity extends AppCompatActivity {
         }
         binding.btnConfirmCrop.setEnabled(false);
         binding.progressAvatarUpload.setVisibility(View.VISIBLE);
+        float cropSide = binding.cropOverlay.getCropRect().width(); // đọc View trên luồng chính
         AppExecutors.getInstance().diskIO().execute(() -> {
-            Bitmap out = renderCroppedAvatar512();
+            Bitmap out = renderCroppedAvatar512(cropSide);
             Uri outUri = null;
             if (out != null) {
                 File outFile = new File(getCacheDir(), "cropped_avatar_" + System.currentTimeMillis() + ".jpg");
@@ -429,7 +425,7 @@ public class AvatarCropActivity extends AppCompatActivity {
     }
 
     private void cropAndUpload() {
-        Bitmap square = renderCroppedAvatar512();
+        Bitmap square = renderCroppedAvatar512(binding.cropOverlay.getCropRect().width());
         if (square == null) {
             return;
         }

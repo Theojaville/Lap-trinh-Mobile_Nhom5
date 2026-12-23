@@ -181,6 +181,8 @@ public class MainActivity extends AppCompatActivity
                 ChatMessagingService.syncCurrentToken(getApplicationContext());
             }
 
+            com.prosumerchat.app.util.CurrentUserName.syncFromProfile(currentUser);
+
             // Bắt đầu đồng bộ realtime danh bạ / lời mời kết bạn vào Room (Dev B)
             FriendRepository friendRepo = FriendRepository.getInstance();
             friendRepo.startRealtimeSync(currentUser.getUid());

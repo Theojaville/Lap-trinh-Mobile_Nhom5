@@ -71,6 +71,14 @@ public class SharedMediaListFragment extends Fragment {
     private String myRole;
     @Nullable
     private ChatEntity chat;
+    @Nullable
+    private VoiceListAdapter voiceAdapter;
+    private final VoicePlayerManager.PlaybackListener voicePlaybackListener =
+            (activeId, isPlaying, positionMs, durationMs, speed) -> {
+                if (voiceAdapter != null) {
+                    voiceAdapter.onPlaybackChanged(activeId);
+                }
+            };
 
     public static SharedMediaListFragment newInstance(@NonNull String chatId, int tabIndex) {
         SharedMediaListFragment f = new SharedMediaListFragment();
@@ -118,6 +126,7 @@ public class SharedMediaListFragment extends Fragment {
             repo.observeSharedFiles(chatId).observe(getViewLifecycleOwner(), this::onSource);
         } else if (tabIndex == TAB_AUDIO) {
             repo.observeSharedVoices(chatId).observe(getViewLifecycleOwner(), this::onSource);
+            VoicePlayerManager.getInstance(requireContext()).addListener(voicePlaybackListener);
         } else {
             repo.observeSharedLinksMessages(chatId).observe(getViewLifecycleOwner(), this::onSource);
         }
@@ -165,7 +174,12 @@ public class SharedMediaListFragment extends Fragment {
             empty = result.isEmpty();
         } else if (tabIndex == TAB_AUDIO) {
             List<MessageEntity> items = SharedMediaFilterPolicy.filterMedia(sourceMessages, state);
-            binding.rvSharedItems.setAdapter(new VoiceListAdapter(items));
+            if (voiceAdapter == null) {
+                voiceAdapter = new VoiceListAdapter(items);
+                binding.rvSharedItems.setAdapter(voiceAdapter);
+            } else {
+                voiceAdapter.setItems(items); // tải sẵn xong một tin cũng vào đây: giữ vị trí cuộn
+            }
             empty = items.isEmpty();
         } else {
             List<SharedMediaFilterPolicy.LinkItem> links = new ArrayList<>();
@@ -349,6 +363,8 @@ public class SharedMediaListFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        VoicePlayerManager.getInstance(requireContext()).removeListener(voicePlaybackListener);
+        voiceAdapter = null;
         binding = null;
     }
 
@@ -507,11 +523,28 @@ public class SharedMediaListFragment extends Fragment {
     }
 
     private class VoiceListAdapter extends RecyclerView.Adapter<VoiceListAdapter.VH> {
-        private final List<MessageEntity> items;
+        private List<MessageEntity> items;
         private final VoicePlayerManager player = VoicePlayerManager.getInstance(requireContext());
+        @Nullable
+        private String shownActiveId = player.getActiveMessageId();
 
         VoiceListAdapter(List<MessageEntity> items) {
             this.items = items;
+        }
+
+        void setItems(@NonNull List<MessageEntity> items) {
+            this.items = items;
+            notifyDataSetChanged();
+        }
+
+        void onPlaybackChanged(@Nullable String activeId) {
+            for (int i = 0; i < items.size(); i++) {
+                String id = items.get(i).getMessageId();
+                if (id.equals(activeId) || id.equals(shownActiveId)) {
+                    notifyItemChanged(i, Boolean.TRUE); // có payload nên không nhấp nháy
+                }
+            }
+            shownActiveId = activeId;
         }
 
         @NonNull
@@ -526,16 +559,14 @@ public class SharedMediaListFragment extends Fragment {
             holder.b.sharedVoiceWaveform.setBars(WaveformCodec.decode(m.getWaveformData()));
             holder.b.tvSharedVoiceDuration.setText(WaveformCodec.formatDuration(m.getVoiceDurationMs()));
             boolean playing = player.isPlayingMessage(m.getMessageId());
+            boolean active = m.getMessageId().equals(player.getActiveMessageId());
             holder.b.btnSharedVoicePlay.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-            holder.b.btnSharedVoicePlay.setOnClickListener(v -> {
-                String src = (m.getLocalCachePath() != null && new File(m.getLocalCachePath()).exists())
-                        ? m.getLocalCachePath()
-                        : m.getMediaUrl();
-                if (src != null) {
-                    player.togglePlayPause(m.getMessageId(), src);
-                    notifyDataSetChanged();
-                }
-            });
+            holder.b.btnSharedVoicePlay.setAlpha(active && player.isLoading() ? 0.4f : 1f);
+            holder.b.sharedVoiceWaveform.setProgressFraction(active
+                    ? WaveformCodec.progressFraction(player.getCurrentPositionMs(), player.getDurationMs())
+                    : 0f);
+            player.prefetch(m);
+            holder.b.btnSharedVoicePlay.setOnClickListener(v -> player.playOrPause(m.getMessageId()));
         }
 
         @Override

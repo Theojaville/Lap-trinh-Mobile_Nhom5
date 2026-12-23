@@ -152,6 +152,9 @@ public final class TaskRepository {
         }
     }
 
+    private static final long MY_TASKS_RETRY_MIN_MS = 30_000L;
+    private static final long MY_TASKS_RETRY_MAX_MS = 15 * 60_000L;
+
     private static volatile TaskRepository instance;
 
     private final Context appContext;
@@ -160,10 +163,16 @@ public final class TaskRepository {
     private ListenerRegistration chatListener;
     @Nullable
     private String listeningChatId;
+    /** Màn đang giữ {@code chatListener}; chỉ màn này mới được dừng nó. */
+    @Nullable
+    private Object chatListenerOwner;
     @Nullable
     private ListenerRegistration myTasksListener;
     @Nullable
     private String myTasksUid;
+    private long myTasksRetryDelayMs = MY_TASKS_RETRY_MIN_MS;
+    private final android.os.Handler retryHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable myTasksRetry = this::startMyTasksListener;
 
     private TaskRepository(@NonNull Context context) {
         appContext = context.getApplicationContext();
@@ -211,14 +220,7 @@ public final class TaskRepository {
 
     @NonNull
     public static String currentName() {
-        try {
-            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-            if (user != null && user.getDisplayName() != null && !user.getDisplayName().trim().isEmpty()) {
-                return user.getDisplayName().trim();
-            }
-        } catch (IllegalStateException ignored) {
-        }
-        return "User";
+        return com.prosumerchat.app.util.CurrentUserName.get();
     }
 
     @Nullable
@@ -708,12 +710,16 @@ public final class TaskRepository {
 
     // ── Đồng bộ Firestore → Room ─────────────────────────────
 
-    /** Nghe các thẻ của một chat khi đang mở màn chat (mọi thành viên xem được). */
-    public synchronized void startChatListener(@NonNull String chatId) {
+    /**
+     * Nghe các thẻ của một chat khi đang mở màn chat (mọi thành viên xem được).
+     * Khi đổi chat, màn mới bắt đầu nghe trước khi màn cũ bị huỷ nên phải biết {@code owner} là ai.
+     */
+    public synchronized void startChatListener(@NonNull Object owner, @NonNull String chatId) {
+        chatListenerOwner = owner;
         if (chatId.equals(listeningChatId) && chatListener != null) {
             return;
         }
-        stopChatListener();
+        removeChatListener();
         FirebaseFirestore db = firestore();
         String uid = currentUid();
         if (db == null || uid == null) {
@@ -727,6 +733,7 @@ public final class TaskRepository {
                     if (error != null || snap == null) {
                         if (error != null) {
                             Log.w(TAG, "chat tasks listener failed", error);
+                            onChatListenerFailed(chatId);
                         }
                         return;
                     }
@@ -735,7 +742,22 @@ public final class TaskRepository {
                 });
     }
 
-    public synchronized void stopChatListener() {
+    /** Màn cũ gọi muộn (đã có màn khác nghe) thì bỏ qua. */
+    public synchronized void stopChatListener(@NonNull Object owner) {
+        if (owner == chatListenerOwner) {
+            chatListenerOwner = null;
+            removeChatListener();
+        }
+    }
+
+    /** Firestore tự ngắt listener khi lỗi: bỏ đăng ký hỏng để lần mở chat sau nghe lại được. */
+    private synchronized void onChatListenerFailed(@NonNull String chatId) {
+        if (chatId.equals(listeningChatId)) {
+            removeChatListener();
+        }
+    }
+
+    private void removeChatListener() {
         if (chatListener != null) {
             chatListener.remove();
             chatListener = null;
@@ -771,10 +793,12 @@ public final class TaskRepository {
                         if (error != null || snap == null) {
                             if (error != null) {
                                 Log.w(TAG, "my tasks listener failed (tạo index theo link nếu có)", error);
+                                retryMyTasksLater(uid);
                             }
                             return;
                         }
                         List<TaskEntity> tasks = mapAll(snap);
+                        myTasksRetryDelayMs = MY_TASKS_RETRY_MIN_MS;
                         boolean notify = !first;
                         first = false;
                         AppExecutors.getInstance().diskIO().execute(() -> persistSync(tasks, uid, notify));
@@ -782,7 +806,19 @@ public final class TaskRepository {
                 });
     }
 
+    /** Listener đã chết sau lỗi (index chưa xong, rules chưa Publish…): tự nghe lại, giãn dần tới 15 phút. */
+    private synchronized void retryMyTasksLater(@NonNull String uid) {
+        if (!uid.equals(myTasksUid)) {
+            return; // đã đăng xuất hoặc đổi tài khoản
+        }
+        myTasksListener = null;
+        retryHandler.removeCallbacks(myTasksRetry);
+        retryHandler.postDelayed(myTasksRetry, myTasksRetryDelayMs);
+        myTasksRetryDelayMs = Math.min(myTasksRetryDelayMs * 2, MY_TASKS_RETRY_MAX_MS);
+    }
+
     public synchronized void stopMyTasksListener() {
+        retryHandler.removeCallbacks(myTasksRetry);
         if (myTasksListener != null) {
             myTasksListener.remove();
             myTasksListener = null;

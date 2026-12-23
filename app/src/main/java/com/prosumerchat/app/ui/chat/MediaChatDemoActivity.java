@@ -58,6 +58,9 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
     private MediaCacheManager cacheManager;
     private VoiceRecorderManager voiceRecorder;
     private VoicePlayerManager voicePlayer;
+    private final VoicePlayerManager.PlaybackListener voicePlaybackListener =
+            (activeId, isPlaying, posMs, durMs, speed) ->
+                    this.adapter.updateVoicePlaybackState(activeId, isPlaying, posMs, durMs, speed);
     private MediaChatAdapter adapter;
 
     private String chatId;
@@ -180,8 +183,7 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
         SecureScreenHelper.applySecureMode(this, isSecure);
         binding.tvSecureBanner.setVisibility(isSecure ? View.VISIBLE : View.GONE);
 
-        voicePlayer.setListener((activeId, isPlaying, posMs, durMs, speed) ->
-                adapter.updateVoicePlaybackState(activeId, isPlaying, posMs, durMs, speed));
+        voicePlayer.addListener(voicePlaybackListener);
     }
 
     @Override
@@ -189,7 +191,7 @@ public class MediaChatDemoActivity extends AppCompatActivity implements MediaCha
         super.onPause();
         // Gỡ FLAG_SECURE khi rời màn hình hội thoại (SRS FR-07.03)
         SecureScreenHelper.applySecureMode(this, false);
-        voicePlayer.setListener(null);
+        voicePlayer.removeListener(voicePlaybackListener);
     }
 
     @Override

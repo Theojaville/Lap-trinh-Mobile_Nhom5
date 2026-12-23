@@ -206,13 +206,7 @@ public class ChatRepository implements MessageRepository {
         if (user == null) {
             return "Tôi";
         }
-        if (!isEmpty(user.getDisplayName())) {
-            return user.getDisplayName();
-        }
-        if (!isEmpty(user.getEmail())) {
-            return user.getEmail();
-        }
-        return "Tôi";
+        return com.prosumerchat.app.util.CurrentUserName.get();
     }
 
     // ── Chat Queries (LiveData quan sát trực tiếp từ Room DB) ───

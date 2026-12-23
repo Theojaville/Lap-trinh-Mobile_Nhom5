@@ -272,6 +272,9 @@ public class ProfileActivity extends AppCompatActivity {
     }
 
     private void renderAvatar(@NonNull String displayName, @Nullable String avatarUrl) {
+        if (isDestroyed()) { // Glide ném lỗi nếu màn đã đóng
+            return;
+        }
         if (binding == null) {
             return;
         }

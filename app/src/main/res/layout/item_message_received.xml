@@ -111,15 +111,31 @@
             android:orientation="horizontal"
             android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/iv_attachment_icon"
+            <FrameLayout
                 android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:contentDescription="@null"
-                android:padding="8dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_description"
-                app:tint="@color/otter_accent_blue" />
+                android:layout_height="40dp">
+
+                <ImageView
+                    android:id="@+id/iv_attachment_icon"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@null"
+                    android:padding="8dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_description"
+                    app:tint="@color/otter_accent_blue" />
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/progress_attachment"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:indeterminate="true"
+                    android:visibility="gone"
+                    app:indicatorColor="@color/otter_accent_blue"
+                    app:indicatorSize="22dp"
+                    app:trackThickness="2dp" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="wrap_content"

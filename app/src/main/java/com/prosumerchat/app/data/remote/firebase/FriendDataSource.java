@@ -726,9 +726,7 @@ public class FriendDataSource {
 
     @NonNull
     private UserSearchModel buildFallbackProfile(@NonNull String uid, @Nullable FirebaseUser authUser) {
-        String name = (authUser != null && authUser.getDisplayName() != null && !authUser.getDisplayName().isEmpty())
-                ? authUser.getDisplayName()
-                : (authUser != null && authUser.getEmail() != null ? authUser.getEmail() : uid);
+        String name = com.prosumerchat.app.util.CurrentUserName.get();
         String email = authUser != null ? authUser.getEmail() : null;
         String avatar = (authUser != null && authUser.getPhotoUrl() != null)
                 ? authUser.getPhotoUrl().toString()

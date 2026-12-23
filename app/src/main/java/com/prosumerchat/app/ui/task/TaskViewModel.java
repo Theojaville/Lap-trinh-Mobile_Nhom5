@@ -78,11 +78,11 @@ public class TaskViewModel extends AndroidViewModel {
     }
 
     public void startListening(@NonNull String chatId) {
-        repository.startChatListener(chatId);
+        repository.startChatListener(this, chatId);
     }
 
     public void stopListening() {
-        repository.stopChatListener();
+        repository.stopChatListener(this);
     }
 
     @Nullable
@@ -155,7 +155,7 @@ public class TaskViewModel extends AndroidViewModel {
 
     @Override
     protected void onCleared() {
-        repository.stopChatListener();
+        repository.stopChatListener(this);
         super.onCleared();
     }
 }

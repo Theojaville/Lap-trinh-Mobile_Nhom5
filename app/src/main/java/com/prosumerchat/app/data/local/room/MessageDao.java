@@ -120,7 +120,7 @@ public interface MessageDao {
             + "AND content LIKE '%' || :query || '%' ESCAPE '\\' ORDER BY timestamp DESC")
     List<MessageEntity> searchMessagesInChatSync(String chatId, String query);
 
-    @Query("UPDATE messages SET localCachePath = :localCachePath WHERE messageId = :messageId")
+    @Query("UPDATE messages SET localCachePath = :localCachePath WHERE messageId = :messageId AND isRecalled = 0")
     void updateLocalCachePath(String messageId, String localCachePath);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
