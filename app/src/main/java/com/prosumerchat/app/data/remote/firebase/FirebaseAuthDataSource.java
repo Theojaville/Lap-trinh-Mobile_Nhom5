@@ -17,7 +17,7 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.WriteBatch;
-
+import com.google.firebase.auth.UserProfileChangeRequest;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -154,7 +154,13 @@ public class FirebaseAuthDataSource {
 
         return batch.commit();
     }
-
+    NonNull
+    public Task<Void> updateAuthDisplayName(@NonNull FirebaseUser user, @NonNull String displayName) {
+    UserProfileChangeRequest request = new UserProfileChangeRequest.Builder()
+            .setDisplayName(displayName)
+            .build();
+    return user.updateProfile(request);
+    }
     /**
      * Rollback: xóa FirebaseAuth user khi WriteBatch thất bại (tránh orphan Auth account).
      */
