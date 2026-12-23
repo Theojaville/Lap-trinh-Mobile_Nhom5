@@ -389,7 +389,7 @@
     <string name="settings_title">Cài đặt</string>
     <string name="settings_language_dialog_title">Chọn ngôn ngữ ứng dụng</string>
     <string name="settings_secure_mode">Chế độ bảo mật màn hình</string>
-    <string name="settings_secure_mode_desc">Chặn chụp ảnh và quay màn hình (FLAG_SECURE)</string>
+    <string name="settings_secure_mode_desc">Chặn chụp ảnh và quay màn hình</string>
     <string name="settings_storage_management">Quản lý dung lượng &amp; bộ nhớ đệm</string>
     <string name="settings_storage_management_desc">Xem phân bổ bộ nhớ đệm LRU và dọn dẹp</string>
     <string name="hub_open_settings_title">5. Cài đặt ứng dụng</string>

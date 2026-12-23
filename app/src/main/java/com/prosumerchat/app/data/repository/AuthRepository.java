@@ -93,10 +93,14 @@ public class AuthRepository {
                                             R.string.error_register_failed, "NULL_USER"));
                                     return;
                                 }
-                                String uid = firebaseUser.getUid();
-                                // B3: WriteBatch 3 documents
-                                mDataSource.writeRegistrationBatch(
-                                        uid, normalizedEmail, username, displayName, phoneNumber)
+                                Sring uid = firebaseUser.getUid();
+                                // B3: WriteBatch 3 documents + cập nhật displayName vào FirebaseAuth song song
+                                com.google.android.gms.tasks.Task<Void> batchTask = mDataSource.writeRegistrationBatch(
+                                        uid, normalizedEmail, username, displayName, phoneNumber);
+                                com.google.android.gms.tasks.Task<Void> updateNameTask =
+                                        mDataSource.updateAuthDisplayName(firebaseUser, displayName);
+
+                                com.google.android.gms.tasks.Tasks.whenAll(batchTask, updateNameTask)
                                         .addOnSuccessListener(aVoid -> {
                                             CurrentUserName.apply(firebaseUser, displayName);
                                             // Tạo phiên ngay khi đăng ký + dọn Room cũ nếu khác chủ

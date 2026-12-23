@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 10,
-    "identityHash": "90e3b2cbfeb70b60c96ff4ef60b17daa",
+    "identityHash": "6e76e90fe23f8aae9135186bb6cd5eb9",
     "entities": [
       {
         "tableName": "chats",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`chatId` TEXT NOT NULL, `type` TEXT, `title` TEXT, `avatarUrl` TEXT, `lastMessagePreview` TEXT, `lastMessageSenderName` TEXT, `lastMessageTimestamp` INTEGER NOT NULL, `unreadCount` INTEGER NOT NULL, `isPinned` INTEGER NOT NULL, `isMuted` INTEGER NOT NULL, `mutedUntil` INTEGER NOT NULL, `isArchived` INTEGER NOT NULL, `isWorkTab` INTEGER NOT NULL, `isSecureMode` INTEGER NOT NULL, `isNoForward` INTEGER NOT NULL, `isAnnouncementOnly` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`chatId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`chatId` TEXT NOT NULL, `type` TEXT, `title` TEXT, `avatarUrl` TEXT, `lastMessagePreview` TEXT, `lastMessageSenderName` TEXT, `lastMessageTimestamp` INTEGER NOT NULL, `unreadCount` INTEGER NOT NULL, `isPinned` INTEGER NOT NULL, `isMuted` INTEGER NOT NULL, `mutedUntil` INTEGER NOT NULL, `muteSchedule` TEXT, `isArchived` INTEGER NOT NULL, `isWorkTab` INTEGER NOT NULL, `isSecureMode` INTEGER NOT NULL, `isNoForward` INTEGER NOT NULL, `isAnnouncementOnly` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`chatId`))",
         "fields": [
           {
             "fieldPath": "chatId",
@@ -68,6 +68,11 @@
             "columnName": "mutedUntil",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "muteSchedule",
+            "columnName": "muteSchedule",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "isArchived",
@@ -1014,7 +1019,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '90e3b2cbfeb70b60c96ff4ef60b17daa')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6e76e90fe23f8aae9135186bb6cd5eb9')"
     ]
   }
 }

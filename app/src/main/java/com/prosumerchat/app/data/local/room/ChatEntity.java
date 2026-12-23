@@ -157,6 +157,14 @@ public class ChatEntity {
         this.mutedUntil = mutedUntil;
     }
 
+    public String getMuteSchedule() {
+        return muteSchedule;
+    }
+
+    public void setMuteSchedule(String muteSchedule) {
+        this.muteSchedule = muteSchedule;
+    }
+
     public boolean isEffectivelyMuted(long nowMs) {
         return isMuted && (mutedUntil <= 0L || mutedUntil > nowMs);
     }
